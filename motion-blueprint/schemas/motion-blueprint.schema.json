@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-video-production.local/schemas/v1.1/motion-blueprint.schema.json",
+  "title": "Motion Blueprint Root Schema",
+  "description": "Root contract packaging shot metadata, Pose timeline, Motion Event timeline, Physics Constraints, and Validation rules for AI Video Production v1.1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "blueprint_id",
+    "metadata",
+    "pose_timeline",
+    "motion_timeline",
+    "physics_constraints",
+    "validation"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.1.0",
+      "description": "Semantic version of the Motion Blueprint canonical contract."
+    },
+    "blueprint_id": {
+      "type": "string",
+      "pattern": "^MB_[A-Z0-9_]+$",
+      "description": "Unique identifier for this Motion Blueprint instance."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Shot context, asset references, environment state, and continuity linkage.",
+      "additionalProperties": false,
+      "required": [
+        "shot_id",
+        "scene_id",
+        "duration_sec",
+        "fps",
+        "characters",
+        "environment_id",
+        "environment_state",
+        "camera_context",
+        "continuity_type"
+      ],
+      "properties": {
+        "shot_id": {
+          "type": "string",
+          "pattern": "^SCENE_[0-9]{3}_SHOT_[0-9]{3}$"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^SCENE_[0-9]{3}$"
+        },
+        "duration_sec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fps": {
+          "type": "integer",
+          "enum": [24, 25, 30, 60],
+          "default": 24
+        },
+        "characters": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["character_id", "asset_version", "role"],
+            "properties": {
+              "character_id": {
+                "type": "string",
+                "pattern": "^CHAR_[A-Z0-9_]+$"
+              },
+              "asset_version": { "type": "string" },
+              "role": {
+                "type": "string",
+                "enum": ["primary", "secondary", "background"]
+              }
+            }
+          }
+        },
+        "environment_id": {
+          "type": "string",
+          "pattern": "^ENV_[A-Z0-9_]+$"
+        },
+        "environment_state": {
+          "type": "object",
+          "description": "Tracked initial and final states of mutable environment props for Continuity Engine handoff.",
+          "additionalProperties": false,
+          "required": ["props"],
+          "properties": {
+            "lighting_preset": { "type": "string" },
+            "time_of_day": { "type": "string" },
+            "props": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["object_id", "initial_state", "final_state"],
+                "properties": {
+                  "object_id": { "type": "string" },
+                  "initial_state": { "type": "string" },
+                  "final_state": { "type": "string" },
+                  "initial_angle_deg": { "type": "number" },
+                  "final_angle_deg": { "type": "number" },
+                  "position": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["x", "y", "z"],
+                    "properties": {
+                      "x": { "type": "number" },
+                      "y": { "type": "number" },
+                      "z": { "type": "number" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "camera_context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shot_size", "angle", "movement"],
+          "properties": {
+            "shot_size": {
+              "type": "string",
+              "enum": [
+                "extreme_close_up",
+                "close_up",
+                "medium_close_up",
+                "medium_shot",
+                "medium_wide",
+                "wide_shot"
+              ]
+            },
+            "angle": {
+              "type": "string",
+              "enum": ["eye_level", "low_angle", "high_angle", "over_shoulder"]
+            },
+            "movement": {
+              "type": "string",
+              "enum": [
+                "static",
+                "pan",
+                "tilt",
+                "dolly_in",
+                "dolly_out",
+                "tracking"
+              ]
+            },
+            "lens_mm": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "continuity_type": {
+          "type": "string",
+          "enum": ["continuous", "matching", "time_jump", "location_change"]
+        },
+        "source_handoff_id": {
+          "type": ["string", "null"],
+          "description": "ID of the incoming State Handoff record from the previous shot."
+        }
+      }
+    },
+    "pose_timeline": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Chronologically ordered sequence of Pose Blueprint keyframes.",
+      "items": {
+        "$ref": "pose.schema.json"
+      }
+    },
+    "motion_timeline": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered sequence of Motion Events connecting poses across action phases.",
+      "items": {
+        "$ref": "motion-event.schema.json"
+      }
+    },
+    "physics_constraints": {
+      "$ref": "physics-constraints.schema.json",
+      "description": "Physical simulation and realism constraints governing the shot."
+    },
+    "validation": {
+      "type": "object",
+      "description": "Validation rules and live verification status across static, visual, and physical tiers.",
+      "additionalProperties": false,
+      "required": [
+        "static_status",
+        "visual_status",
+        "physical_status",
+        "rules",
+        "human_review_required"
+      ],
+      "properties": {
+        "static_status": {
+          "type": "string",
+          "enum": ["pending", "passed", "failed", "warning"]
+        },
+        "visual_status": {
+          "type": "string",
+          "enum": ["pending", "passed", "failed", "warning"]
+        },
+        "physical_status": {
+          "type": "string",
+          "enum": ["pending", "passed", "failed", "warning"]
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "require_monotonic_timestamps",
+            "require_valid_pose_refs",
+            "require_contact_before_object_motion",
+            "disallow_unconstrained_penetration",
+            "require_human_approval_on_critical"
+          ],
+          "properties": {
+            "require_monotonic_timestamps": { "type": "boolean" },
+            "require_valid_pose_refs": { "type": "boolean" },
+            "require_contact_before_object_motion": { "type": "boolean" },
+            "disallow_unconstrained_penetration": { "type": "boolean" },
+            "require_human_approval_on_critical": { "type": "boolean" }
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "issue_code",
+              "severity",
+              "description",
+              "suggested_correction"
+            ],
+            "properties": {
+              "issue_code": { "type": "string" },
+              "severity": {
+                "type": "string",
+                "enum": ["info", "warning", "error", "critical"]
+              },
+              "description": { "type": "string" },
+              "suggested_correction": { "type": "string" }
+            }
+          }
+        },
+        "human_review_required": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-video-production.local/schemas/v1.1/pose.schema.json",
+  "title": "Pose Blueprint Schema",
+  "description": "Canonical schema describing a character's spatial state, root transform, body posture, skeletal joints, and physical contacts at a specific timestamp.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pose_id",
+    "character_id",
+    "timestamp_sec",
+    "representation",
+    "coordinate_space",
+    "root",
+    "body",
+    "joints",
+    "contacts"
+  ],
+  "properties": {
+    "pose_id": {
+      "type": "string",
+      "pattern": "^POSE_[A-Z0-9_]+$",
+      "description": "Unique identifier for this pose keyframe within the blueprint."
+    },
+    "character_id": {
+      "type": "string",
+      "pattern": "^CHAR_[A-Z0-9_]+$",
+      "description": "Canonical character identifier inherited from the Character Bible."
+    },
+    "timestamp_sec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Timestamp in seconds relative to the start of the shot."
+    },
+    "representation": {
+      "type": "string",
+      "enum": ["semantic", "skeletal", "hybrid"],
+      "description": "Pose encoding mode supported by the Motion Blueprint System."
+    },
+    "coordinate_space": {
+      "type": "string",
+      "enum": ["world", "local", "camera"],
+      "default": "world",
+      "description": "Right-handed Y-up coordinate space in meters (X: right, Y: up, Z: forward)."
+    },
+    "root": {
+      "type": "object",
+      "description": "Root transform of the character pelvis/ground projection in the chosen coordinate space.",
+      "additionalProperties": false,
+      "required": ["position", "orientation"],
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/vec3",
+          "description": "Root 3D position in meters."
+        },
+        "orientation": {
+          "$ref": "#/$defs/euler_deg",
+          "description": "Root 3D orientation in degrees (pitch, yaw, roll)."
+        },
+        "velocity": {
+          "$ref": "#/$defs/vec3",
+          "description": "Instantaneous linear velocity of the root in m/s."
+        }
+      }
+    },
+    "body": {
+      "type": "object",
+      "description": "High-level semantic and anatomical body state.",
+      "additionalProperties": false,
+      "required": [
+        "posture",
+        "torso_orientation",
+        "head_orientation",
+        "weight_distribution"
+      ],
+      "properties": {
+        "posture": {
+          "type": "string",
+          "enum": [
+            "standing",
+            "walking",
+            "reaching",
+            "leaning_forward",
+            "turning",
+            "crouching",
+            "sitting",
+            "stepping_through"
+          ],
+          "description": "Primary semantic body posture."
+        },
+        "torso_orientation": {
+          "$ref": "#/$defs/euler_deg",
+          "description": "Torso orientation relative to root in degrees."
+        },
+        "head_orientation": {
+          "$ref": "#/$defs/euler_deg",
+          "description": "Head orientation relative to torso in degrees."
+        },
+        "gaze_target": {
+          "type": "string",
+          "description": "Target object ID or spatial cue the character is looking at."
+        },
+        "facial_expression": {
+          "type": "string",
+          "description": "Semantic facial expression label."
+        },
+        "weight_distribution": {
+          "type": "object",
+          "description": "Normalized load ratio across support limbs (sum should approximate 1.0 when standing).",
+          "additionalProperties": false,
+          "required": ["left_foot", "right_foot"],
+          "properties": {
+            "left_foot": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "right_foot": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      }
+    },
+    "joints": {
+      "type": "object",
+      "description": "Map of named anatomical joints to their spatial transforms and functional states.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/joint_state"
+      }
+    },
+    "contacts": {
+      "type": "array",
+      "description": "Active and tracked physical contacts between character body parts and environment/props.",
+      "items": {
+        "$ref": "#/$defs/contact_entry"
+      }
+    },
+    "semantic_summary": {
+      "type": "string",
+      "description": "Concise human-readable description of the pose for adapter prompt translation."
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "euler_deg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pitch", "yaw", "roll"],
+      "properties": {
+        "pitch": { "type": "number", "minimum": -180, "maximum": 180 },
+        "yaw": { "type": "number", "minimum": -180, "maximum": 180 },
+        "roll": { "type": "number", "minimum": -180, "maximum": 180 }
+      }
+    },
+    "joint_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "rotation"],
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/vec3",
+          "description": "Joint 3D position in the pose coordinate space (meters)."
+        },
+        "rotation": {
+          "$ref": "#/$defs/euler_deg",
+          "description": "Joint local Euler rotation in degrees."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "relaxed",
+            "extended",
+            "flexed",
+            "pre_grip",
+            "closed_grip",
+            "twisted",
+            "planted",
+            "lifted"
+          ],
+          "description": "Functional state of the joint or end-effector."
+        }
+      }
+    },
+    "contact_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contact_id",
+        "body_part",
+        "target_object_id",
+        "contact_type",
+        "contact_point",
+        "active"
+      ],
+      "properties": {
+        "contact_id": {
+          "type": "string",
+          "pattern": "^CNT_[A-Z0-9_]+$"
+        },
+        "body_part": {
+          "type": "string",
+          "enum": [
+            "left_foot",
+            "right_foot",
+            "left_hand",
+            "right_hand",
+            "torso",
+            "head",
+            "other"
+          ]
+        },
+        "target_object_id": {
+          "type": "string",
+          "description": "ID of the contacted environment surface or prop."
+        },
+        "target_surface": {
+          "type": "string",
+          "description": "Specific sub-surface or handle part contacted."
+        },
+        "contact_type": {
+          "type": "string",
+          "enum": [
+            "ground_support",
+            "touch",
+            "grip",
+            "push",
+            "pull",
+            "lean",
+            "collision"
+          ]
+        },
+        "contact_point": {
+          "$ref": "#/$defs/vec3",
+          "description": "World-space point of contact in meters."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether physical contact is actively engaged at this timestamp."
+        },
+        "grip_strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Normalized grip force (0 = open, 1 = firm grasp)."
+        }
+      }
+    }
+  }
+}

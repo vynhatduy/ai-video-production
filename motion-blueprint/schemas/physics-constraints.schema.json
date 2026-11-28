@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-video-production.local/schemas/v1.1/physics-constraints.schema.json",
+  "title": "Physics Constraints Schema",
+  "description": "Canonical schema defining gravity, balance, collision rules, contact constraints, momentum conservation, and articulated object kinematics for a shot.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "physics_level",
+    "gravity",
+    "collisions",
+    "contact_constraints",
+    "momentum_conservation"
+  ],
+  "properties": {
+    "physics_level": {
+      "type": "string",
+      "enum": ["M1", "M2", "M3", "M4", "M5"],
+      "description": "Physics detail tier: M1 visual, M2 balance, M3 contact/object interaction, M4 collisions, M5 multi-agent/environment."
+    },
+    "gravity": {
+      "type": "object",
+      "description": "Global gravity vector and character balance rules.",
+      "additionalProperties": false,
+      "required": ["enabled", "direction", "magnitude_mps2", "balance"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "direction": {
+          "$ref": "#/$defs/vec3",
+          "description": "Unit gravity vector (standard Y-up world: {x: 0, y: -1, z: 0})."
+        },
+        "magnitude_mps2": {
+          "type": "number",
+          "minimum": 0,
+          "default": 9.81
+        },
+        "balance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maintain_com_in_support_polygon", "max_torso_lean_deg"],
+          "properties": {
+            "maintain_com_in_support_polygon": { "type": "boolean" },
+            "max_torso_lean_deg": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 90
+            }
+          }
+        }
+      }
+    },
+    "collisions": {
+      "type": "object",
+      "description": "Interpenetration prevention and pairwise collision behaviors.",
+      "additionalProperties": false,
+      "required": ["prevent_interpenetration", "body_self_collision", "pairs"],
+      "properties": {
+        "prevent_interpenetration": { "type": "boolean" },
+        "body_self_collision": { "type": "boolean" },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["actor_a", "actor_b", "mode"],
+            "properties": {
+              "actor_a": { "type": "string" },
+              "actor_b": { "type": "string" },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "contact_allowed",
+                  "hinge_constrained",
+                  "ignore"
+                ]
+              },
+              "min_clearance_m": {
+                "type": "number",
+                "minimum": 0
+              },
+              "friction_coefficient": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    "contact_constraints": {
+      "type": "array",
+      "description": "Time-bounded physical contact locks (e.g., no-slip foot support, pinned hand-to-handle grip).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "constraint_id",
+          "body_part",
+          "target_object_id",
+          "start_time_sec",
+          "end_time_sec",
+          "lock_type",
+          "max_slip_m"
+        ],
+        "properties": {
+          "constraint_id": {
+            "type": "string",
+            "pattern": "^PHY_CNT_[A-Z0-9_]+$"
+          },
+          "body_part": {
+            "type": "string",
+            "enum": [
+              "left_foot",
+              "right_foot",
+              "left_hand",
+              "right_hand",
+              "torso",
+              "head",
+              "other"
+            ]
+          },
+          "target_object_id": { "type": "string" },
+          "start_time_sec": { "type": "number", "minimum": 0 },
+          "end_time_sec": { "type": "number", "minimum": 0 },
+          "lock_type": {
+            "type": "string",
+            "enum": [
+              "no_slip",
+              "pin_to_surface",
+              "hinge_follow",
+              "magnetic_grip",
+              "free"
+            ]
+          },
+          "max_slip_m": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Maximum permissible tangential drift in meters."
+          },
+          "applied_force_n": {
+            "type": "number",
+            "minimum": 0
+          },
+          "applied_torque_nm": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "momentum_conservation": {
+      "type": "object",
+      "description": "Inertia, acceleration bounds, and velocity continuity across phases.",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "max_linear_accel_mps2",
+        "max_angular_accel_dps2",
+        "preserve_velocity_across_phases"
+      ],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "max_linear_accel_mps2": { "type": "number", "minimum": 0 },
+        "max_angular_accel_dps2": { "type": "number", "minimum": 0 },
+        "preserve_velocity_across_phases": { "type": "boolean" },
+        "damping_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "object_kinematics": {
+      "type": "array",
+      "description": "Kinematic joint limits and inertia properties for interactive props (e.g., door hinges, levers).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "object_id",
+          "joint_type",
+          "axis",
+          "pivot_point",
+          "min_limit",
+          "max_limit",
+          "mass_kg"
+        ],
+        "properties": {
+          "object_id": { "type": "string" },
+          "joint_type": {
+            "type": "string",
+            "enum": ["revolute", "prismatic", "fixed", "free"]
+          },
+          "axis": { "$ref": "#/$defs/vec3" },
+          "pivot_point": { "$ref": "#/$defs/vec3" },
+          "min_limit": { "type": "number" },
+          "max_limit": { "type": "number" },
+          "mass_kg": { "type": "number", "exclusiveMinimum": 0 },
+          "latch_release_angle_deg": { "type": "number" }
+        }
+      }
+    },
+    "secondary_motion": {
+      "type": "array",
+      "description": "Passive dynamic elements (hair, clothing, accessories) reacting to primary motion.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["element", "stiffness", "drag"],
+        "properties": {
+          "element": {
+            "type": "string",
+            "enum": ["hair", "clothing", "accessories", "other"]
+          },
+          "stiffness": { "type": "number", "minimum": 0, "maximum": 1 },
+          "drag": { "type": "number", "minimum": 0, "maximum": 1 },
+          "follow_through_delay_sec": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    }
+  }
+}

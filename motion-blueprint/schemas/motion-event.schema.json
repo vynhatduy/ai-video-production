@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-video-production.local/schemas/v1.1/motion-event.schema.json",
+  "title": "Motion Event Schema",
+  "description": "Canonical schema describing a time-bounded motion phase transitioning between poses, including action phase, interpolation curve, speed profile, and object state deltas.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "motion_id",
+    "actor_id",
+    "action_name",
+    "action_phase",
+    "sequence_index",
+    "start_time_sec",
+    "end_time_sec",
+    "start_pose_id",
+    "end_pose_id",
+    "movement_direction",
+    "curve",
+    "speed"
+  ],
+  "properties": {
+    "motion_id": {
+      "type": "string",
+      "pattern": "^MOT_[A-Z0-9_]+$",
+      "description": "Unique identifier for this motion event."
+    },
+    "actor_id": {
+      "type": "string",
+      "description": "Character or articulated prop ID executing this motion."
+    },
+    "action_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "High-level action identifier (e.g., open_door)."
+    },
+    "action_phase": {
+      "type": "string",
+      "enum": [
+        "preparation",
+        "approach",
+        "hand_approach",
+        "hand_contact",
+        "grip",
+        "handle_rotation",
+        "door_movement",
+        "release",
+        "weight_transfer",
+        "swing",
+        "foot_contact",
+        "recovery",
+        "follow_through",
+        "custom"
+      ],
+      "description": "Decomposed semantic phase of the action."
+    },
+    "sequence_index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Zero-based ordinal index in the motion timeline."
+    },
+    "start_time_sec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase start time in seconds."
+    },
+    "end_time_sec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase end time in seconds (must be >= start_time_sec)."
+    },
+    "start_pose_id": {
+      "type": "string",
+      "pattern": "^POSE_[A-Z0-9_]+$",
+      "description": "Reference to the starting Pose ID in pose_timeline."
+    },
+    "end_pose_id": {
+      "type": "string",
+      "pattern": "^POSE_[A-Z0-9_]+$",
+      "description": "Reference to the ending Pose ID in pose_timeline."
+    },
+    "movement_direction": {
+      "type": "object",
+      "description": "Primary vector and semantic description of the phase trajectory.",
+      "additionalProperties": false,
+      "required": ["vector", "semantic"],
+      "properties": {
+        "vector": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "z"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "z": { "type": "number" }
+          }
+        },
+        "semantic": {
+          "type": "string",
+          "description": "Human-readable direction (e.g., forward_right_towards_handle, downward_arc)."
+        }
+      }
+    },
+    "curve": {
+      "type": "object",
+      "description": "Temporal interpolation curve governing pose blending.",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "linear",
+            "ease_in",
+            "ease_out",
+            "ease_in_out",
+            "bezier",
+            "spring",
+            "custom"
+          ]
+        },
+        "control_points": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Cubic Bezier control points [x1, y1, x2, y2] when type is bezier."
+        },
+        "stiffness": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Spring stiffness parameter when type is spring."
+        },
+        "damping": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Spring damping parameter when type is spring."
+        }
+      }
+    },
+    "speed": {
+      "type": "object",
+      "description": "Velocity characteristics of the primary end-effector or root during this phase.",
+      "additionalProperties": false,
+      "required": ["profile", "magnitude_mps"],
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "constant",
+            "accelerating",
+            "decelerating",
+            "bell_curve",
+            "impulse",
+            "hold"
+          ]
+        },
+        "magnitude_mps": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Average linear speed in meters per second."
+        },
+        "peak_mps": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Peak linear speed in meters per second."
+        },
+        "angular_velocity_dps": {
+          "type": "number",
+          "description": "Signed angular velocity in degrees per second (for rotational phases)."
+        }
+      }
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^MOT_[A-Z0-9_]+$"
+      },
+      "description": "List of predecessor Motion IDs that must complete before this phase begins."
+    },
+    "transition_condition": {
+      "type": "object",
+      "description": "Condition required to exit this phase and advance the motion graph.",
+      "additionalProperties": false,
+      "required": ["type", "target_ref"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "time_reached",
+            "contact_established",
+            "contact_released",
+            "grip_locked",
+            "angle_threshold",
+            "pose_reached"
+          ]
+        },
+        "target_ref": {
+          "type": "string",
+          "description": "Referenced contact ID, object ID, or pose ID."
+        },
+        "threshold": {
+          "type": "number",
+          "description": "Optional numeric threshold (e.g., degrees rotated or grip strength)."
+        }
+      }
+    },
+    "affected_objects": {
+      "type": "array",
+      "description": "Props or environment mechanisms whose physical state changes during this motion phase.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["object_id", "state_before", "state_after"],
+        "properties": {
+          "object_id": { "type": "string" },
+          "state_before": { "type": "string" },
+          "state_after": { "type": "string" },
+          "delta_angle_deg": { "type": "number" },
+          "delta_position_m": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y", "z"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "z": { "type": "number" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

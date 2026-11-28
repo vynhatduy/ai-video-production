@@ -1,0 +1,784 @@
+{
+  "schema_version": "1.1.0",
+  "blueprint_id": "MB_SCENE_001_SHOT_002",
+  "metadata": {
+    "shot_id": "SCENE_001_SHOT_002",
+    "scene_id": "SCENE_001",
+    "duration_sec": 2.4,
+    "fps": 24,
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "environment_state": {
+      "lighting_preset": "indoor_neutral_daylight",
+      "time_of_day": "morning",
+      "props": [
+        {
+          "object_id": "PROP_DOOR_01",
+          "initial_state": "closed_latched",
+          "final_state": "open",
+          "initial_angle_deg": 0,
+          "final_angle_deg": 75,
+          "position": { "x": -0.45, "y": 0.0, "z": 1.6 }
+        },
+        {
+          "object_id": "PROP_DOOR_HANDLE_01",
+          "initial_state": "neutral_horizontal",
+          "final_state": "depressed_unlatched",
+          "initial_angle_deg": 0,
+          "final_angle_deg": -40,
+          "position": { "x": 0.35, "y": 1.02, "z": 1.56 }
+        }
+      ]
+    },
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "over_shoulder",
+      "movement": "dolly_in",
+      "lens_mm": 35
+    },
+    "continuity_type": "continuous",
+    "source_handoff_id": "HANDOFF_SCENE_001_SHOT_001_TO_002"
+  },
+  "pose_timeline": [
+    {
+      "pose_id": "POSE_S02_00_READY",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.0,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": { "x": 0.0, "y": 0.0, "z": 1.0 },
+        "orientation": { "pitch": 0, "yaw": 0, "roll": 0 },
+        "velocity": { "x": 0.0, "y": 0.0, "z": 0.0 }
+      },
+      "body": {
+        "posture": "standing",
+        "torso_orientation": { "pitch": 0, "yaw": 0, "roll": 0 },
+        "head_orientation": { "pitch": -4, "yaw": 5, "roll": 0 },
+        "gaze_target": "PROP_DOOR_HANDLE_01",
+        "facial_expression": "focused_neutral",
+        "weight_distribution": { "left_foot": 0.5, "right_foot": 0.5 }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": { "x": 0.21, "y": 1.42, "z": 1.0 },
+          "rotation": { "pitch": 5, "yaw": 0, "roll": -8 },
+          "state": "relaxed"
+        },
+        "right_elbow": {
+          "position": { "x": 0.25, "y": 1.12, "z": 1.02 },
+          "rotation": { "pitch": 12, "yaw": 0, "roll": 0 },
+          "state": "relaxed"
+        },
+        "right_hand": {
+          "position": { "x": 0.28, "y": 0.86, "z": 1.04 },
+          "rotation": { "pitch": 0, "yaw": 0, "roll": 0 },
+          "state": "relaxed"
+        },
+        "left_foot": {
+          "position": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "rotation": { "pitch": 0, "yaw": -4, "roll": 0 },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "rotation": { "pitch": 0, "yaw": 4, "roll": 0 },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "active": true
+        }
+      ],
+      "semantic_summary": "Standing square in front of closed door, looking toward the lever handle."
+    },
+    {
+      "pose_id": "POSE_S02_01_APPROACH",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.5,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": { "x": 0.02, "y": 0.0, "z": 1.04 },
+        "orientation": { "pitch": 0, "yaw": 4, "roll": 0 },
+        "velocity": { "x": 0.04, "y": 0.0, "z": 0.08 }
+      },
+      "body": {
+        "posture": "reaching",
+        "torso_orientation": { "pitch": 6, "yaw": 8, "roll": 0 },
+        "head_orientation": { "pitch": -6, "yaw": 8, "roll": 0 },
+        "gaze_target": "PROP_DOOR_HANDLE_01",
+        "facial_expression": "focused_neutral",
+        "weight_distribution": { "left_foot": 0.45, "right_foot": 0.55 }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": { "x": 0.22, "y": 1.41, "z": 1.07 },
+          "rotation": { "pitch": 38, "yaw": 10, "roll": -5 },
+          "state": "extended"
+        },
+        "right_elbow": {
+          "position": { "x": 0.3, "y": 1.15, "z": 1.28 },
+          "rotation": { "pitch": 28, "yaw": 0, "roll": 0 },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": { "x": 0.34, "y": 1.03, "z": 1.48 },
+          "rotation": { "pitch": -5, "yaw": 0, "roll": -15 },
+          "state": "pre_grip"
+        },
+        "left_foot": {
+          "position": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "rotation": { "pitch": 0, "yaw": -4, "roll": 0 },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "rotation": { "pitch": 0, "yaw": 4, "roll": 0 },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "active": true
+        }
+      ],
+      "semantic_summary": "Right arm extended forward with open pre-grip hand 8cm from door handle."
+    },
+    {
+      "pose_id": "POSE_S02_02_CONTACT",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.7,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": { "x": 0.02, "y": 0.0, "z": 1.05 },
+        "orientation": { "pitch": 0, "yaw": 5, "roll": 0 },
+        "velocity": { "x": 0.0, "y": 0.0, "z": 0.0 }
+      },
+      "body": {
+        "posture": "reaching",
+        "torso_orientation": { "pitch": 7, "yaw": 9, "roll": 0 },
+        "head_orientation": { "pitch": -6, "yaw": 8, "roll": 0 },
+        "gaze_target": "PROP_DOOR_HANDLE_01",
+        "facial_expression": "focused_neutral",
+        "weight_distribution": { "left_foot": 0.42, "right_foot": 0.58 }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": { "x": 0.22, "y": 1.41, "z": 1.09 },
+          "rotation": { "pitch": 44, "yaw": 12, "roll": -4 },
+          "state": "extended"
+        },
+        "right_elbow": {
+          "position": { "x": 0.31, "y": 1.14, "z": 1.33 },
+          "rotation": { "pitch": 22, "yaw": 0, "roll": 0 },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": { "x": 0.35, "y": 1.02, "z": 1.56 },
+          "rotation": { "pitch": 0, "yaw": 0, "roll": -20 },
+          "state": "pre_grip"
+        },
+        "left_foot": {
+          "position": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "rotation": { "pitch": 0, "yaw": -4, "roll": 0 },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "rotation": { "pitch": 0, "yaw": 4, "roll": 0 },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "target_surface": "lever_top_surface",
+          "contact_type": "touch",
+          "contact_point": { "x": 0.35, "y": 1.02, "z": 1.56 },
+          "active": true,
+          "grip_strength": 0.15
+        }
+      ],
+      "semantic_summary": "Right palm makes initial surface contact with door lever handle."
+    },
+    {
+      "pose_id": "POSE_S02_03_GRIP",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.95,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": { "x": 0.02, "y": 0.0, "z": 1.05 },
+        "orientation": { "pitch": 0, "yaw": 5, "roll": 0 },
+        "velocity": { "x": 0.0, "y": 0.0, "z": 0.0 }
+      },
+      "body": {
+        "posture": "reaching",
+        "torso_orientation": { "pitch": 7, "yaw": 9, "roll": 0 },
+        "head_orientation": { "pitch": -6, "yaw": 8, "roll": 0 },
+        "gaze_target": "PROP_DOOR_HANDLE_01",
+        "facial_expression": "focused_neutral",
+        "weight_distribution": { "left_foot": 0.42, "right_foot": 0.58 }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": { "x": 0.22, "y": 1.41, "z": 1.09 },
+          "rotation": { "pitch": 44, "yaw": 12, "roll": -4 },
+          "state": "extended"
+        },
+        "right_elbow": {
+          "position": { "x": 0.31, "y": 1.14, "z": 1.33 },
+          "rotation": { "pitch": 22, "yaw": 0, "roll": 0 },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": { "x": 0.35, "y": 1.02, "z": 1.56 },
+          "rotation": { "pitch": 0, "yaw": 0, "roll": -22 },
+          "state": "closed_grip"
+        },
+        "left_foot": {
+          "position": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "rotation": { "pitch": 0, "yaw": -4, "roll": 0 },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "rotation": { "pitch": 0, "yaw": 4, "roll": 0 },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "target_surface": "lever_cylindrical_grip",
+          "contact_type": "grip",
+          "contact_point": { "x": 0.35, "y": 1.02, "z": 1.56 },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ],
+      "semantic_summary": "Fingers firmly wrap around lever handle, locking grip before torque application."
+    },
+    {
+      "pose_id": "POSE_S02_04_ROTATE",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 1.35,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": { "x": 0.02, "y": 0.0, "z": 1.06 },
+        "orientation": { "pitch": 0, "yaw": 5, "roll": 0 },
+        "velocity": { "x": 0.0, "y": 0.0, "z": 0.04 }
+      },
+      "body": {
+        "posture": "leaning_forward",
+        "torso_orientation": { "pitch": 9, "yaw": 10, "roll": 2 },
+        "head_orientation": { "pitch": -4, "yaw": 6, "roll": 0 },
+        "gaze_target": "PROP_DOOR_01",
+        "facial_expression": "focused_neutral",
+        "weight_distribution": { "left_foot": 0.4, "right_foot": 0.6 }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": { "x": 0.22, "y": 1.39, "z": 1.1 },
+          "rotation": { "pitch": 40, "yaw": 12, "roll": -2 },
+          "state": "extended"
+        },
+        "right_elbow": {
+          "position": { "x": 0.31, "y": 1.09, "z": 1.34 },
+          "rotation": { "pitch": 25, "yaw": 0, "roll": 0 },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": { "x": 0.35, "y": 0.96, "z": 1.56 },
+          "rotation": { "pitch": -28, "yaw": 0, "roll": -40 },
+          "state": "twisted"
+        },
+        "left_foot": {
+          "position": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "rotation": { "pitch": 0, "yaw": -4, "roll": 0 },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "rotation": { "pitch": 0, "yaw": 4, "roll": 0 },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": -0.14, "y": 0.0, "z": 1.0 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": 0.14, "y": 0.0, "z": 1.02 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "target_surface": "lever_cylindrical_grip",
+          "contact_type": "grip",
+          "contact_point": { "x": 0.35, "y": 0.96, "z": 1.56 },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ],
+      "semantic_summary": "Right wrist depresses lever handle downward by 40 degrees, disengaging the door latch."
+    },
+    {
+      "pose_id": "POSE_S02_05_DOOR_OPEN",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 2.4,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": { "x": 0.04, "y": 0.0, "z": 1.28 },
+        "orientation": { "pitch": 0, "yaw": -6, "roll": 0 },
+        "velocity": { "x": 0.02, "y": 0.0, "z": 0.25 }
+      },
+      "body": {
+        "posture": "stepping_through",
+        "torso_orientation": { "pitch": 8, "yaw": -8, "roll": 0 },
+        "head_orientation": { "pitch": 0, "yaw": 0, "roll": 0 },
+        "gaze_target": "ENV_INNER_ROOM_CENTER",
+        "facial_expression": "attentive",
+        "weight_distribution": { "left_foot": 0.65, "right_foot": 0.35 }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": { "x": 0.22, "y": 1.4, "z": 1.32 },
+          "rotation": { "pitch": 52, "yaw": -10, "roll": -5 },
+          "state": "extended"
+        },
+        "right_elbow": {
+          "position": { "x": 0.19, "y": 1.15, "z": 1.72 },
+          "rotation": { "pitch": 12, "yaw": 0, "roll": 0 },
+          "state": "extended"
+        },
+        "right_hand": {
+          "position": { "x": -0.24, "y": 0.98, "z": 2.37 },
+          "rotation": { "pitch": -10, "yaw": -75, "roll": -20 },
+          "state": "closed_grip"
+        },
+        "left_foot": {
+          "position": { "x": -0.12, "y": 0.0, "z": 1.38 },
+          "rotation": { "pitch": 0, "yaw": 0, "roll": 0 },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": { "x": 0.14, "y": 0.0, "z": 1.08 },
+          "rotation": { "pitch": 0, "yaw": 4, "roll": 0 },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": -0.12, "y": 0.0, "z": 1.38 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": { "x": 0.14, "y": 0.0, "z": 1.08 },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "target_surface": "lever_cylindrical_grip",
+          "contact_type": "push",
+          "contact_point": { "x": -0.24, "y": 0.98, "z": 2.37 },
+          "active": true,
+          "grip_strength": 0.6
+        }
+      ],
+      "semantic_summary": "Door pushed open to 75 degrees; left foot steps forward to threshold with forward momentum ready for Shot 03."
+    }
+  ],
+  "motion_timeline": [
+    {
+      "motion_id": "MOT_S02_01_HAND_APPROACH",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "open_door",
+      "action_phase": "hand_approach",
+      "sequence_index": 0,
+      "start_time_sec": 0.0,
+      "end_time_sec": 0.5,
+      "start_pose_id": "POSE_S02_00_READY",
+      "end_pose_id": "POSE_S02_01_APPROACH",
+      "movement_direction": {
+        "vector": { "x": 0.13, "y": 0.36, "z": 0.92 },
+        "semantic": "forward_upward_towards_handle"
+      },
+      "curve": {
+        "type": "ease_in_out"
+      },
+      "speed": {
+        "profile": "bell_curve",
+        "magnitude_mps": 0.95,
+        "peak_mps": 1.35
+      },
+      "depends_on": [],
+      "transition_condition": {
+        "type": "pose_reached",
+        "target_ref": "POSE_S02_01_APPROACH"
+      }
+    },
+    {
+      "motion_id": "MOT_S02_02_HAND_CONTACT",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "open_door",
+      "action_phase": "hand_contact",
+      "sequence_index": 1,
+      "start_time_sec": 0.5,
+      "end_time_sec": 0.7,
+      "start_pose_id": "POSE_S02_01_APPROACH",
+      "end_pose_id": "POSE_S02_02_CONTACT",
+      "movement_direction": {
+        "vector": { "x": 0.12, "y": -0.12, "z": 0.98 },
+        "semantic": "decelerate_into_handle_surface"
+      },
+      "curve": {
+        "type": "ease_out"
+      },
+      "speed": {
+        "profile": "decelerating",
+        "magnitude_mps": 0.4,
+        "peak_mps": 0.65
+      },
+      "depends_on": ["MOT_S02_01_HAND_APPROACH"],
+      "transition_condition": {
+        "type": "contact_established",
+        "target_ref": "CNT_S02_RHAND_HANDLE"
+      }
+    },
+    {
+      "motion_id": "MOT_S02_03_GRIP",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "open_door",
+      "action_phase": "grip",
+      "sequence_index": 2,
+      "start_time_sec": 0.7,
+      "end_time_sec": 0.95,
+      "start_pose_id": "POSE_S02_02_CONTACT",
+      "end_pose_id": "POSE_S02_03_GRIP",
+      "movement_direction": {
+        "vector": { "x": 0.0, "y": 0.0, "z": 0.0 },
+        "semantic": "fingers_close_around_lever"
+      },
+      "curve": {
+        "type": "ease_in"
+      },
+      "speed": {
+        "profile": "hold",
+        "magnitude_mps": 0.0
+      },
+      "depends_on": ["MOT_S02_02_HAND_CONTACT"],
+      "transition_condition": {
+        "type": "grip_locked",
+        "target_ref": "CNT_S02_RHAND_HANDLE",
+        "threshold": 0.85
+      }
+    },
+    {
+      "motion_id": "MOT_S02_04_HANDLE_ROTATION",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "open_door",
+      "action_phase": "handle_rotation",
+      "sequence_index": 3,
+      "start_time_sec": 0.95,
+      "end_time_sec": 1.35,
+      "start_pose_id": "POSE_S02_03_GRIP",
+      "end_pose_id": "POSE_S02_04_ROTATE",
+      "movement_direction": {
+        "vector": { "x": 0.0, "y": -1.0, "z": 0.0 },
+        "semantic": "downward_lever_rotation"
+      },
+      "curve": {
+        "type": "bezier",
+        "control_points": [0.25, 0.1, 0.25, 1.0]
+      },
+      "speed": {
+        "profile": "bell_curve",
+        "magnitude_mps": 0.15,
+        "angular_velocity_dps": -100.0
+      },
+      "depends_on": ["MOT_S02_03_GRIP"],
+      "transition_condition": {
+        "type": "angle_threshold",
+        "target_ref": "PROP_DOOR_HANDLE_01",
+        "threshold": -35
+      },
+      "affected_objects": [
+        {
+          "object_id": "PROP_DOOR_HANDLE_01",
+          "state_before": "neutral_horizontal",
+          "state_after": "depressed_unlatched",
+          "delta_angle_deg": -40
+        }
+      ]
+    },
+    {
+      "motion_id": "MOT_S02_05_DOOR_MOVEMENT",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "open_door",
+      "action_phase": "door_movement",
+      "sequence_index": 4,
+      "start_time_sec": 1.35,
+      "end_time_sec": 2.4,
+      "start_pose_id": "POSE_S02_04_ROTATE",
+      "end_pose_id": "POSE_S02_05_DOOR_OPEN",
+      "movement_direction": {
+        "vector": { "x": -0.59, "y": 0.0, "z": 0.81 },
+        "semantic": "inward_hinge_arc_push"
+      },
+      "curve": {
+        "type": "ease_in_out"
+      },
+      "speed": {
+        "profile": "bell_curve",
+        "magnitude_mps": 0.95,
+        "peak_mps": 1.25,
+        "angular_velocity_dps": 71.4
+      },
+      "depends_on": ["MOT_S02_04_HANDLE_ROTATION"],
+      "transition_condition": {
+        "type": "angle_threshold",
+        "target_ref": "PROP_DOOR_01",
+        "threshold": 75
+      },
+      "affected_objects": [
+        {
+          "object_id": "PROP_DOOR_01",
+          "state_before": "closed_latched",
+          "state_after": "open",
+          "delta_angle_deg": 75
+        }
+      ]
+    }
+  ],
+  "physics_constraints": {
+    "physics_level": "M3",
+    "gravity": {
+      "enabled": true,
+      "direction": { "x": 0.0, "y": -1.0, "z": 0.0 },
+      "magnitude_mps2": 9.81,
+      "balance": {
+        "maintain_com_in_support_polygon": true,
+        "max_torso_lean_deg": 18
+      }
+    },
+    "collisions": {
+      "prevent_interpenetration": true,
+      "body_self_collision": true,
+      "pairs": [
+        {
+          "actor_a": "CHAR_PROTAGONIST_01:right_hand",
+          "actor_b": "PROP_DOOR_HANDLE_01",
+          "mode": "contact_allowed",
+          "min_clearance_m": 0.0,
+          "friction_coefficient": 0.75
+        },
+        {
+          "actor_a": "CHAR_PROTAGONIST_01:torso",
+          "actor_b": "PROP_DOOR_01",
+          "mode": "block",
+          "min_clearance_m": 0.05
+        },
+        {
+          "actor_a": "PROP_DOOR_01",
+          "actor_b": "ENV_DOOR_FRAME_01",
+          "mode": "hinge_constrained",
+          "min_clearance_m": 0.002
+        }
+      ]
+    },
+    "contact_constraints": [
+      {
+        "constraint_id": "PHY_CNT_RFOOT_PLANTED",
+        "body_part": "right_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+        "start_time_sec": 0.0,
+        "end_time_sec": 2.4,
+        "lock_type": "no_slip",
+        "max_slip_m": 0.01
+      },
+      {
+        "constraint_id": "PHY_CNT_LFOOT_PLANTED",
+        "body_part": "left_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+        "start_time_sec": 0.0,
+        "end_time_sec": 1.45,
+        "lock_type": "no_slip",
+        "max_slip_m": 0.01
+      },
+      {
+        "constraint_id": "PHY_CNT_RHAND_HANDLE_LOCK",
+        "body_part": "right_hand",
+        "target_object_id": "PROP_DOOR_HANDLE_01",
+        "start_time_sec": 0.7,
+        "end_time_sec": 2.4,
+        "lock_type": "hinge_follow",
+        "max_slip_m": 0.005,
+        "applied_force_n": 18.0,
+        "applied_torque_nm": 3.5
+      }
+    ],
+    "momentum_conservation": {
+      "enabled": true,
+      "max_linear_accel_mps2": 4.5,
+      "max_angular_accel_dps2": 360.0,
+      "preserve_velocity_across_phases": true,
+      "damping_ratio": 0.35
+    },
+    "object_kinematics": [
+      {
+        "object_id": "PROP_DOOR_HANDLE_01",
+        "joint_type": "revolute",
+        "axis": { "x": 0.0, "y": 0.0, "z": 1.0 },
+        "pivot_point": { "x": 0.35, "y": 1.02, "z": 1.56 },
+        "min_limit": -45,
+        "max_limit": 0,
+        "mass_kg": 0.4,
+        "latch_release_angle_deg": -35
+      },
+      {
+        "object_id": "PROP_DOOR_01",
+        "joint_type": "revolute",
+        "axis": { "x": 0.0, "y": 1.0, "z": 0.0 },
+        "pivot_point": { "x": -0.45, "y": 0.0, "z": 1.6 },
+        "min_limit": 0,
+        "max_limit": 105,
+        "mass_kg": 22.0
+      }
+    ],
+    "secondary_motion": [
+      {
+        "element": "clothing",
+        "stiffness": 0.4,
+        "drag": 0.5,
+        "follow_through_delay_sec": 0.08
+      },
+      {
+        "element": "hair",
+        "stiffness": 0.25,
+        "drag": 0.35,
+        "follow_through_delay_sec": 0.1
+      }
+    ]
+  },
+  "validation": {
+    "static_status": "passed",
+    "visual_status": "pending",
+    "physical_status": "pending",
+    "rules": {
+      "require_monotonic_timestamps": true,
+      "require_valid_pose_refs": true,
+      "require_contact_before_object_motion": true,
+      "disallow_unconstrained_penetration": true,
+      "require_human_approval_on_critical": true
+    },
+    "issues": [],
+    "human_review_required": true
+  }
+}
