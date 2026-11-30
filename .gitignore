@@ -8,3 +8,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.swp
+# Local video pipeline: generated artefacts (frames, mp4, preview html, render script, approval) are NOT committed
+pipeline/output/video/
+pipeline/output/sequence-preview.html
+pipeline/output/render_local_ffmpeg.sh
+pipeline/output/preview-approved.json
+*.preview.html

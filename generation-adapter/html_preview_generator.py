@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""HTML preview of a whole shot sequence (Preview-Before-Render).
+
+Input : ``sequence-manifest.json`` (+ the render payloads it links).
+Output: ONE self-contained HTML file (inline CSS/JS, no CDN, no network):
+
+* timeline scrubber for the whole sequence: Play/Pause, t (s), current
+  frame, handoff markers between shots;
+* 2D top-down canvas: corridor, character position + facing (yaw), door
+  angle, handle angle, contact points coloured by ``active``;
+* shot / phase panel: initial_state_cue, phase prompt, physics negative
+  constraints, schema / physics_auditor status (FAIL is shown in a red
+  banner);
+* the exact ffmpeg commands with a Copy button.
+
+Every number is read from the manifest/payloads through the shared
+``pipeline/sequence_timeline.py`` (the same per-frame states the local
+renderer draws, so the preview equals the animatic). Data reaches the page
+as an escaped JSON blob and is written into the DOM with ``textContent`` /
+canvas text only -- never ``innerHTML``.
+
+Interpolation: linear between keyframes (Wan driver / physics_auditor
+convention), see ``sequence_timeline``.
+Display conventions (not data): plan view uses x (lateral) and z (depth);
+yaw 0 faces +z and positive yaw turns toward +x; a positive door angle swings
+the leaf toward +z (away from the character). The corridor is a schematic
+frame fitted to the data extents, NOT a real size.
+
+Usage:
+    python3 cli.py preview pipeline/output/sequence-manifest.json \\
+        -o pipeline/output/sequence-preview.html
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _load_timeline():
+    name = "sequence_timeline"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, REPO / "pipeline/sequence_timeline.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _json_for_script(data: dict) -> str:
+    """JSON safe to embed inside <script type=application/json>: no raw < > &."""
+    text = json.dumps(data, ensure_ascii=True, separators=(",", ":"))
+    return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+def build_payload(manifest_path: Path, video_dir: str = "video", manifest_display: str | None = None) -> dict:
+    timeline = _load_timeline().build_timeline(Path(manifest_path))
+    commands = _load_timeline().ffmpeg_commands(timeline, video_dir)
+    shown = manifest_display or str(manifest_path)
+    timeline["ffmpeg_commands"] = [
+        f"python3 cli.py approve {shown}",
+        f"python3 cli.py render-ffmpeg {shown} --output-dir <thu-muc>/{video_dir}",
+        *commands,
+    ]
+    return timeline
+
+
+def generate_html(manifest_path: Path, video_dir: str = "video", manifest_display: str | None = None) -> str:
+    data = build_payload(Path(manifest_path), video_dir, manifest_display)
+    return TEMPLATE.replace("__SEQ_DATA__", _json_for_script(data)).replace(
+        "__TITLE__", "Sequence preview"
+    )
+
+
+def write_preview(manifest_path: Path, out_path: Path, video_dir: str = "video",
+                  manifest_display: str | None = None) -> Path:
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(generate_html(manifest_path, video_dir, manifest_display), encoding="utf-8")
+    return out_path
+
+
+TEMPLATE = r"""<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{--bg:#10141a;--panel:#1a212b;--line:#2d3745;--txt:#e6edf3;--mut:#8b98a8;--ok:#2ea043;--bad:#f85149;--warn:#d29922;--acc:#58a6ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:16px;margin:0}
+.mut{color:var(--mut)}
+.banner{margin:10px 16px;padding:10px 14px;border-radius:8px;border:1px solid var(--line);font-weight:600}
+.banner.pass{background:#12261a;border-color:var(--ok);color:#7ee787}
+.banner.fail{background:#3b1217;border:2px solid var(--bad);color:#ffb3ae;font-size:16px}
+.banner.warn{background:#2f2508;border-color:var(--warn);color:#f2cc60}
+.banner ul{margin:6px 0 0 18px;padding:0;font-weight:400}
+main{display:grid;grid-template-columns:minmax(320px,1.4fr) minmax(300px,1fr);gap:12px;padding:0 16px 16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.card h2{font-size:13px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+canvas{width:100%;height:auto;background:#0b0f14;border-radius:6px;display:block}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+button,select{background:#222c39;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}
+#timeline-wrap{position:relative;margin-top:10px;padding-bottom:26px}
+#timeline{width:100%;margin:0}
+#handoff-markers{position:absolute;left:0;right:0;top:0;height:100%;pointer-events:none}
+.marker{position:absolute;top:0;bottom:18px;width:0;border-left:2px dashed var(--warn)}
+.marker span{position:absolute;top:100%;left:2px;font-size:11px;color:var(--warn);white-space:nowrap}
+#readout{font-variant-numeric:tabular-nums;margin-top:6px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+dt{color:var(--mut)}
+dd{margin:0;word-break:break-word}
+.badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;font-weight:700}
+.badge.PASS{background:#12261a;color:#7ee787;border:1px solid var(--ok)}
+.badge.FAIL{background:#3b1217;color:#ffb3ae;border:1px solid var(--bad)}
+.badge.NA{background:#222c39;color:var(--mut);border:1px solid var(--line)}
+ul.list{margin:4px 0 0 18px;padding:0}
+textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px solid var(--line);border-radius:6px;font:12px/1.5 ui-monospace,Consolas,monospace;padding:8px;resize:vertical}
+.legend{font-size:12px;color:var(--mut);margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+<h1 id="title">Sequence preview</h1><span class="mut" id="subtitle"></span>
+</header>
+<div id="status-banner" class="banner pass" role="status"></div>
+<main>
+<section>
+<div class="card">
+<h2>Mặt bằng nhìn từ trên xuống</h2>
+<canvas id="plan" width="900" height="560" aria-label="Mặt bằng 2D của chuỗi shot"></canvas>
+<div class="legend" id="legend"></div>
+<div id="timeline-wrap">
+<input id="timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Thanh tua">
+<div id="handoff-markers"></div>
+</div>
+<div class="controls">
+<button id="btn-play" type="button">Play</button>
+<button id="btn-prev" type="button" title="Lùi 1 frame">&lt; 1</button>
+<button id="btn-next" type="button" title="Tiến 1 frame">1 &gt;</button>
+<label class="mut">Tốc độ <select id="speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
+</div>
+<div id="readout" class="mut"></div>
+</div>
+</section>
+<section style="display:grid;gap:12px;align-content:start">
+<div class="card"><h2>Shot / phase hiện tại</h2>
+<dl>
+<dt>Shot</dt><dd id="shot-id"></dd>
+<dt>Phase</dt><dd id="phase-name"></dd>
+<dt>initial_state_cue</dt><dd id="initial-cue"></dd>
+<dt>visual_prompt (prompt phase)</dt><dd id="phase-prompt"></dd>
+<dt>Nhân vật</dt><dd id="char-info"></dd>
+<dt>Cửa / tay nắm</dt><dd id="prop-info"></dd>
+</dl></div>
+<div class="card"><h2>physics_negative_constraints (shot hiện tại)</h2><ul class="list" id="constraints"></ul></div>
+<div class="card"><h2>Kiểm định (schema / physics_auditor)</h2><div id="validation"></div></div>
+<div class="card"><h2>Lệnh FFmpeg (render cục bộ sau khi duyệt)</h2>
+<textarea id="ffmpeg-cmd" readonly spellcheck="false"></textarea>
+<div class="controls"><button id="btn-copy" type="button">Chép</button><span class="mut" id="copy-status"></span></div></div>
+</section>
+</main>
+<script type="application/json" id="seq-data">__SEQ_DATA__</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("seq-data").textContent);
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $("plan"), ctx = canvas.getContext("2d");
+  var slider = $("timeline"), btnPlay = $("btn-play");
+  var idx = 0, playing = false, last = 0, acc = 0;
+  var fps0 = D.shots.length ? D.shots[0].fps : 24;
+
+  function setText(id, value) { $(id).textContent = value == null ? "" : String(value); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function badge(status) {
+    var s = String(status || "N/A");
+    return el("span", "badge " + (s === "PASS" || s === "FAIL" ? s : "NA"), s);
+  }
+
+  // ---- banner (FAIL is prominent) + warnings
+  (function banner() {
+    var b = $("status-banner"), fails = [];
+    D.shots.forEach(function (s) {
+      if (s.validation.schema === "FAIL") fails.push(s.shot_id + ": schema FAIL");
+      if (s.validation.physics === "FAIL") fails.push(s.shot_id + ": physics_auditor FAIL (" + s.validation.physics_errors + " lỗi)");
+    });
+    D.transitions.forEach(function (t) {
+      if (t.status === "FAIL") fails.push("Handoff " + t.source_shot_id + " → " + t.target_shot_id + ": FAIL");
+    });
+    clear(b);
+    if (fails.length || D.overall_status === "FAIL") {
+      b.className = "banner fail";
+      b.appendChild(document.createTextNode("KIỂM ĐỊNH THẤT BẠI (FAIL) — không nên duyệt render"));
+      var ul = el("ul");
+      fails.forEach(function (f) { ul.appendChild(el("li", null, f)); });
+      b.appendChild(ul);
+    } else {
+      b.className = "banner pass";
+      b.appendChild(document.createTextNode("Kiểm định: " + D.overall_status + " — " + D.shots.length + " shot, " +
+        D.total_frames + " frame, " + D.total_duration_sec.toFixed(3) + " s"));
+    }
+    if (D.warnings && D.warnings.length) {
+      var w = el("div", "banner warn");
+      w.appendChild(document.createTextNode("Cảnh báo dữ liệu:"));
+      var ulw = el("ul");
+      D.warnings.forEach(function (x) { ulw.appendChild(el("li", null, x)); });
+      w.appendChild(ulw);
+      b.parentNode.insertBefore(w, b.nextSibling);
+    }
+  })();
+
+  setText("title", "Sequence preview — " + D.sequence_id);
+  setText("subtitle", D.environment_id + " · manifest sha256 " + D.manifest_sha256.slice(0, 12) + "…");
+  setText("legend", "Sơ đồ minh họa (khung hành lang co theo dữ liệu, không phải kích thước thật). Quy ước hiển thị: x ngang, z sâu; yaw 0 nhìn +z, yaw dương quay về +x; góc cửa dương mở ra xa nhân vật (+z). Xanh = contact active, xám = inactive.");
+
+  // ---- timeline + handoff markers
+  slider.max = String(Math.max(0, D.total_frames - 1));
+  (function markers() {
+    var box = $("handoff-markers");
+    D.transitions.forEach(function (t) {
+      if (t.at_frame == null) return;
+      var m = el("div", "marker");
+      m.style.left = (D.total_frames > 1 ? (t.at_frame / (D.total_frames - 1)) * 100 : 0) + "%";
+      m.appendChild(el("span", null, "Handoff @" + t.at_frame));
+      m.title = t.source_shot_id + " → " + t.target_shot_id + " (frame " + t.at_frame + ", t=" + t.at_time_sec + " s)";
+      box.appendChild(m);
+    });
+  })();
+  var cmdBox = $("ffmpeg-cmd");
+  cmdBox.value = D.ffmpeg_commands.join("\n");
+
+  // ---- drawing
+  var B = D.bounds;
+  function tf() {
+    var w = canvas.width, h = canvas.height, pad = 16;
+    var sx = (w - 2 * pad) / (B.max_x - B.min_x), sz = (h - 2 * pad) / (B.max_z - B.min_z);
+    var s = Math.min(sx, sz);
+    var ox = (w - s * (B.max_x - B.min_x)) / 2, oz = (h - s * (B.max_z - B.min_z)) / 2;
+    return {
+      s: s,
+      X: function (x) { return ox + (x - B.min_x) * s; },
+      Z: function (z) { return h - (oz + (z - B.min_z) * s); }  // +z goes up on screen
+    };
+  }
+  function isDoor(id) { return /DOOR/i.test(id) && !/HANDLE/i.test(id); }
+  function isHandle(id) { return /HANDLE/i.test(id); }
+  function rot(dx, dz, deg) {
+    var a = deg * Math.PI / 180;
+    return [dx * Math.cos(a) - dz * Math.sin(a), dx * Math.sin(a) + dz * Math.cos(a)];
+  }
+  function line(a, b, color, width) {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  function draw(f) {
+    var T = tf(), shot = D.shots[f.shot];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // corridor frame (schematic): data extents minus the visual margin
+    ctx.strokeStyle = "#3b4658"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.strokeRect(T.X(B.min_x + 0.3), T.Z(B.max_z - 0.3), (B.max_x - B.min_x - 0.6) * T.s, (B.max_z - B.min_z - 0.6) * T.s);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#586376"; ctx.font = "12px sans-serif";
+    ctx.fillText(D.environment_id + " (sơ đồ)", T.X(B.min_x) + 4, T.Z(B.max_z) + 14);
+    // props: door leaf + handle
+    var ids = Object.keys(shot.props), doorId = ids.filter(isDoor)[0], handleId = ids.filter(isHandle)[0];
+    ids.forEach(function (id) {
+      var p = shot.props[id], ang = f.props[id] || 0;
+      if (isDoor(id)) {
+        var len = 0.9, cx = 1, cz = 0;
+        if (handleId) {
+          var h = shot.props[handleId];
+          len = Math.hypot(h.x - p.x, h.z - p.z) || len;
+          cx = (h.x - p.x) / len; cz = (h.z - p.z) / len;
+        }
+        var d = rot(cx, cz, ang), end = [T.X(p.x + d[0] * len), T.Z(p.z + d[1] * len)];
+        line([T.X(p.x), T.Z(p.z)], end, "#c8a46b", 5);
+        ctx.fillStyle = "#c8a46b"; ctx.beginPath(); ctx.arc(T.X(p.x), T.Z(p.z), 4, 0, 6.3); ctx.fill();
+        ctx.fillStyle = "#c8a46b"; ctx.fillText(id + " " + ang.toFixed(1) + "°", T.X(p.x), T.Z(p.z) + 16);
+        // handle sits at the leaf tip; tick shows its own angle
+        if (handleId) {
+          var ha = f.props[handleId] || 0, tick = rot(0, 1, ha);
+          ctx.fillStyle = "#e0b34a"; ctx.beginPath(); ctx.arc(end[0], end[1], 5, 0, 6.3); ctx.fill();
+          line(end, [end[0] + tick[0] * 18, end[1] - tick[1] * 18], "#e0b34a", 3);
+          ctx.fillText(handleId + " " + ha.toFixed(1) + "°", end[0] + 8, end[1] - 8);
+        }
+      } else if (!isHandle(id)) {
+        ctx.fillStyle = "#7d8590"; ctx.fillRect(T.X(p.x) - 4, T.Z(p.z) - 4, 8, 8);
+        ctx.fillText(id + " " + ang.toFixed(1) + "°", T.X(p.x) + 8, T.Z(p.z));
+      }
+    });
+    // contacts
+    f.contacts.forEach(function (c) {
+      ctx.fillStyle = c.active ? "#2ea043" : "#4b5563";
+      ctx.beginPath(); ctx.arc(T.X(c.x), T.Z(c.z), c.active ? 6 : 4, 0, 6.3); ctx.fill();
+      ctx.fillStyle = c.active ? "#7ee787" : "#8b98a8";
+      ctx.fillText(c.part + (c.active ? " ●" : " ○"), T.X(c.x) + 8, T.Z(c.z) + 4);
+    });
+    // character + facing
+    var cx0 = T.X(f.x), cz0 = T.Z(f.z), yaw = f.yaw * Math.PI / 180, r = 0.18 * T.s;
+    ctx.fillStyle = "#58a6ff"; ctx.beginPath(); ctx.arc(cx0, cz0, r, 0, 6.3); ctx.fill();
+    line([cx0, cz0], [cx0 + Math.sin(yaw) * r * 2.4, cz0 - Math.cos(yaw) * r * 2.4], "#ffffff", 3);
+    ctx.fillStyle = "#c9d1d9";
+    ctx.fillText("yaw " + f.yaw.toFixed(1) + "°", cx0 + r + 6, cz0 - r);
+    // HUD
+    ctx.fillStyle = "#e6edf3"; ctx.font = "13px sans-serif";
+    ctx.fillText(shot.shot_id + "  ·  frame " + f.g + "  ·  t " + f.t.toFixed(3) + " s", 12, 20);
+  }
+
+  function update() {
+    var f = D.frames[idx], shot = D.shots[f.shot], ph = shot.phases[f.phase] || null;
+    slider.value = String(idx);
+    setText("readout", "t = " + f.t.toFixed(3) + " s / " + D.total_duration_sec.toFixed(3) + " s  ·  frame " + f.g + " / " + (D.total_frames - 1) +
+      "  ·  " + shot.shot_id + " (frame " + f.k + "/" + (shot.frame_count - 1) + ", " + shot.fps + " fps)");
+    setText("shot-id", shot.shot_id + "  (thứ tự " + shot.order + ", " + shot.duration_sec + " s)");
+    setText("phase-name", ph ? ph.action_phase + " — " + ph.motion_id + " (" + ph.start_time_sec + "–" + ph.end_time_sec + " s)" : "(không có phase)");
+    var cue = "";
+    shot.phases.forEach(function (p) { if (!cue && p.initial_state_cue) cue = p.initial_state_cue; });
+    setText("initial-cue", cue || "(không có)");
+    setText("phase-prompt", ph ? ph.prompt : "");
+    setText("char-info", "x " + f.x.toFixed(2) + ", z " + f.z.toFixed(2) + ", yaw " + f.yaw.toFixed(1) + "°, v " + f.v.toFixed(2) + " m/s");
+    var parts = Object.keys(f.props).map(function (id) { return id + ": " + f.props[id].toFixed(1) + "°"; });
+    setText("prop-info", parts.join("  ·  "));
+    var ul = $("constraints"); clear(ul);
+    shot.constraints.forEach(function (c) { ul.appendChild(el("li", null, c.constraint + "  [" + c.source + "]")); });
+    if (!shot.constraints.length) ul.appendChild(el("li", "mut", "(không có)"));
+    var v = $("validation"); clear(v);
+    D.shots.forEach(function (s) {
+      var row = el("div"); row.appendChild(el("span", null, s.shot_id + "  schema "));
+      row.appendChild(badge(s.validation.schema));
+      row.appendChild(el("span", null, "  physics "));
+      row.appendChild(badge(s.validation.physics));
+      row.appendChild(el("span", "mut", "  (" + s.validation.physics_errors + " lỗi, " + s.validation.physics_warnings + " cảnh báo)"));
+      v.appendChild(row);
+    });
+    D.transitions.forEach(function (t) {
+      var row = el("div"); row.appendChild(el("span", null, "Handoff " + t.source_shot_id + " → " + t.target_shot_id + "  "));
+      row.appendChild(badge(t.status));
+      v.appendChild(row);
+    });
+    draw(f);
+  }
+
+  function setIdx(i) { idx = Math.max(0, Math.min(D.total_frames - 1, i)); update(); }
+  function toggle() {
+    playing = !playing; btnPlay.textContent = playing ? "Pause" : "Play"; last = 0; acc = 0;
+    if (playing) { if (idx >= D.total_frames - 1) setIdx(0); requestAnimationFrame(tick); }
+  }
+  function tick(now) {
+    if (!playing) return;
+    if (!last) last = now;
+    acc += (now - last) * Number($("speed").value); last = now;
+    var fps = D.shots[D.frames[idx].shot].fps || fps0, step = 1000 / fps;
+    while (acc >= step) { acc -= step; if (idx < D.total_frames - 1) idx++; else { playing = false; btnPlay.textContent = "Play"; break; } }
+    update();
+    if (playing) requestAnimationFrame(tick);
+  }
+  btnPlay.addEventListener("click", toggle);
+  $("btn-prev").addEventListener("click", function () { setIdx(idx - 1); });
+  $("btn-next").addEventListener("click", function () { setIdx(idx + 1); });
+  slider.addEventListener("input", function () { setIdx(Number(slider.value)); });
+  $("btn-copy").addEventListener("click", function () {
+    var done = function (ok) { setText("copy-status", ok ? "Đã chép" : "Không chép được — hãy bôi đen và Ctrl+C"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(cmdBox.value).then(function () { done(true); }, function () { cmdBox.select(); done(document.execCommand("copy")); });
+    } else { cmdBox.select(); done(document.execCommand("copy")); }
+  });
+  setIdx(0);
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Generate sequence-preview.html")
+    parser.add_argument("manifest")
+    parser.add_argument("-o", "--output", default=None)
+    args = parser.parse_args(argv)
+    manifest = Path(args.manifest)
+    out = Path(args.output) if args.output else manifest.parent / "sequence-preview.html"
+    write_preview(manifest, out, manifest_display=args.manifest)
+    print(f"Da ghi {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
