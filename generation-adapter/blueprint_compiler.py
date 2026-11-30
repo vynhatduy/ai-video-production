@@ -10,6 +10,9 @@ Wan / ControlNet-Video) with exactly four top-level sections:
 - ``temporal_phase_prompts``: one visual prompt per motion event, with
   exact timestamps, translated from technical fields (action_phase,
   posture, contacts, grip_strength) into concise visual directions.
+  The first phase also carries ``initial_state_cue`` -- the t=0 pose
+  ``semantic_summary`` inherited from the previous shot via handoff --
+  prepended to its prompt, so the shot's starting state is explicit.
 - ``spatial_control_tracks``: per-keyframe ``root.position`` /
   orientation, contact points and prop angles as motion/pose
   trajectory signals.
@@ -132,8 +135,15 @@ def _build_global_scene_lock(blueprint: dict) -> dict:
 
 def _build_temporal_phase_prompts(blueprint: dict) -> list[dict]:
     poses = _pose_by_id(blueprint)
+    # Inherited start state: the t=0 pose summary comes from the
+    # previous shot via handoff (e.g. Shot 03: door already open 75
+    # deg, right hand still on the handle). It must reach the first
+    # phase prompt, otherwise the model re-invents the shot's
+    # initial state. Only the first phase carries it.
+    first_pose = blueprint["pose_timeline"][0]
+    initial_state_cue = first_pose.get("semantic_summary") or None
     phases = []
-    for event in blueprint["motion_timeline"]:
+    for index, event in enumerate(blueprint["motion_timeline"]):
         start_pose = poses[event["start_pose_id"]]
         end_pose = poses[event["end_pose_id"]]
         lines = [
@@ -177,7 +187,7 @@ def _build_temporal_phase_prompts(blueprint: dict) -> list[dict]:
             )
         if end_pose.get("semantic_summary"):
             lines.append(end_pose["semantic_summary"])
-        phases.append({
+        phase = {
             "motion_id": event["motion_id"],
             "action_name": event["action_name"],
             "action_phase": event["action_phase"],
@@ -189,7 +199,16 @@ def _build_temporal_phase_prompts(blueprint: dict) -> list[dict]:
             "start_pose_id": event["start_pose_id"],
             "end_pose_id": event["end_pose_id"],
             "prompt": " ".join(lines),
-        })
+        }
+        if index == 0 and initial_state_cue:
+            # First phase only: state the inherited t=0 state up
+            # front in the prompt AND as a machine-readable field,
+            # so drivers (which copy the prompt verbatim) carry it.
+            phase["initial_state_cue"] = initial_state_cue
+            phase["prompt"] = (
+                f"Initial state: {initial_state_cue} " + phase["prompt"]
+            )
+        phases.append(phase)
     return phases
 
 

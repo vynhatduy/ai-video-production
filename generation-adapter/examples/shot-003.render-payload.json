@@ -71,7 +71,8 @@
       "end_frame": 24,
       "start_pose_id": "POSE_S03_00_START",
       "end_pose_id": "POSE_S03_02_STEP_LANDED",
-      "prompt": "step through door — swing phase (0.00s–1.00s): step through threshold right foot forward. Posture changes from stepping_through to stepping_through; root moves from (0.04, 0.00, 1.28) to (0.04, 0.00, 2.00). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in push contact with PROP_DOOR_HANDLE_01 (grip_strength 0.6). Speed profile bell_curve (0.72 m/s, peak 1.1 m/s). Right foot planted inside the room past the threshold; weight transferred onto the right foot, hand still on the handle."
+      "prompt": "Initial state: Door pushed open to 75 degrees; left foot steps forward to threshold with forward momentum ready for Shot 03. step through door — swing phase (0.00s–1.00s): step through threshold right foot forward. Posture changes from stepping_through to stepping_through; root moves from (0.04, 0.00, 1.28) to (0.04, 0.00, 2.00). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in push contact with PROP_DOOR_HANDLE_01 (grip_strength 0.6). Speed profile bell_curve (0.72 m/s, peak 1.1 m/s). Right foot planted inside the room past the threshold; weight transferred onto the right foot, hand still on the handle.",
+      "initial_state_cue": "Door pushed open to 75 degrees; left foot steps forward to threshold with forward momentum ready for Shot 03."
     },
     {
       "motion_id": "MOT_S03_02_CONTACT_RELEASE",

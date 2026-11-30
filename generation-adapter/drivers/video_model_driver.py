@@ -29,6 +29,14 @@ not 2.4s. A keyframe stamped exactly at ``duration_sec`` (e.g. the
 final Shot 02 hand keyframe at t = 2.4s) is therefore never sampled
 by any frame; frames hold the previous keyframe's values instead.
 
+Kling segments carry inclusive 0-based frame indices, so a payload
+phase boundary stamped ``round(t * fps)`` that equals ``frame_count``
+(the end-of-shot boundary instant, e.g. Shot 02 end_frame 58) is
+clamped to ``frame_count - 1`` (57) by ``_clamp_frame``. Middle
+segments are unaffected: their shared boundary frames lie strictly
+inside [0, frame_count-1]. The Wan request needs no clamp: it emits
+``frame_count`` frames with indices ``range(frame_count)``.
+
 Interpolation convention: LINEAR interpolation between keyframes of
 ``spatial_control_tracks.root_trajectory`` (position x/y/z and
 orientation pitch/yaw/roll) and ``prop_angle_tracks`` (angle_deg).
@@ -110,6 +118,21 @@ def _require_number(mapping: dict, key: str, where: str) -> float:
 def _frame_count(duration_sec: float, fps: float) -> int:
     """frame_count = round(duration_sec * fps) (see module docstring)."""
     return round(duration_sec * fps)
+
+
+def _clamp_frame(frame: int, frame_count: int) -> int:
+    """Clamp a frame index to the valid 0-based range [0, frame_count-1].
+
+    Render payloads stamp phase boundaries with ``round(t * fps)``;
+    the last phase therefore ends at ``frame_count`` (the end-of-shot
+    boundary instant, e.g. Shot 02: 58), which is NOT a real frame.
+    Kling segments carry inclusive 0-based frame indices, so that
+    boundary marker must be clamped to ``frame_count - 1`` (57).
+    Middle segments are unaffected: their end frames are shared
+    boundary frames strictly inside the range and pass through
+    unchanged. Values already inside the range are untouched.
+    """
+    return max(0, min(int(frame), frame_count - 1))
 
 
 def _validate_payload(render_payload: dict) -> dict:
@@ -336,7 +359,9 @@ def format_kling_request(render_payload: dict) -> dict:
     """Build a Kling multi-keyframe request from a render payload.
 
     One segment per motion phase (``temporal_phase_prompts``), each
-    carrying its timestamp range, frame range and prompt verbatim.
+    carrying its timestamp range, prompt verbatim, and frame range
+    clamped to the valid 0-based indices [0, frame_count-1] (see
+    ``_clamp_frame``; only the last segment's end_frame changes).
     ``camera_control`` copies ``global_scene_lock.camera_context``
     (shot_size / angle / movement / lens_mm). ``negative_prompt`` is
     the payload's ``physics_negative_constraints`` joined with spaces
@@ -345,6 +370,7 @@ def format_kling_request(render_payload: dict) -> dict:
     lock = _validate_payload(render_payload)
     duration = lock["duration_sec"]
     fps = lock["fps"]
+    total_frames = _frame_count(duration, fps)
     segments = [
         {
             "sequence_index": phase["sequence_index"],
@@ -353,8 +379,9 @@ def format_kling_request(render_payload: dict) -> dict:
             "action_phase": phase["action_phase"],
             "start_time_sec": phase["start_time_sec"],
             "end_time_sec": phase["end_time_sec"],
-            "start_frame": phase["start_frame"],
-            "end_frame": phase["end_frame"],
+            "start_frame": _clamp_frame(phase["start_frame"],
+                                       total_frames),
+            "end_frame": _clamp_frame(phase["end_frame"], total_frames),
             "prompt": phase["prompt"],
         }
         for phase in render_payload["temporal_phase_prompts"]
@@ -364,7 +391,7 @@ def format_kling_request(render_payload: dict) -> dict:
         "shot_id": lock["shot_id"],
         "duration_sec": duration,
         "fps": fps,
-        "frame_count": _frame_count(duration, fps),
+        "frame_count": total_frames,
         "scene_prompt": _scene_sentence(lock),
         "camera_control": {
             key: lock["camera_context"][key]

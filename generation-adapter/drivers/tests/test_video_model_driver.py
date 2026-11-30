@@ -102,7 +102,14 @@ class TestKlingRequest(unittest.TestCase):
                     self.assertEqual(
                         segment["start_frame"], phase["start_frame"]
                     )
-                    self.assertEqual(segment["end_frame"], phase["end_frame"])
+                    # Frame indices are 0-based: a payload phase
+                    # boundary stamped round(t * fps) that equals
+                    # frame_count (the end-of-shot boundary, e.g.
+                    # Shot 02: 58) is clamped to frame_count - 1 (57).
+                    self.assertEqual(
+                        segment["end_frame"],
+                        min(phase["end_frame"], req["frame_count"] - 1),
+                    )
                     self.assertEqual(segment["prompt"], phase["prompt"])
                     self.assertTrue(segment["prompt"].strip())
 

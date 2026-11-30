@@ -62,7 +62,12 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - [x] Shot 01 blueprint validate 0 lỗi; `handoff-001-to-002` khớp strict 100% Shot 02 t=0.0; `handoff-002-to-003` khớp strict 100% Shot 03 t=0.0.
 - [x] Model Driver Kling/Wan + 6 file request ví dụ; frame count 43/58/48.
 - [x] Toàn bộ test pass vòng 2 (71 test: continuity 28, compiler 7, driver 30, validator 6).
-- [x] Push branch `muse/ai-video-continuity-shot03-adapter` lên remote.
+- [ ] Push branch `muse/ai-video-continuity-shot03-adapter` lên remote — CHƯA XONG: push qua moma-dev thất bại (`fatal: could not read Username for 'https://github.com'`, HTTPS cần nhập username, không có terminal tương tác). User push thủ công từ terminal của mình: `git push --set-upstream origin muse/ai-video-continuity-shot03-adapter` trong `/srv/mcp-muse/ai-video-production`. KHÔNG đánh [x] tiêu chí push khi chưa push xong.
+
+## 2 edge case đã vá (vòng 3, Bước 1)
+
+1. **Kling `end_frame` vượt frame cuối:** `format_kling_request()` copy nguyên `end_frame = round(t * fps)` từ payload nên segment cuối kết thúc ở `frame_count` (Shot 01: 43, Shot 02: 58, Shot 03: 48) — vượt chỉ số frame cuối `frame_count - 1` (42/57/47). Đã vá bằng `_clamp_frame()` trong `generation-adapter/drivers/video_model_driver.py`: clamp mọi segment về [0, `frame_count`-1]; các segment giữa giữ nguyên frame biên chung (theo thiết kế, không phải off-by-one). Wan đã đúng (`range(frame_count)`, timestamp `i/fps < duration_sec`), không đổi code, chỉ khóa bằng test.
+2. **Compiler bỏ summary t=0:** `blueprint_compiler.py` chỉ gắn `semantic_summary` của end pose vào prompt phase nên trạng thái kế thừa từ handoff ở t=0 (đặc biệt Shot 03: cửa đã mở 75°, tay còn trên tay nắm) không đi vào payload. Đã vá: phase đầu tiên của `temporal_phase_prompts` có thêm trường `initial_state_cue` = `pose_timeline[0].semantic_summary`, đồng thời prepend `"Initial state: <cue> "` vào prompt phase 1. Regenerate đủ 9 file ví dụ: 3 render-payload + 3 kling-request + 3 wan-request.
 
 ## 2 điểm đã chốt xong (vòng 1 phát hiện, vòng 2 sửa dứt điểm)
 
@@ -77,6 +82,5 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - Mapping đã chốt (ghi rõ trong blueprint Shot 03 qua `motion_id` + `movement_direction.semantic`): `step_through_threshold` → `swing`; `contact_release` → `release`; `door_inertia_swing` → `follow_through`.
 
 ## Lưu ý mở (không chặn)
-- Kling `end_frame` phase cuối Shot 02 = 58 (= frame_count, vượt chỉ số frame cuối 57) — driver copy nguyên văn từ payload/compiler; nếu Kling yêu cầu end_frame inclusive thì cần chốt lại ở compiler.
 - Frame cuối Shot 02 (t=2.375s) giữ grip 0.9 thay vì 0.6 cuối — hệ quả trực tiếp của quy ước `round(duration*fps)`, đã có test khóa hành vi.
-- Compiler chỉ gắn `semantic_summary` của end pose vào prompt phase nên summary t=0 của Shot 03 không đi vào payload.
+- Đã vá vòng 3 (không còn mở): Kling `end_frame` phase cuối (58) đã clamp về 57 trong driver; compiler đã gắn `initial_state_cue` (summary t=0) vào phase 1 — xem mục "2 edge case đã vá" ở trên.

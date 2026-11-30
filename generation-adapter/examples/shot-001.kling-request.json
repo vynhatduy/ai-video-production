@@ -21,7 +21,7 @@
       "end_time_sec": 1.2,
       "start_frame": 0,
       "end_frame": 29,
-      "prompt": "walk approach — approach phase (0.00s–1.20s): forward walk down hallway towards door. Posture changes from walking to walking; root moves from (0.00, 0.00, -0.35) to (0.00, 0.00, 0.81). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.1 m/s). Last full step: left foot planted, right foot reaching toward the door; decelerating."
+      "prompt": "Initial state: Mid-stride walking down the hallway toward the closed door; left foot planted, right foot swinging forward. walk approach — approach phase (0.00s–1.20s): forward walk down hallway towards door. Posture changes from walking to walking; root moves from (0.00, 0.00, -0.35) to (0.00, 0.00, 0.81). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.1 m/s). Last full step: left foot planted, right foot reaching toward the door; decelerating."
     },
     {
       "sequence_index": 1,
@@ -31,7 +31,7 @@
       "start_time_sec": 1.2,
       "end_time_sec": 1.8,
       "start_frame": 29,
-      "end_frame": 43,
+      "end_frame": 42,
       "prompt": "walk approach — recovery phase (1.20s–1.80s): decelerate final step and stop before door. Posture changes from walking to standing; root moves from (0.00, 0.00, 0.81) to (0.00, 0.00, 1.00). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile decelerating (0.32 m/s, peak 0.65 m/s). Standing square in front of closed door, looking toward the lever handle."
     }
   ],

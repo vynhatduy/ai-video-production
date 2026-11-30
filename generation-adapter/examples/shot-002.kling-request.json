@@ -21,7 +21,7 @@
       "end_time_sec": 0.5,
       "start_frame": 0,
       "end_frame": 12,
-      "prompt": "open door — hand_approach phase (0.00s–0.50s): forward upward towards handle. Posture changes from standing to reaching; root moves from (0.00, 0.00, 1.00) to (0.02, 0.00, 1.04). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.35 m/s). Right arm extended forward with open pre-grip hand 8cm from door handle."
+      "prompt": "Initial state: Standing square in front of closed door, looking toward the lever handle. open door — hand_approach phase (0.00s–0.50s): forward upward towards handle. Posture changes from standing to reaching; root moves from (0.00, 0.00, 1.00) to (0.02, 0.00, 1.04). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.35 m/s). Right arm extended forward with open pre-grip hand 8cm from door handle."
     },
     {
       "sequence_index": 1,
@@ -64,7 +64,7 @@
       "start_time_sec": 1.35,
       "end_time_sec": 2.4,
       "start_frame": 32,
-      "end_frame": 58,
+      "end_frame": 57,
       "prompt": "open door — door_movement phase (1.35s–2.40s): inward hinge arc push. Posture changes from leaning_forward to stepping_through; root moves from (0.02, 0.00, 1.06) to (0.04, 0.00, 1.28). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in push contact with PROP_DOOR_HANDLE_01 (grip_strength 0.6). Speed profile bell_curve (0.95 m/s, peak 1.25 m/s, angular velocity 71.4 deg/s). PROP_DOOR_01 changes from closed_latched to open (rotates by 75 degrees). Door pushed open to 75 degrees; left foot steps forward to threshold with forward momentum ready for Shot 03."
     }
   ],

@@ -21,7 +21,7 @@
       "end_time_sec": 1.0,
       "start_frame": 0,
       "end_frame": 24,
-      "prompt": "step through door — swing phase (0.00s–1.00s): step through threshold right foot forward. Posture changes from stepping_through to stepping_through; root moves from (0.04, 0.00, 1.28) to (0.04, 0.00, 2.00). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in push contact with PROP_DOOR_HANDLE_01 (grip_strength 0.6). Speed profile bell_curve (0.72 m/s, peak 1.1 m/s). Right foot planted inside the room past the threshold; weight transferred onto the right foot, hand still on the handle."
+      "prompt": "Initial state: Door pushed open to 75 degrees; left foot steps forward to threshold with forward momentum ready for Shot 03. step through door — swing phase (0.00s–1.00s): step through threshold right foot forward. Posture changes from stepping_through to stepping_through; root moves from (0.04, 0.00, 1.28) to (0.04, 0.00, 2.00). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in push contact with PROP_DOOR_HANDLE_01 (grip_strength 0.6). Speed profile bell_curve (0.72 m/s, peak 1.1 m/s). Right foot planted inside the room past the threshold; weight transferred onto the right foot, hand still on the handle."
     },
     {
       "sequence_index": 1,
@@ -42,7 +42,7 @@
       "start_time_sec": 1.4,
       "end_time_sec": 2.0,
       "start_frame": 34,
-      "end_frame": 48,
+      "end_frame": 47,
       "prompt": "step through door — follow_through phase (1.40s–2.00s): door inertia swing 75 to 85 deg decelerating. Posture changes from walking to walking; root moves from (0.04, 0.00, 2.08) to (0.04, 0.00, 2.15). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile decelerating (0.12 m/s, peak 0.2 m/s, angular velocity 16.7 deg/s). PROP_DOOR_01 changes from open to open (rotates by 10 degrees). Left foot stepped forward inside the room; door swung to 85 deg on inertia and settled; character walking clear of the doorway."
     }
   ],
