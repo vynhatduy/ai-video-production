@@ -1,0 +1,773 @@
+{
+  "schema_version": "1.1.0",
+  "blueprint_id": "MB_SCENE_001_SHOT_001",
+  "metadata": {
+    "shot_id": "SCENE_001_SHOT_001",
+    "scene_id": "SCENE_001",
+    "duration_sec": 1.8,
+    "fps": 24,
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "environment_state": {
+      "lighting_preset": "indoor_neutral_daylight",
+      "time_of_day": "morning",
+      "props": [
+        {
+          "object_id": "PROP_DOOR_01",
+          "initial_state": "closed_latched",
+          "final_state": "closed_latched",
+          "initial_angle_deg": 0,
+          "final_angle_deg": 0,
+          "position": {
+            "x": -0.45,
+            "y": 0.0,
+            "z": 1.6
+          }
+        },
+        {
+          "object_id": "PROP_DOOR_HANDLE_01",
+          "initial_state": "neutral_horizontal",
+          "final_state": "neutral_horizontal",
+          "initial_angle_deg": 0,
+          "final_angle_deg": 0,
+          "position": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          }
+        }
+      ]
+    },
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "eye_level",
+      "movement": "tracking",
+      "lens_mm": 35
+    },
+    "continuity_type": "continuous"
+  },
+  "pose_timeline": [
+    {
+      "pose_id": "POSE_S01_00_START",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.0,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.35
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        },
+        "velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.1
+        }
+      },
+      "body": {
+        "posture": "walking",
+        "torso_orientation": {
+          "pitch": 5,
+          "yaw": 0,
+          "roll": 0
+        },
+        "head_orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        },
+        "gaze_target": "PROP_DOOR_01",
+        "facial_expression": "neutral",
+        "weight_distribution": {
+          "left_foot": 0.85,
+          "right_foot": 0.15
+        }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": {
+            "x": 0.21,
+            "y": 1.42,
+            "z": -0.35
+          },
+          "rotation": {
+            "pitch": -10,
+            "yaw": 0,
+            "roll": -8
+          },
+          "state": "relaxed"
+        },
+        "right_elbow": {
+          "position": {
+            "x": 0.25,
+            "y": 1.12,
+            "z": -0.39
+          },
+          "rotation": {
+            "pitch": 15,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": {
+            "x": 0.28,
+            "y": 0.88,
+            "z": -0.42
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "relaxed"
+        },
+        "left_foot": {
+          "position": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.49
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -4,
+            "roll": 0
+          },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": -0.2
+          },
+          "rotation": {
+            "pitch": -15,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "lifted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S01_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.49
+          },
+          "active": true,
+          "target_surface": "floor_surface"
+        },
+        {
+          "contact_id": "CNT_S01_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": -0.2
+          },
+          "active": false,
+          "target_surface": "floor_surface"
+        }
+      ],
+      "semantic_summary": "Mid-stride walking down the hallway toward the closed door; left foot planted, right foot swinging forward."
+    },
+    {
+      "pose_id": "POSE_S01_01_MID_STEP",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.6,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.3
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        },
+        "velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.05
+        }
+      },
+      "body": {
+        "posture": "walking",
+        "torso_orientation": {
+          "pitch": 5,
+          "yaw": 0,
+          "roll": 0
+        },
+        "head_orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        },
+        "gaze_target": "PROP_DOOR_01",
+        "facial_expression": "neutral",
+        "weight_distribution": {
+          "left_foot": 0.15,
+          "right_foot": 0.85
+        }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": {
+            "x": 0.21,
+            "y": 1.42,
+            "z": 0.3
+          },
+          "rotation": {
+            "pitch": 12,
+            "yaw": 0,
+            "roll": -8
+          },
+          "state": "relaxed"
+        },
+        "right_elbow": {
+          "position": {
+            "x": 0.25,
+            "y": 1.12,
+            "z": 0.34
+          },
+          "rotation": {
+            "pitch": 18,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": {
+            "x": 0.28,
+            "y": 0.88,
+            "z": 0.38
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "relaxed"
+        },
+        "left_foot": {
+          "position": {
+            "x": -0.14,
+            "y": 0.12,
+            "z": 0.44
+          },
+          "rotation": {
+            "pitch": -15,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "lifted"
+        },
+        "right_foot": {
+          "position": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.16
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 4,
+            "roll": 0
+          },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S01_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.12,
+            "z": 0.44
+          },
+          "active": false,
+          "target_surface": "floor_surface"
+        },
+        {
+          "contact_id": "CNT_S01_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.16
+          },
+          "active": true,
+          "target_surface": "floor_surface"
+        }
+      ],
+      "semantic_summary": "Right foot planted, left foot swinging forward; steady walking pace toward the door."
+    },
+    {
+      "pose_id": "POSE_S01_02_LAST_STEP",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 1.2,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.81
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        },
+        "velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.65
+        }
+      },
+      "body": {
+        "posture": "walking",
+        "torso_orientation": {
+          "pitch": 4,
+          "yaw": 0,
+          "roll": 0
+        },
+        "head_orientation": {
+          "pitch": -2,
+          "yaw": 0,
+          "roll": 0
+        },
+        "gaze_target": "PROP_DOOR_01",
+        "facial_expression": "neutral",
+        "weight_distribution": {
+          "left_foot": 0.85,
+          "right_foot": 0.15
+        }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": {
+            "x": 0.21,
+            "y": 1.42,
+            "z": 0.81
+          },
+          "rotation": {
+            "pitch": -10,
+            "yaw": 0,
+            "roll": -8
+          },
+          "state": "relaxed"
+        },
+        "right_elbow": {
+          "position": {
+            "x": 0.25,
+            "y": 1.12,
+            "z": 0.78
+          },
+          "rotation": {
+            "pitch": 15,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": {
+            "x": 0.28,
+            "y": 0.88,
+            "z": 0.74
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "relaxed"
+        },
+        "left_foot": {
+          "position": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.67
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -4,
+            "roll": 0
+          },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": {
+            "x": 0.14,
+            "y": 0.08,
+            "z": 0.95
+          },
+          "rotation": {
+            "pitch": -12,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "lifted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S01_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.67
+          },
+          "active": true,
+          "target_surface": "floor_surface"
+        },
+        {
+          "contact_id": "CNT_S01_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.08,
+            "z": 0.95
+          },
+          "active": false,
+          "target_surface": "floor_surface"
+        }
+      ],
+      "semantic_summary": "Last full step: left foot planted, right foot reaching toward the door; decelerating."
+    },
+    {
+      "pose_id": "POSE_S01_03_ARRIVED",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 1.8,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        },
+        "velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "body": {
+        "posture": "standing",
+        "torso_orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        },
+        "head_orientation": {
+          "pitch": -4,
+          "yaw": 5,
+          "roll": 0
+        },
+        "gaze_target": "PROP_DOOR_HANDLE_01",
+        "facial_expression": "focused_neutral",
+        "weight_distribution": {
+          "left_foot": 0.5,
+          "right_foot": 0.5
+        }
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": {
+            "x": 0.21,
+            "y": 1.42,
+            "z": 1.0
+          },
+          "rotation": {
+            "pitch": 5,
+            "yaw": 0,
+            "roll": -8
+          },
+          "state": "relaxed"
+        },
+        "right_elbow": {
+          "position": {
+            "x": 0.25,
+            "y": 1.12,
+            "z": 1.02
+          },
+          "rotation": {
+            "pitch": 12,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "relaxed"
+        },
+        "right_hand": {
+          "position": {
+            "x": 0.28,
+            "y": 0.86,
+            "z": 1.04
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 0,
+            "roll": 0
+          },
+          "state": "relaxed"
+        },
+        "left_foot": {
+          "position": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": -4,
+            "roll": 0
+          },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "rotation": {
+            "pitch": 0,
+            "yaw": 4,
+            "roll": 0
+          },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S01_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true,
+          "target_surface": "floor_surface"
+        },
+        {
+          "contact_id": "CNT_S01_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true,
+          "target_surface": "floor_surface"
+        }
+      ],
+      "semantic_summary": "Standing square in front of closed door, looking toward the lever handle."
+    }
+  ],
+  "motion_timeline": [
+    {
+      "motion_id": "MOT_S01_01_WALK_APPROACH",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "walk_approach",
+      "action_phase": "approach",
+      "sequence_index": 0,
+      "start_time_sec": 0.0,
+      "end_time_sec": 1.2,
+      "start_pose_id": "POSE_S01_00_START",
+      "end_pose_id": "POSE_S01_02_LAST_STEP",
+      "movement_direction": {
+        "vector": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        },
+        "semantic": "forward_walk_down_hallway_towards_door"
+      },
+      "curve": {
+        "type": "ease_in_out"
+      },
+      "speed": {
+        "profile": "bell_curve",
+        "magnitude_mps": 0.95,
+        "peak_mps": 1.1
+      },
+      "depends_on": [],
+      "transition_condition": {
+        "type": "pose_reached",
+        "target_ref": "POSE_S01_02_LAST_STEP"
+      }
+    },
+    {
+      "motion_id": "MOT_S01_02_DECELERATE_STOP",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "walk_approach",
+      "action_phase": "recovery",
+      "sequence_index": 1,
+      "start_time_sec": 1.2,
+      "end_time_sec": 1.8,
+      "start_pose_id": "POSE_S01_02_LAST_STEP",
+      "end_pose_id": "POSE_S01_03_ARRIVED",
+      "movement_direction": {
+        "vector": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        },
+        "semantic": "decelerate_final_step_and_stop_before_door"
+      },
+      "curve": {
+        "type": "ease_out"
+      },
+      "speed": {
+        "profile": "decelerating",
+        "magnitude_mps": 0.32,
+        "peak_mps": 0.65
+      },
+      "depends_on": [
+        "MOT_S01_01_WALK_APPROACH"
+      ],
+      "transition_condition": {
+        "type": "pose_reached",
+        "target_ref": "POSE_S01_03_ARRIVED"
+      }
+    }
+  ],
+  "physics_constraints": {
+    "physics_level": "M2",
+    "gravity": {
+      "enabled": true,
+      "direction": {
+        "x": 0.0,
+        "y": -1.0,
+        "z": 0.0
+      },
+      "magnitude_mps2": 9.81,
+      "balance": {
+        "maintain_com_in_support_polygon": true,
+        "max_torso_lean_deg": 18
+      }
+    },
+    "collisions": {
+      "prevent_interpenetration": true,
+      "body_self_collision": true,
+      "pairs": [
+        {
+          "actor_a": "CHAR_PROTAGONIST_01:torso",
+          "actor_b": "PROP_DOOR_01",
+          "mode": "block",
+          "min_clearance_m": 0.05
+        }
+      ]
+    },
+    "contact_constraints": [
+      {
+        "constraint_id": "PHY_CNT_LFOOT_PLANTED",
+        "body_part": "left_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+        "start_time_sec": 0.0,
+        "end_time_sec": 0.6,
+        "lock_type": "no_slip",
+        "max_slip_m": 0.01
+      },
+      {
+        "constraint_id": "PHY_CNT_RFOOT_PLANTED",
+        "body_part": "right_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+        "start_time_sec": 0.6,
+        "end_time_sec": 1.2,
+        "lock_type": "no_slip",
+        "max_slip_m": 0.01
+      },
+      {
+        "constraint_id": "PHY_CNT_LFOOT_SETTLED",
+        "body_part": "left_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+        "start_time_sec": 1.2,
+        "end_time_sec": 1.8,
+        "lock_type": "no_slip",
+        "max_slip_m": 0.01
+      }
+    ],
+    "momentum_conservation": {
+      "enabled": true,
+      "max_linear_accel_mps2": 4.5,
+      "max_angular_accel_dps2": 360.0,
+      "preserve_velocity_across_phases": true,
+      "damping_ratio": 0.35
+    },
+    "secondary_motion": [
+      {
+        "element": "clothing",
+        "stiffness": 0.4,
+        "drag": 0.5,
+        "follow_through_delay_sec": 0.08
+      },
+      {
+        "element": "hair",
+        "stiffness": 0.25,
+        "drag": 0.35,
+        "follow_through_delay_sec": 0.1
+      }
+    ]
+  },
+  "validation": {
+    "static_status": "pending",
+    "visual_status": "pending",
+    "physical_status": "pending",
+    "rules": {
+      "require_monotonic_timestamps": true,
+      "require_valid_pose_refs": true,
+      "require_contact_before_object_motion": true,
+      "disallow_unconstrained_penetration": true,
+      "require_human_approval_on_critical": true
+    },
+    "issues": [],
+    "human_review_required": true
+  }
+}
