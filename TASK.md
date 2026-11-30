@@ -192,3 +192,33 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - `--timeout` của `render` được nhận nhưng chưa nối vào client live (executor tự tạo client với timeout mặc định); `--live` chưa từng chạy thật.
 - Chạy suite làm bẩn `pipeline/output/render-report.json` (test render ghi đè) — đã khôi phục bằng `git checkout` trước mỗi commit; file này là mẫu đã commit, không phải output test.
 - Push branch `muse/ai-video-continuity-shot03-adapter` vẫn CHƯA xong — user push thủ công từ terminal (xem tiêu chí push ở trên).
+
+
+## Phase 3 — ComfyUI Workflow Exporter + motion-library 0 warning + lệnh `run` (v1.5.0, 2026-11-30, chưa push)
+
+### Bước 1 — Chuẩn hóa motion-library (0 warning & calibration `sit_to_stand`) [x]
+- `build_blueprint` tự khai `object_kinematics` cho mọi prop (tĩnh `fixed` [0, 0], axis (0, 1, 0), pivot = vị trí prop; cửa/tay nắm giữ khoảng cũ) và props luôn có `initial/final_angle_deg = 0`.
+- `sit_to_stand` tách 3 phase `lean_forward → lift_off → stabilize` (1.2 s, 3 × 0.4 s, 4 pose); tên phase gốc chỉ trong `motion_id`/docstring (schema không có enum tương ứng — ánh xạ `weight_transfer`/`preparation`/`recovery`). Nhãn `provisional: true` GIỮ NGUYÊN (mọi hằng số vẫn chưa đo).
+- `mass_kg` tĩnh là giả định chưa đo: ghế 8.0, bàn 15.0, cốc 0.3, vật lạ 1.0. Cốc sau grip vẫn `fixed [0, 0]`.
+- Kết quả: `cli.py compose` SCENE_002 PASS, validate 0 lỗi, audit **0 error, 0 warning cả 3 shot**. Test composer cũ assert 1 warning đã cập nhật thành expect 0 warning.
+- Lưu ý mở: pivot bàn do walk suy ra tại điểm dừng end root (0, 0, 2.64), không phải vị trí script (0, 0, 3.2); muốn pivot đúng thì cần thêm `target_position` cho walk.
+
+### Bước 2 — ComfyUI Workflow Exporter (`generation-adapter/drivers/comfyui_exporter.py`) [x]
+- `export_comfyui_bundle(manifest_path, output_dir, *, seed=0, steps=20, cfg=5.0, sampler_name="euler", scheduler="simple", comfyui_url="http://127.0.0.1:8188", overwrite=False)` → bundle `workflows/<shot_id>.comfyui.json` + `conditioning/<shot_id>_pose_sequence.json` + `frames/<shot_id>/` + `run_comfyui_batch.py` + `README.md` + `manifest.json`.
+- Resolution mặc định 1280×720 (không có width/height trong dữ liệu; tái dùng `read_resolution` của `sequence_timeline`).
+- Giả định chưa kiểm chứng: tên node/field ComfyUI, tên file model giữ chỗ, KSampler mặc định, cách map `frames[]` thành conditioning ControlNet (không có node ControlNet trong workflow); không có reference image — workflow dùng tên giữ chỗ `<shot_id>_reference.png`.
+- 22 test mới (mock HTTP, không gọi ComfyUI thật); suite drivers 58 test OK.
+
+### Bước 3 — CLI `export-comfyui` (11) + `run` (12) [x]
+- `export-comfyui <manifest> [--output-dir <dir>] [--overwrite]`; `run <scene-script> [--output-dir <dir>]` = compose → preview → export-comfyui, in đường dẫn HTML, dừng ở export + preview (không gọi ComfyUI API, không gọi `render-ffmpeg` thật).
+- Chạy thử tay: `run` trên office-coffee-break exit 0 (COMPOSE PASS 138 frame/5.75s → PREVIEW → EXPORT-COMFYUI OK); `export-comfyui` trên manifest SCENE_001 exit 0 (bundle 9 file, 149 frame).
+- 15 test CLI mới/cập nhật; suite `tests/` 49 test (48 pass + 1 skip).
+
+### Bước 4 — Tài liệu, Test & Commit [x]
+- SKILL.md §18, README.md (mục Phase 3 + CLI 12 lệnh), CHANGELOG.md (mục Phase 3), TASK.md (mục này), VERSION 1.4.0 → 1.5.0.
+- Toàn suite 355 test (354 pass + 1 skip), exit 0. KHÔNG PUSH: user push thủ công từ terminal.
+
+### Lưu ý mở (Phase 3, không chặn)
+- ComfyUI chưa kiểm chứng: lần chạy thật đầu tiên cần kiểm tra tên node/field/model theo bản ComfyUI đã cài; cần cung cấp reference image từng shot trước khi chạy batch.
+- `--timeout` của `render` chưa nối vào client live; `--live` chưa từng chạy thật; test `render` ghi đè `pipeline/output/render-report.json` mỗi lần chạy suite (khôi phục bằng `git checkout` trước commit).
+- Frame AI thật chưa kiểm chứng (chỉ PNG giả Pillow 320×180); frame kích thước lẻ sẽ lỗi ffmpeg exit 4, chưa có bước chuẩn hóa kích thước.

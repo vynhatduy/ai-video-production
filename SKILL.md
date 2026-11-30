@@ -1051,8 +1051,8 @@ từng lớp). Ví dụ office-coffee-break (SCENE_002): ghế
 (0.0, 0.45, -0.61) → đứng dậy 1.2 s → đi 2.9 m → cầm cốc
 (0.35, 0.98, 3.2); tổng 5.75 s / 138 frame; COMPOSE PASS, validate
 0 lỗi, audit 0 error, 2 handoff `strict_match=true`, Δv = 0.0 m/s.
-Audit còn 1 warning/shot (Rule 3: ghế/bàn/cốc không có
-`object_kinematics`); warning không làm fail.
+Từ Phase 3 (v1.5.0), `build_blueprint` tự khai `object_kinematics` cho
+mọi prop nên audit đạt 0 error, 0 warning (xem §18.1).
 
 ### 17.3 Real AI Frames + HUD overlay
 
@@ -1087,3 +1087,111 @@ phân biệt bằng nội dung thông báo (xem `_compose_error_code`).
 Quy tắc Preview-Before-Render (mục 13) vẫn giữ: manifest do compose
 sinh ra phải qua `preview` (HTML) + `approve` rồi mới `render-ffmpeg`;
 `--bo-qua-duyet` là ngoại lệ và in cảnh báo.
+
+
+## 18. Phase 3 — ComfyUI Workflow Exporter + motion-library 0 warning + lệnh `run` (v1.5.0)
+
+### 18.1 motion-library: `object_kinematics` tự động + `sit_to_stand` 3 phase
+
+`build_blueprint` tự khai `object_kinematics` cho mọi prop của shot
+(`physics_constraints.object_kinematics`): prop tĩnh dùng `joint_type:
+"fixed"`, axis `(0, 1, 0)`, pivot = vị trí prop, `[min_limit, max_limit]
+= [0, 0]`; prop tương tác giữ khoảng hợp lệ cũ (cửa revolute [0, 105]°,
+22.0 kg; tay nắm revolute [-45, 0]°, 0.4 kg, `latch_release_angle_deg:
+-35`). Props luôn có `initial/final_angle_deg = 0` nên auditor Rule 3
+không còn warning "No angle data". `mass_kg` tĩnh là GIẢ ĐỊNH chưa đo
+(ghi rõ trong docstring loader + note template): ghế 8.0 kg, bàn 15.0 kg,
+cốc 0.3 kg, vật lạ mặc định 1.0 kg. Cốc sau khi cầm vẫn `fixed [0, 0]`
+— blueprint không có position timeline / `delta_angle_deg` cho cốc nên
+không bịa quỹ đạo tay sau grip (xem §17.1). Audit chuỗi mẫu SCENE_002:
+**0 error, 0 warning cả 3 shot** (trước đây 1 warning/shot).
+
+`sit_to_stand` tách rõ 3 phase trong 1.2 s (chia đều 3 × 0.4 s, quy
+ước ghi trong docstring): `lean_forward` (torso 10° → 18°) →
+`lift_off` (nhấc hông khỏi ghế, torso giữ 18°) → `stabilize` (đứng
+thẳng, torso 0°); 4 pose SITTING → LEANING → LIFTING → STANDING.
+Tên phase gốc chỉ nằm trong `motion_id` (`..._LEAN_FORWARD` /
+`_LIFT_OFF` / `_STABILIZE`) và docstring — schema không có
+`action_phase` lean_forward/lift_off/stabilize và pose schema không có
+posture `rising`, nên ánh xạ sang enum gần nhất: lean_forward →
+`weight_transfer`, lift_off → `preparation`, stabilize → `recovery`,
+pose LIFTING dùng posture `leaning_forward`. Muốn tên gốc làm
+`action_phase` thì phải mở rộng enum schema ở bước sau. Nhãn
+`provisional: true` GIỮ NGUYÊN ở cấp template (không lọt vào blueprint):
+cấu trúc 3 phase + auditor đã kiểm định tính nhất quán vật lý, NHƯNG
+mọi hằng số sinh cơ học vẫn là ước lượng chưa đo — không ghi "đã đo"
+ở đâu. Lưu ý: pivot bàn do walk suy ra tại điểm dừng end root
+(0, 0, 2.64), không phải vị trí script (0, 0, 3.2); pivot của joint
+fixed không được auditor/compiler dùng, vị trí thật của bàn vẫn nằm
+trong props sau merge.
+
+### 18.2 ComfyUI Workflow Exporter
+
+`generation-adapter/drivers/comfyui_exporter.py`:
+`export_comfyui_bundle(manifest_path, output_dir, *, seed=0, steps=20,
+cfg=5.0, sampler_name="euler", scheduler="simple",
+comfyui_url="http://127.0.0.1:8188", overwrite=False) -> dict`.
+Input: `sequence-manifest.json` + `wan-request.json` /
+`render-payload.json` liên kết. Output bundle:
+`<shot_id>.comfyui.json` trong `workflows/`,
+`conditioning/<shot_id>_pose_sequence.json` (frames[] y nguyên từ
+wan-request: root/prop_angles/contacts từng frame),
+`frames/<shot_id>/` (thư mục đích SaveImage, rỗng),
+`run_comfyui_batch.py`, `README.md`, `manifest.json`.
+
+Workflow mỗi shot: UNETLoader / CLIPLoader / VAELoader / LoadImage,
+CLIPTextEncode positive = `prompt` và negative = `negative_prompt`
+(constraints nối nguyên văn từ `physics_negative_constraints`),
+EmptyLatentImage + WanImageToVideo (width/height, `length`/`batch_size`
+= `frame_count`), KSampler (seed 0, steps 20, cfg 5.0, euler/simple,
+denoise 1.0), VAEDecode, SaveImage prefix `frames/<shot_id>/frame_`.
+⚠️ Toàn bộ tên node/field, tên file model giữ chỗ
+(`wan2.1_i2v_720p_14B_fp8_e4m3fn.safetensors`,
+`umt5_xxl_fp8_e4m3fn_scaled.safetensors`, `wan_2.1_vae.safetensors`),
+KSampler mặc định và cách map `frames[]` thành conditioning ControlNet
+đều là GIẢ ĐỊNH theo chuẩn ComfyUI/Wan phổ biến, CHƯA kiểm chứng trên
+ComfyUI thật (grep toàn repo = 0 kết quả cho ComfyUI trước Phase 3).
+Không có node ControlNet trong workflow xuất ra — pose-sequence giữ
+nguyên từng frame để render thành ảnh control rồi nối qua
+ControlNetLoader/ControlNetApplyAdvanced ở bước sau. Không có reference
+image trong repo: workflow dùng tên giữ chỗ
+`<shot_id>_reference.png`, exporter cảnh báo từng shot; người dùng phải
+cung cấp ảnh trước khi chạy batch.
+
+Độ phân giải: không có width/height trong bất kỳ blueprint / payload /
+request / manifest nào — exporter tái dùng `read_resolution` của
+`pipeline/sequence_timeline.py` (thứ tự shot → manifest → payload,
+chấp nhận `"1280x720"` / `{width, height}` / `[w, h]`), mặc định
+1280×720 (`DEFAULT_RESOLUTION`).
+
+`run_comfyui_batch.py` (stdlib only, `urllib.request`): POST workflow
+tới `http://127.0.0.1:8188/prompt`, poll `/history/<prompt_id>`, chờ
+đủ frame vào `frames/<shot_id>/`, tạo symlink `frames/shot-001` →
+`frames/<shot_id>` (vì `render-ffmpeg --frames-dir` đòi layout
+`shot-001/frame_0000.png`), rồi gọi
+`cli.py render-ffmpeg <manifest> --frames-dir <bundle>/frames
+--output-dir <bundle>/video` (không bypass duyệt — chưa duyệt thì exit 3
+kèm hướng dẫn `approve`). Exporter chỉ xuất file + script, KHÔNG gọi
+API thật; test mock HTTP bằng `unittest.mock`.
+
+### 18.3 CLI `export-comfyui` (11) và `run` (12)
+
+```bash
+python3 cli.py export-comfyui <sequence-manifest.json> [--output-dir <dir>] [--overwrite]
+python3 cli.py run <scene-script.json> [--output-dir <dir>]
+```
+
+`export-comfyui`: xuất bundle ComfyUI (mặc định
+`<thư mục manifest>/comfyui-bundle`); exit 0 ok / 1 lỗi nghiệp vụ
+(ValueError từ exporter) / 2 manifest thiếu, JSON hỏng, thư mục đích đã
+tồn tại mà không `--overwrite`, chưa có exporter.
+
+`run`: chạy tự động `compose → preview (sequence-preview.html) →
+export-comfyui` trong một lệnh, in ra đường dẫn file HTML để mở duyệt
+ngay; DỪNG ở export + preview, KHÔNG gọi ComfyUI API, KHÔNG gọi
+`render-ffmpeg` thật. `--output-dir` mặc định `composer/output/
+<scene_id>` (giống `compose`). Chạy lại cùng thư mục vẫn exit 0
+(export dùng `overwrite=True`). Exit: 0 ok / 1 lỗi nghiệp vụ / 2 lỗi
+dùng (thiếu script, JSON hỏng, thiếu field). In bước tiếp theo cho
+người dùng: mở ComfyUI import bundle rồi chạy workflow từng shot, hoặc
+render cục bộ bằng `render-ffmpeg --bo-qua-duyet`.

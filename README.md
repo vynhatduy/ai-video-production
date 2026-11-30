@@ -38,7 +38,13 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Scene Composer (`composer/`): `compose_scene(script_path, output_dir=None, model="both")` ghép nhiều template thành một scene liên tục qua handoff — suy params start từ handoff, delta-shift cứng ≤ 0.05 m / 5° (vượt thì `ComposerError`), ghi đè `pose[0]` bằng handoff start pose để khớp strict 100%. Ví dụ `composer/examples/office-coffee-break.script.json` (SCENE_002: ngồi dậy 1.2 s → đi 2.9 m → cầm cốc; tổng 5.75 s / 138 frame): COMPOSE PASS, validate 0 lỗi, audit 0 error, 2 handoff `strict_match=true`, Δv = 0.0 m/s; output mẫu trong `composer/output/SCENE_002/`.
 - Renderer Real AI Frames + HUD: `render-ffmpeg --frames-dir <dir>/shot-001/frame_0000.png...` ghép frame thật (kiểm tra đủ/thiếu frame theo `tl.frames_for()`; thiếu frame giữa → lỗi liệt kê đúng file, fail-fast trước ffmpeg) và `--hud-overlay none|static|dynamic` (static = drawtext, dynamic = composite Pillow). 19 test.
 - Unified CLI thêm subcommand thứ 10 `compose` (xem mục dưới). Toàn suite 316 test (315 pass + 1 skip), exit 0.
-- Lưu ý mở: audit chuỗi mẫu còn 1 warning/shot (Rule 3: ghế/bàn/cốc không có `object_kinematics`); `sit_to_stand` chưa đo, chỉ dùng cho prototype.
+- Lưu ý mở: ~~audit chuỗi mẫu còn 1 warning/shot~~ — đã 0 warning từ Phase 3 (v1.5.0, `build_blueprint` tự khai `object_kinematics`); `sit_to_stand` đã tách 3 phase nhưng hằng số vẫn chưa đo, nhãn PROVISIONAL giữ nguyên, chỉ dùng cho prototype.
+
+## Phase 3 — đã xong (v1.5.0, 2026-11-30, chưa push)
+
+- Motion Library 0 warning: `build_blueprint` tự khai `object_kinematics` cho mọi prop (tĩnh `fixed` [0, 0]; cửa/tay nắm giữ khoảng cũ) và props luôn có `initial/final_angle_deg = 0`; audit SCENE_002 đạt **0 error, 0 warning cả 3 shot**. `mass_kg` tĩnh là giả định chưa đo (ghế 8.0, bàn 15.0, cốc 0.3, vật lạ 1.0). `sit_to_stand` tách rõ 3 phase `lean_forward → lift_off → stabilize` trong 1.2 s (4 pose); tên phase gốc chỉ nằm trong `motion_id`/docstring (schema không có enum tương ứng); nhãn `provisional: true` giữ nguyên — mọi hằng số sinh cơ học vẫn chưa đo.
+- ComfyUI Workflow Exporter (`generation-adapter/drivers/comfyui_exporter.py`): `export_comfyui_bundle(manifest, output_dir)` xuất bundle gồm `workflows/<shot_id>.comfyui.json` (KSampler, CLIPTextEncode positive/negative từ `physics_negative_constraints`, EmptyLatentImage/WanImageToVideo 1280×720, `length` = `frame_count`, SaveImage `frames/<shot_id>/frame_`), `conditioning/<shot_id>_pose_sequence.json` (frames[] y nguyên từ wan-request), `frames/<shot_id>/`, `run_comfyui_batch.py` (urllib POST `http://127.0.0.1:8188/prompt`, poll `/history/<id>`, chờ đủ frame rồi gọi `render-ffmpeg --frames-dir`), `README.md`, `manifest.json`. ⚠️ Tên node/field, tên file model giữ chỗ và cách map frames[] thành conditioning ControlNet là giả định theo chuẩn ComfyUI/Wan phổ biến, **chưa kiểm chứng trên ComfyUI thật** (không có node ControlNet trong workflow; không có reference image — workflow dùng tên giữ chỗ `<shot_id>_reference.png`). Resolution mặc định 1280×720 (không có width/height trong dữ liệu).
+- Unified CLI thêm subcommand 11 `export-comfyui` và 12 `run` (xem mục dưới). `run` chạy `compose → preview → export-comfyui` trong một lệnh, dừng ở export + preview (không gọi ComfyUI API, không gọi `render-ffmpeg` thật). Toàn suite 355 test (354 pass + 1 skip), exit 0.
 
 ## Dựng video cục bộ: xem trước rồi mới render (FFmpeg, không gọi API cloud)
 
@@ -58,9 +64,9 @@ bash pipeline/output/render_local_ffmpeg.sh   # script độc lập, chạy đư
 - Nối chuỗi dùng `-c copy` khi các shot cùng codec/độ phân giải/fps/pix_fmt (kiểm bằng ffprobe), lệch thì tự nén lại và ghi vào `render-report.json`. Không có ffmpeg: chỉ xuất frame + script.
 - Adapter cloud (Wan/Kling) vẫn còn trong repo, chỉ dùng khi yêu cầu rõ. File sinh ra trong `pipeline/output/` không commit.
 
-## Unified CLI: một `cli.py`, 10 subcommand (v1.4.0)
+## Unified CLI: một `cli.py`, 12 subcommand (v1.5.0)
 
-Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer chung một entry point (gộp từ CLI 6 lệnh cloud vòng 4 và CLI 3 lệnh local Preview-Before-Render, thêm `compose` ở Phase 2; giữ nguyên hành vi các lệnh cũ). Các lệnh dưới đây đều đã chạy thử thật:
+Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chung một entry point (gộp từ CLI 6 lệnh cloud vòng 4 và CLI 3 lệnh local Preview-Before-Render, thêm `compose` ở Phase 2, thêm `export-comfyui` + `run` ở Phase 3; giữ nguyên hành vi các lệnh cũ). Các lệnh dưới đây đều đã chạy thử thật:
 
 ```bash
 # Cloud: validate / audit / handoff / compile / sequence / render
@@ -77,11 +83,15 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer chung một entry poi
 # Scene Composer: ghep scene-script thanh blueprint chain + manifest (mac dinh: composer/output/<scene_id>)
 .venv/bin/python cli.py compose composer/examples/office-coffee-break.script.json
 .venv/bin/python cli.py compose composer/examples/office-coffee-break.script.json --models kling --output-dir /tmp/coffee-kling
+# ComfyUI export + lenh tong hop (Phase 3): xuat bundle workflow/conditioning/batch runner; run = compose -> preview -> export
+.venv/bin/python cli.py export-comfyui pipeline/output/sequence-manifest.json --output-dir /tmp/comfyui-bundle
+.venv/bin/python cli.py run composer/examples/office-coffee-break.script.json --output-dir /tmp/coffee-run
 ```
 
 - `handoff` dùng `--target-id` (alias `--next-shot-id` tương thích `handoff_transformer.main`); `--bootstrap` ghi thêm bootstrap blueprint. Handoff sinh ra byte-identical file ví dụ đã commit.
 - `render` mặc định dry-run (không gọi mạng); `--live` mới gửi thật (cần `*_API_KEY` + `*_API_BASE_URL`).
 - `compose` không có `--dry-run`; `--models kling wan` (mặc định cả hai = `both`) passthrough sang `compose_scene`; `--output-dir` mặc định `composer/output/<scene_id>` lấy từ script. Lệnh mẫu đầu tiên chạy thật: COMPOSE PASS — 3 shot, 138 frame, 5.75 s → `composer/output/SCENE_002/`.
+- `export-comfyui` xuất bundle ComfyUI (workflow + conditioning + batch runner) vào `<thư mục manifest>/comfyui-bundle` (mặc định); `run` = `compose → preview → export-comfyui` trong một lệnh, in đường dẫn HTML để duyệt, dừng ở export + preview (không gọi ComfyUI API, không gọi `render-ffmpeg` thật).
 - Exit code: 0 ok; 1 lỗi nghiệp vụ (schema-invalid, audit có error, sequence FAIL, render request thiếu/report FAIL, compose hình học/handoff FAIL); 2 lỗi dùng/thiếu file/JSON hỏng/model sai/thiếu flag/compose script lỗi (thiếu field, template không tồn tại, shot_id sai pattern); 3 chỉ render-ffmpeg chưa duyệt; 4 chỉ render-ffmpeg lỗi render. Xem `python3 cli.py --help`.
 
 ## Cách chạy validation / test
