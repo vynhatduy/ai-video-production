@@ -178,3 +178,17 @@ def extract_and_handoff(shot_n_blueprint: dict, next_shot_id: str, continuity_ty
   }
 }
 ```
+
+> **Note (2026-11-30):** the §3 example above is abbreviated — the canonical
+> output produced by `continuity-engine/handoff_transformer.py`
+> (`motion-blueprint/examples/handoff-002-to-003.json`) additionally carries
+> `start_pose.joints` (copied verbatim from the Shot 02 end pose, per §2
+> step 6), `target_surface` on each contact, and `semantic_summary`, as
+> required by `pose.schema.json`. Treat §2 as normative when in doubt.
+>
+> **Known spec inconsistency (kept as-is, implementation follows prose):**
+> §2 step 4 computes `dt = gap_sec if continuity_type == "continuous"`
+> `else 0.0`, which contradicts §1.3 (a `continuous` cut is a zero
+> frame-gap; `v * dt` applies only when a micro-gap is declared). The
+> implementation uses `dt = 0.0` for `continuous` and `dt = gap_sec`
+> otherwise.
