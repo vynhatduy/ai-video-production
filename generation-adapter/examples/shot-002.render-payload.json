@@ -222,6 +222,11 @@
           "angle_deg": 0
         },
         {
+          "timestamp_sec": 1.35,
+          "frame": 32,
+          "angle_deg": 0
+        },
+        {
           "timestamp_sec": 2.4,
           "frame": 58,
           "angle_deg": 75
@@ -231,6 +236,11 @@
         {
           "timestamp_sec": 0.0,
           "frame": 0,
+          "angle_deg": 0
+        },
+        {
+          "timestamp_sec": 0.95,
+          "frame": 23,
           "angle_deg": 0
         },
         {

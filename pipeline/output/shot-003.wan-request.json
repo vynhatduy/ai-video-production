@@ -142,7 +142,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 75.208333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -201,7 +201,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 75.416667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -260,7 +260,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 75.625,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -319,7 +319,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 75.833333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -378,7 +378,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 76.041667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -437,7 +437,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 76.25,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -496,7 +496,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 76.458333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -555,7 +555,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 76.666667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -614,7 +614,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 76.875,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -673,7 +673,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 77.083333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -732,7 +732,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 77.291667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -791,7 +791,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 77.5,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -850,7 +850,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 77.708333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -909,7 +909,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 77.916667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -968,7 +968,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 78.125,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1027,7 +1027,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 78.333333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1086,7 +1086,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 78.541667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1145,7 +1145,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 78.75,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1204,7 +1204,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 78.958333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1263,7 +1263,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 79.166667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1322,7 +1322,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 79.375,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1381,7 +1381,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 79.583333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1440,7 +1440,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 79.791667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1499,7 +1499,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 80.0,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1558,7 +1558,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 80.208333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1617,7 +1617,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 80.416667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1676,7 +1676,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 80.625,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1735,7 +1735,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 80.833333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1794,7 +1794,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 81.041667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1853,7 +1853,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 81.25,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1912,7 +1912,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 81.458333,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -1971,7 +1971,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 81.666667,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2030,7 +2030,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 81.875,
+        "PROP_DOOR_01": 75.0,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2089,7 +2089,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 82.083333,
+        "PROP_DOOR_01": 75.277778,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2148,7 +2148,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 82.291667,
+        "PROP_DOOR_01": 75.972222,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2207,7 +2207,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 82.5,
+        "PROP_DOOR_01": 76.666667,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2266,7 +2266,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 82.708333,
+        "PROP_DOOR_01": 77.361111,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2325,7 +2325,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 82.916667,
+        "PROP_DOOR_01": 78.055556,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2384,7 +2384,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 83.125,
+        "PROP_DOOR_01": 78.75,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2443,7 +2443,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 83.333333,
+        "PROP_DOOR_01": 79.444444,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2502,7 +2502,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 83.541667,
+        "PROP_DOOR_01": 80.138889,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2561,7 +2561,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 83.75,
+        "PROP_DOOR_01": 80.833333,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2620,7 +2620,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 83.958333,
+        "PROP_DOOR_01": 81.527778,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2679,7 +2679,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 84.166667,
+        "PROP_DOOR_01": 82.222222,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2738,7 +2738,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 84.375,
+        "PROP_DOOR_01": 82.916667,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2797,7 +2797,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 84.583333,
+        "PROP_DOOR_01": 83.611111,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
@@ -2856,7 +2856,7 @@
         }
       },
       "prop_angles_deg": {
-        "PROP_DOOR_01": 84.791667,
+        "PROP_DOOR_01": 84.305556,
         "PROP_DOOR_HANDLE_01": -40.0
       },
       "contacts": [
