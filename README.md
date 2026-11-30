@@ -50,6 +50,28 @@ bash pipeline/output/render_local_ffmpeg.sh   # script độc lập, chạy đư
 - Nối chuỗi dùng `-c copy` khi các shot cùng codec/độ phân giải/fps/pix_fmt (kiểm bằng ffprobe), lệch thì tự nén lại và ghi vào `render-report.json`. Không có ffmpeg: chỉ xuất frame + script.
 - Adapter cloud (Wan/Kling) vẫn còn trong repo, chỉ dùng khi yêu cầu rõ. File sinh ra trong `pipeline/output/` không commit.
 
+## Unified CLI: một `cli.py`, 9 subcommand (v1.3.0)
+
+Cloud pipeline + dựng cục bộ FFmpeg chung một entry point (gộp từ CLI 6 lệnh cloud vòng 4 và CLI 3 lệnh local Preview-Before-Render; giữ nguyên hành vi cả 2 bên). Các lệnh dưới đây đều đã chạy thử thật:
+
+```bash
+# Cloud: validate / audit / handoff / compile / sequence / render
+.venv/bin/python cli.py validate motion-blueprint/examples/shot-002-open-door.blueprint.json
+.venv/bin/python cli.py audit motion-blueprint/examples/shot-001-walk-approach.blueprint.json --next motion-blueprint/examples/shot-002-open-door.blueprint.json
+.venv/bin/python cli.py handoff motion-blueprint/examples/shot-001-walk-approach.blueprint.json --target-id SCENE_001_SHOT_002 -o /tmp/handoff-001-to-002.json
+.venv/bin/python cli.py compile motion-blueprint/examples/shot-001-walk-approach.blueprint.json --model kling --output-dir /tmp/compile
+.venv/bin/python cli.py sequence motion-blueprint/examples/shot-001-walk-approach.blueprint.json motion-blueprint/examples/shot-002-open-door.blueprint.json motion-blueprint/examples/shot-003-step-through.blueprint.json --models kling wan --output-dir /tmp/seq
+.venv/bin/python cli.py render pipeline/output/sequence-manifest.json --model kling --dry-run
+# Local FFmpeg: xem trước rồi mới render (chi tiết ở mục trên)
+.venv/bin/python cli.py preview pipeline/output/sequence-manifest.json -o pipeline/output/sequence-preview.html
+.venv/bin/python cli.py approve pipeline/output/sequence-manifest.json
+.venv/bin/python cli.py render-ffmpeg pipeline/output/sequence-manifest.json --output-dir pipeline/output/video [--script-only] [--bo-qua-duyet]
+```
+
+- `handoff` dùng `--target-id` (alias `--next-shot-id` tương thích `handoff_transformer.main`); `--bootstrap` ghi thêm bootstrap blueprint. Handoff sinh ra byte-identical file ví dụ đã commit.
+- `render` mặc định dry-run (không gọi mạng); `--live` mới gửi thật (cần `*_API_KEY` + `*_API_BASE_URL`).
+- Exit code: 0 ok; 1 lỗi nghiệp vụ (schema-invalid, audit có error, sequence FAIL, render request thiếu/report FAIL); 2 lỗi dùng/thiếu file/JSON hỏng/model sai/thiếu flag; 3 chỉ render-ffmpeg chưa duyệt; 4 chỉ render-ffmpeg lỗi render. Xem `python3 cli.py --help`.
+
 ## Cách chạy validation / test
 
 ```bash

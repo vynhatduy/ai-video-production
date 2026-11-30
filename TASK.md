@@ -129,11 +129,32 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - Test: 33 test mới TDD đỏ→xanh (1 vòng sửa: `endpoint_path=None` → mặc định `DEFAULT_ENDPOINT_PATH`).
 
 ### Bước 3 — Unified CLI: `cli.py` 6 subcommand (BỊ CHẶN — cần user/coordinator quyết)
-- Đã làm: `tests/test_cli.py` (263 dòng, 29 test TDD, commit `c8c943d`) khóa thiết kế 6 subcommand (`validate`, `audit`, `handoff`, `compile`, `sequence`, `render`) + chữ ký hàm thật của 6 module đọc bằng AST; test hiện ĐỎ đúng kỳ vọng (13 pass ngẫu nhiên, 13 fail, 2 error, 1 skip). Baseline 116 test cũ không vỡ.
+- Đã làm: `tests/test_cli.py` (263 dòng, 29 test TDD, commit `c8c943d`) khóa thiết kế 6 subcommand (`validate`, `audit`, `handoff`, `compile`, `sequence`, `render`) + chữ ký hàm thật của 6 module (đọc trực tiếp từ code; test không import `ast`); test hiện ĐỎ đúng kỳ vọng (13 pass ngẫu nhiên, 13 fail, 2 error, 1 skip). Baseline 116 test cũ không vỡ.
 - Chặn: workstream song song Preview-Before-Render + Local FFmpeg (đã hạ cánh trên cùng branch, commit `53883a2`/`d75f99d`) đã tạo `cli.py` ở thư mục gốc lúc 11:39 ngày 2026-11-30 với 3 subcommand `preview`/`approve`/`render-ffmpeg` (xem `CLAUDE.md` §5b). Ghi đè sẽ phá workstream đó nên đã dừng đúng lúc, không đụng file lạ nào. Cần quyết 1 trong 3: (a) đổi tên CLI vòng 4 thành `avp.py` (khuyến nghị — chỉ sửa 1 dòng trong `tests/test_cli.py`, rồi viết CLI + README + chạy thử 6 lệnh ngay); (b) gộp thành một CLI duy nhất 9 subcommand sau khi workstream render local ổn định; (c) giữ `cli.py` cho vòng 4, đổi tên CLI render local (cần workstream kia đồng ý).
+→ ĐÃ QUYẾT ngày 2026-11-30: phương án (b) — gộp 9 subcommand, xem "Vòng 4 — Bước 3" bên dưới.
 - Lưu ý: branch `muse/ai-video-continuity-shot03-adapter` hiện chứa cả hai workstream (vòng 1–4 cloud pipeline + local FFmpeg render); các file của workstream kia (`pipeline/sequence_timeline.py`, `pipeline/ffmpeg_local_renderer.py`, `generation-adapter/html_preview_generator.py`, `cli.py`, test của họ) KHÔNG thuộc phạm vi vòng 4, không được commit/xóa/sửa trong vòng này.
 
 ### Bước 4 — Kiểm thử & Commit (tích hợp một phần)
 - Toàn suite trong phạm vi vòng 4: 149 test pass (28 continuity + 15 compiler + 36 driver + 25 validation + 12 pipeline + 33 executor); cộng 11 test html-preview của workstream render local cũng pass (tổng 160 khi chạy gộp). Test CLI 29 test vẫn ĐỎ (đúng kỳ vọng, bị chặn ở tên file). Cả 3 blueprint validate 0 lỗi; auditor 3 shot + 2 handoff 0 error, 0 warning.
 - VERSION 1.2.1 → 1.2.2 (tích hợp một phần; 1.3.0 dành cho khi Unified CLI hạ cánh). KHÔNG PUSH: user push thủ công từ terminal.
 - Chưa xác minh (placeholder trong render-report, cần tài liệu API vendor trước live run thật): `reference_image` không có field nào trong repo nên cả Kling/Wan đều ghi `reference_image_supported: "unverified"` (fallback đã xác minh: Kling prompt-only continuity qua `initial_state_cue`, Wan `frames[0]` mã hóa start pose); endpoint mặc định `/v1/videos/generations`, wire shape POST body, hệ số ước tính (Kling 1,5 s/frame, Wan 2,0 s/frame, `confidence: low`).
+
+## Vòng 4 — Bước 3: Unified CLI gộp 9 subcommand (XONG, 2026-11-30, VERSION 1.3.0)
+
+### Quyết định đã chốt (coordinator giao — phương án (b))
+- Gộp `cli.py` thành MỘT CLI duy nhất 9 subcommand (không đổi tên file như phương án (a), không tách CLI render local như phương án (c)): cloud `validate`/`audit`/`handoff`/`compile`/`sequence`/`render` + local `preview`/`approve`/`render-ffmpeg`, giữ nguyên hành vi cả 2 bên (3 lệnh local giữ nguyên code, chỉ bỏ kiểm tra file chung ở đầu `main()` và chuyển vào từng nhánh).
+- Mâu thuẫn flag handoff: test đã dùng `--target-id` + `-o` (dòng 118–152), KHÔNG dùng `--next-shot-id` — không có mâu thuẫn test nên KHÔNG sửa test; chỉ sửa câu mô tả sai trong CHANGELOG.md:56 (bỏ "đã đọc bằng AST", flag module main là `--next-shot-id`/`--output`, CLI dùng `--target-id`/`-o` đã chốt; `--next-shot-id` giữ làm alias cùng dest).
+- Phát hiện khi gộp (mô tả đã xác minh trước là sai): `physics_auditor._print_human` KHÔNG in được dict transition trần (thiếu khóa `shot_id`) — nhánh `audit --next` bắt `KeyError` và in dòng `HANDOFF ...` theo đúng định dạng nhánh sequence trong `_print_human`.
+
+### Đã làm
+- TDD: chạy `tests/test_cli.py` trước — ĐỎ đúng kỳ vọng (13 pass/13 fail/2 error/1 skip); viết `cli.py` (338 dòng) cho XANH: 28 pass + 1 skip (`test_render_without_executor_exits_two` tự skip vì executor đã tồn tại), `pipeline/tests/test_cli.py` 11 pass.
+- Toàn suite 246 test (28 continuity + 26 generation-adapter + 36 driver + 25 validation + 102 pipeline + 29 root CLI), 245 pass + 1 skip, exit 0. Chạy bằng `.venv/bin/python` (python3 hệ thống thiếu `jsonschema` — lần chạy đầu bằng python3 cho 5 fail/2 error sai do môi trường, không phải do code).
+- Chạy thử tay đủ 9 lệnh trên dữ liệu thật (Shot 01–03, `pipeline/output/sequence-manifest.json`): validate 0; audit 0 (0 error/0 warning); audit --next 0 (HANDOFF PASS, Δv=0,0 m/s); handoff 0 byte-identical cả 2 file ví dụ + alias `--next-shot-id` + `--bootstrap` ok; compile kling 43 frame / both 48 frame; sequence PASS 3 shot/149 frame; render dry-run Kling PASS, in đủ 3 shot id; preview 0 (119.297 byte); approve 0; render-ffmpeg chưa duyệt exit 3, `--script-only` exit 0 (và render thật ra `final-sequence.mp4` khi manifest đã duyệt — hash sha256 trùng vì copy giống hệt).
+- `pipeline/output/render-report.json` bị test `render` ghi đè (đường dẫn tuyệt đối + `generated_at` mới) — đã khôi phục về bản commit bằng `git checkout` để git status chỉ còn `cli.py`.
+- VERSION 1.2.2 → 1.3.0; README (bảng 9 lệnh) + CHANGELOG (sửa câu sai + mục Bước 3 mới) cập nhật. KHÔNG PUSH, KHÔNG COMMIT (theo lệnh giao việc).
+
+### Lưu ý mở
+- `render-ffmpeg` trên manifest thật: `ffmpeg_local_renderer` ghi xong script rồi `chmod` file `pipeline/output/render_local_ffmpeg.sh` (chủ `moma`, shell chạy quyền `muse`) nên văng `PermissionError` → exit 1; đây là lỗi quyền sở hữu file có sẵn, không phải do gộp CLI (code nhánh local giữ nguyên; chạy trên bản copy ở /tmp thì exit 0). Cách sửa thuộc `ffmpeg_local_renderer.py` (nằm ngoài phạm vi vòng này).
+- `--timeout` của `render` được nhận nhưng chưa nối vào client live (executor tự tạo client với timeout mặc định); `--live` chưa từng chạy thật (cần tài liệu API vendor + key).
+- `render` không `--model` thì đọc `manifest["model"]`; manifest hiện tại ghi `"both"` nên bắt buộc truyền `--model kling|wan`.
+
