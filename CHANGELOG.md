@@ -38,6 +38,16 @@
 - Shot 02: pose t=0 `POSE_S02_00_READY` → `POSE_S02_00_START` (quy ước chuẩn của transformer/Shot 03, cập nhật cả `motion_timeline[0].start_pose_id`); `source_handoff_id` sang dạng đầy đủ `HANDOFF_SCENE_001_SHOT_001_TO_SCENE_001_SHOT_002`.
 - Shot 03: `semantic_summary` pose t=0 đổi thành summary end pose Shot 02 để khớp strict `handoff-002-to-003`.
 
+### Vòng 4 — Bước 1: fix prop_angle_tracks + Shot 01 kinematics (2026-11-30, chưa release, VERSION 1.2.1)
+
+#### Fixed
+- Compiler `prop_angle_tracks` nội suy sai cửa sổ motion: trước đây delta của một motion chỉ đóng keyframe ở `end_time_sec` nên Wan nội suy tuyến tính từ t=0 (cửa Shot 02 đã ~22° ở t=0,7 và 37,76° ở frame 29 dù cửa vẫn đóng tới 1,35s). Nay mỗi event tác động lên prop đóng 2 keyframe ở `[start_time_sec, end_time_sec]` (giữ góc đầu cửa sổ, cộng delta ở cuối cửa sổ); trước cửa sổ giữ `initial_angle_deg`, sau cửa sổ giữ `final_angle_deg`; prop không event nào tác động giữ nguyên `initial_angle_deg` suốt shot. Track compiler nay khớp track tham chiếu của auditor (`physics_auditor._prop_angle_track`). Trong cửa sổ vẫn nội suy tuyến tính theo hợp đồng của driver — blueprint khai profile `bell_curve`/`decelerating` nhưng không định nghĩa đường cong giải tích (chỉ magnitude/peak/angular velocity) nên không bịa curve; ghi rõ trong docstring/code.
+- Shot 01 khai `object_kinematics` cho `PROP_DOOR_01` (bản lề revolute giống Shot 02/03: trục +Y, pivot (−0,45, 0, 1,6), giới hạn [0, 105]°, 22,0 kg; cửa khóa tĩnh 0° cả shot): auditor toàn chuỗi 3 shot + 2 handoff đạt 0 error, 0 warning (trước: Shot 01 1 warning). `build_shot_001.py` cập nhật đồng bộ (rebuild khớp byte-identical blueprint đã commit); test chuỗi M2 cập nhật: M2 vẫn nghĩa là không tương tác vật thể (không event nào tác động prop, không contact nào nhắm vào cửa), chỉ thêm khai báo bản lề.
+- Test khóa giá trị cũ đã cập nhật: `test_linear_interpolation_midpoints` (cửa Shot 02 frame 28–29 = 0,0°, trong cửa sổ frame 41 = 25,595238°, frame 57 = 73,214286°; tay nắm frame 16 = 0,0°, frame 28 = −21,666667°; cửa Shot 03 frame 24 = 75,0°, frame 36 = 76,666667°, frame 47 = 84,305556°) + test keyframe cửa sổ chính xác cho cả 3 shot trong compiler (kể cả tích lũy 2 event liên tiếp) + test Shot 01 audit 0 warning; `test_frame_last_near_last_keyframe_within_interp_error` nới delta góc prop 1,0° → 2,0° (cửa Shot 02 đi 75° trong 1,05s nên frame cuối còn thiếu ~1,79° so với keyframe cuối 2,4s — hành vi đúng, không phải lỗi). Toàn suite 116 test (28 continuity + 15 compiler + 36 driver + 25 validation + 12 pipeline), toàn bộ pass; cả 3 blueprint validate 0 lỗi; regenerate 9 file ví dụ + 9 file `pipeline/output/` (payload/request byte-identical hai nơi) + `sequence-manifest.json` (warnings Shot 01: 1 → 0).
+
+#### Changed
+- VERSION 1.2.0 → 1.2.1 (bug fix, không thêm tính năng).
+
 ### Changed
 - Môi trường dev: venv `.venv` (Python 3.12) + `jsonschema` 4.26.0.
 
