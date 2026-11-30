@@ -30,11 +30,11 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter.
 
 ## Tiêu chí xong
 
-- [ ] `shot-002-open-door.blueprint.json` validate 0 lỗi.
-- [ ] `handoff-002-to-003.json` đúng spec `state-handoff.md`.
-- [ ] Shot 03 blueprint validate 0 lỗi.
-- [ ] Có render-payload cho Shot 02 + Shot 03.
-- [ ] Toàn bộ test pass (`.venv/bin/python -m unittest discover`).
+- [x] `shot-002-open-door.blueprint.json` validate 0 lỗi.
+- [x] `handoff-002-to-003.json` đúng spec `state-handoff.md`.
+- [x] Shot 03 blueprint validate 0 lỗi.
+- [x] Có render-payload cho Shot 02 + Shot 03.
+- [x] Toàn bộ test pass (26 test: handoff 13, compiler 7, validator 6).
 
 ## 2 điểm cần lưu ý (đã phát hiện khi audit)
 

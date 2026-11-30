@@ -38,7 +38,7 @@ Hướng dẫn làm việc cho agent trong repo này. Đọc file này trước 
 - Python 3.12, venv `.venv` trong project.
 - Cài jsonschema: `.venv/bin/pip install jsonschema` (đã có 4.26.0).
 - KHÔNG dùng `pip --user` (PEP 668 chặn) và KHÔNG dùng `--break-system-packages`.
-- Chạy test: `.venv/bin/python -m unittest discover`
+- Chạy test theo từng suite (thư mục có gạch ngang nên `discover -t .` không dùng được): `.venv/bin/python -m unittest discover -s continuity-engine/tests -t continuity-engine/tests` (tương tự cho `generation-adapter/tests`, `motion-blueprint/validation/tests`).
 - Validate blueprint: `.venv/bin/python motion-blueprint/validation/validate_blueprint.py <file.blueprint.json>`
 - Script validation đã có: `motion-blueprint/validation/validate_blueprint.py` (commit `ffa016e`; Shot 02 validate 0 lỗi).
 
