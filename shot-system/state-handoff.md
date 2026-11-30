@@ -47,7 +47,7 @@ def extract_and_handoff(shot_n_blueprint: dict, next_shot_id: str, continuity_ty
     # 4. Translate Root Position (Continuous vs Micro-Gap Extrapolation)
     v = end_pose["root"].get("velocity", {"x": 0.0, "y": 0.0, "z": 0.0})
     pos = end_pose["root"]["position"]
-    dt = gap_sec if continuity_type == "continuous" else 0.0
+    dt = 0.0 if continuity_type == "continuous" else gap_sec
     next_root_position = {
         "x": round(pos["x"] + v["x"] * dt, 4),
         "y": round(pos["y"] + v["y"] * dt, 4),
@@ -119,13 +119,21 @@ def extract_and_handoff(shot_n_blueprint: dict, next_shot_id: str, continuity_ty
         "object_id": "PROP_DOOR_01",
         "initial_state": "open",
         "initial_angle_deg": 75,
-        "position": { "x": -0.45, "y": 0.0, "z": 1.6 }
+        "position": {
+          "x": -0.45,
+          "y": 0.0,
+          "z": 1.6
+        }
       },
       {
         "object_id": "PROP_DOOR_HANDLE_01",
         "initial_state": "depressed_unlatched",
         "initial_angle_deg": -40,
-        "position": { "x": 0.35, "y": 1.02, "z": 1.56 }
+        "position": {
+          "x": 0.35,
+          "y": 1.02,
+          "z": 1.56
+        }
       }
     ]
   },
@@ -148,11 +156,79 @@ def extract_and_handoff(shot_n_blueprint: dict, next_shot_id: str, continuity_ty
       "facial_expression": "attentive",
       "weight_distribution": { "left_foot": 0.65, "right_foot": 0.35 }
     },
+    "joints": {
+      "right_shoulder": {
+        "position": {
+          "x": 0.22,
+          "y": 1.4,
+          "z": 1.32
+        },
+        "rotation": {
+          "pitch": 52,
+          "yaw": -10,
+          "roll": -5
+        },
+        "state": "extended"
+      },
+      "right_elbow": {
+        "position": {
+          "x": 0.19,
+          "y": 1.15,
+          "z": 1.72
+        },
+        "rotation": {
+          "pitch": 12,
+          "yaw": 0,
+          "roll": 0
+        },
+        "state": "extended"
+      },
+      "right_hand": {
+        "position": {
+          "x": -0.24,
+          "y": 0.98,
+          "z": 2.37
+        },
+        "rotation": {
+          "pitch": -10,
+          "yaw": -75,
+          "roll": -20
+        },
+        "state": "closed_grip"
+      },
+      "left_foot": {
+        "position": {
+          "x": -0.12,
+          "y": 0.0,
+          "z": 1.38
+        },
+        "rotation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        },
+        "state": "planted"
+      },
+      "right_foot": {
+        "position": {
+          "x": 0.14,
+          "y": 0.0,
+          "z": 1.08
+        },
+        "rotation": {
+          "pitch": 0,
+          "yaw": 4,
+          "roll": 0
+        },
+        "state": "planted"
+      }
+    },
     "contacts": [
       {
         "contact_id": "CNT_S03_LFOOT_FLOOR",
         "body_part": "left_foot",
         "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+        "target_surface": "floor_surface",
         "contact_type": "ground_support",
         "contact_point": { "x": -0.12, "y": 0.0, "z": 1.38 },
         "active": true
@@ -161,6 +237,7 @@ def extract_and_handoff(shot_n_blueprint: dict, next_shot_id: str, continuity_ty
         "contact_id": "CNT_S03_RFOOT_FLOOR",
         "body_part": "right_foot",
         "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+        "target_surface": "floor_surface",
         "contact_type": "ground_support",
         "contact_point": { "x": 0.14, "y": 0.0, "z": 1.08 },
         "active": true
@@ -169,26 +246,14 @@ def extract_and_handoff(shot_n_blueprint: dict, next_shot_id: str, continuity_ty
         "contact_id": "CNT_S03_RHAND_HANDLE",
         "body_part": "right_hand",
         "target_object_id": "PROP_DOOR_HANDLE_01",
+        "target_surface": "lever_cylindrical_grip",
         "contact_type": "push",
         "contact_point": { "x": -0.24, "y": 0.98, "z": 2.37 },
         "active": true,
         "grip_strength": 0.6
       }
-    ]
+    ],
+    "semantic_summary": "Inherited from Shot 02 end state: door open 75 deg, left foot at threshold, ready to step through."
   }
 }
 ```
-
-> **Note (2026-11-30):** the §3 example above is abbreviated — the canonical
-> output produced by `continuity-engine/handoff_transformer.py`
-> (`motion-blueprint/examples/handoff-002-to-003.json`) additionally carries
-> `start_pose.joints` (copied verbatim from the Shot 02 end pose, per §2
-> step 6), `target_surface` on each contact, and `semantic_summary`, as
-> required by `pose.schema.json`. Treat §2 as normative when in doubt.
->
-> **Known spec inconsistency (kept as-is, implementation follows prose):**
-> §2 step 4 computes `dt = gap_sec if continuity_type == "continuous"`
-> `else 0.0`, which contradicts §1.3 (a `continuous` cut is a zero
-> frame-gap; `v * dt` applies only when a micro-gap is declared). The
-> implementation uses `dt = 0.0` for `continuous` and `dt = gap_sec`
-> otherwise.
