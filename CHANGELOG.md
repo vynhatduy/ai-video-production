@@ -1,0 +1,28 @@
+# Changelog
+
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+- Continuity Engine: `continuity/handoff_transformer.py` (biến spec state-handoff thành code, TDD).
+- Shot 03 blueprint: `motion-blueprint/examples/shot-003-step-through-door.blueprint.json` (2.0s @ 24fps, physics M3).
+- Generation Adapter: `generation-adapter/blueprint_compiler.py` (biên dịch blueprint sang render-payload).
+- Script validation blueprint: `motion-blueprint/validation/validate_blueprint.py`.
+- Bộ test cho Continuity Engine và Generation Adapter.
+- 5 file gốc của repo: `CLAUDE.md`, `README.md`, `TASK.md`, `CHANGELOG.md`, `VERSION`.
+
+### Fixed
+- Ghi nhận mâu thuẫn trong `shot-system/state-handoff.md`: công thức `dt` ở §2 bước 4 ngược với prose §1.3; implementation lấy prose làm chuẩn (`continuous` → `dt = 0`).
+- Ghi nhận các phase `step_through_threshold`, `contact_release`, `door_inertia_swing` không nằm trong enum `action_phase`; map sang `foot_contact`, `release`, `swing`.
+
+### Changed
+- Môi trường dev: venv `.venv` (Python 3.12) + `jsonschema` 4.26.0.
+
+## [1.1.0] - 2026-11-28
+
+### Added
+- 4 JSON Schema Draft 2020-12 trong `motion-blueprint/schemas/`: `motion-blueprint.schema.json`, `motion-event.schema.json`, `physics-constraints.schema.json`, `pose.schema.json`.
+- Blueprint mẫu Shot 02: `motion-blueprint/examples/shot-002-open-door.blueprint.json`.
+- Đặc tả State Handoff Shot 02 → Shot 03: `shot-system/state-handoff.md`.
+- Commit: `e43c843` — `feat(motion-blueprint): add v1.1 Draft 2020-12 schemas, Shot 02 blueprint, and state handoff spec`.
