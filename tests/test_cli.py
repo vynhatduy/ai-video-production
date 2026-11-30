@@ -41,18 +41,18 @@ def load_cli():
 
 
 class CliHelpTests(unittest.TestCase):
-    def test_help_lists_all_ten_subcommands(self):
+    def test_help_lists_all_twelve_subcommands(self):
         res = run_cli("--help")
         self.assertEqual(res.returncode, 0)
         for name in ("validate", "audit", "handoff", "compile",
                      "sequence", "render", "preview", "approve",
-                     "render-ffmpeg", "compose"):
+                     "render-ffmpeg", "compose", "export-comfyui", "run"):
             self.assertIn(name, res.stdout)
 
     def test_each_subcommand_help_exits_zero(self):
         for name in ("validate", "audit", "handoff", "compile",
                      "sequence", "render", "preview", "approve",
-                     "render-ffmpeg", "compose"):
+                     "render-ffmpeg", "compose", "export-comfyui", "run"):
             res = run_cli(name, "--help")
             self.assertEqual(res.returncode, 0, name)
 
@@ -371,3 +371,103 @@ class ComposeTests(unittest.TestCase):
             res = run_cli("compose", _write_script(tmp, script),
                           "--output-dir", tmp)
             self.assertEqual(res.returncode, 1, res.stderr)
+
+
+class ExportComfyuiTests(unittest.TestCase):
+    def test_export_comfyui_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "comfyui-bundle"
+            res = run_cli("export-comfyui", MANIFEST, "--output-dir", out)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertTrue(out.is_dir())
+            self.assertTrue(any(out.iterdir()))
+            self.assertIn("EXPORT-COMFYUI", res.stdout)
+            self.assertIn(str(out), res.stdout)
+            self.assertIn("SCENE_001", res.stdout)
+            bundle_manifest = json.loads(
+                (out / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(bundle_manifest["sequence_id"], "SCENE_001")
+            self.assertEqual(bundle_manifest["total_frames"], 149)
+
+    def test_export_comfyui_twice_without_overwrite_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "comfyui-bundle"
+            first = run_cli("export-comfyui", MANIFEST, "--output-dir", out)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            second = run_cli("export-comfyui", MANIFEST, "--output-dir", out)
+            self.assertEqual(second.returncode, 2, second.stderr)
+
+    def test_export_comfyui_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "comfyui-bundle"
+            first = run_cli("export-comfyui", MANIFEST, "--output-dir", out)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            second = run_cli("export-comfyui", MANIFEST, "--output-dir", out,
+                             "--overwrite")
+            self.assertEqual(second.returncode, 0, second.stderr)
+
+    def test_export_comfyui_default_output_dir(self):
+        mod = load_cli()
+        self.assertEqual(
+            mod._default_export_output_dir(MANIFEST),
+            REPO / "pipeline" / "output" / "comfyui-bundle")
+
+    def test_export_comfyui_missing_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = run_cli("export-comfyui", REPO / "no-such-manifest.json",
+                          "--output-dir", tmp)
+            self.assertEqual(res.returncode, 2)
+
+    def test_export_comfyui_malformed_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = pathlib.Path(tmp) / "bad-manifest.json"
+            bad.write_text("{not json", encoding="utf-8")
+            res = run_cli("export-comfyui", bad, "--output-dir", tmp)
+            self.assertEqual(res.returncode, 2)
+
+
+class RunTests(unittest.TestCase):
+    def test_run_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "scene"
+            res = run_cli("run", SCRIPT_COFFEE, "--output-dir", out)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertTrue((out / "sequence-manifest.json").is_file())
+            html = out / "sequence-preview.html"
+            self.assertTrue(html.is_file())
+            self.assertIn("sequence-preview.html", res.stdout)
+            bundle = out / "comfyui-bundle"
+            self.assertTrue(bundle.is_dir())
+            self.assertTrue(any(bundle.iterdir()))
+            self.assertIn("comfyui-bundle", res.stdout.lower())
+
+    def test_run_default_output_dir_contains_scene_id(self):
+        mod = load_cli()
+        self.assertEqual(
+            mod._default_run_output_dir({"scene_id": "SCENE_002"}),
+            REPO / "composer" / "output" / "SCENE_002")
+
+    def test_run_twice_reuses_output_dir(self):
+        # Chay lai vao cung thu muc: compose ghi de, preview ghi de,
+        # export-comfyui ghi de (overwrite) -- van exit 0.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "scene"
+            first = run_cli("run", SCRIPT_COFFEE, "--output-dir", out)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            second = run_cli("run", SCRIPT_COFFEE, "--output-dir", out)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertTrue((out / "comfyui-bundle").is_dir())
+
+    def test_run_missing_script(self):
+        res = run_cli("run", REPO / "no-such.script.json")
+        self.assertEqual(res.returncode, 2)
+
+    def test_run_bad_script_no_bundle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = _load_script(SCRIPT_COFFEE)
+            del script["shots"]
+            out = pathlib.Path(tmp) / "scene"
+            res = run_cli("run", _write_script(tmp, script),
+                          "--output-dir", out)
+            self.assertEqual(res.returncode, 2, res.stderr)
+            self.assertFalse((out / "comfyui-bundle").exists())
