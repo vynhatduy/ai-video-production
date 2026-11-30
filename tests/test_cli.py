@@ -41,16 +41,18 @@ def load_cli():
 
 
 class CliHelpTests(unittest.TestCase):
-    def test_help_lists_all_six_subcommands(self):
+    def test_help_lists_all_ten_subcommands(self):
         res = run_cli("--help")
         self.assertEqual(res.returncode, 0)
         for name in ("validate", "audit", "handoff", "compile",
-                     "sequence", "render"):
+                     "sequence", "render", "preview", "approve",
+                     "render-ffmpeg", "compose"):
             self.assertIn(name, res.stdout)
 
     def test_each_subcommand_help_exits_zero(self):
         for name in ("validate", "audit", "handoff", "compile",
-                     "sequence", "render"):
+                     "sequence", "render", "preview", "approve",
+                     "render-ffmpeg", "compose"):
             res = run_cli(name, "--help")
             self.assertEqual(res.returncode, 0, name)
 
@@ -261,3 +263,111 @@ class RenderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SCRIPT_COFFEE = REPO / "composer/examples/office-coffee-break.script.json"
+
+
+def _load_script(path):
+    return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+
+
+def _write_script(tmp, script):
+    path = pathlib.Path(tmp) / "scene.script.json"
+    path.write_text(json.dumps(script, indent=2), encoding="utf-8")
+    return path
+
+
+class ComposeTests(unittest.TestCase):
+    def test_compose_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = run_cli("compose", SCRIPT_COFFEE, "--output-dir", tmp)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            manifest = json.loads(
+                (pathlib.Path(tmp) / "sequence-manifest.json"
+                 ).read_text(encoding="utf-8"))
+            self.assertEqual(manifest["overall_status"], "PASS")
+            self.assertEqual(manifest["shot_count"], 3)
+            self.assertEqual(manifest["total_frames"], 138)
+            self.assertAlmostEqual(manifest["total_duration_sec"], 5.75)
+            self.assertTrue(all(t["strict_match"]
+                                for t in manifest["transitions"]))
+            for name in ("shot-001-sit_to_stand.blueprint.json",
+                         "shot-002-walk_segment.blueprint.json",
+                         "shot-003-reach_and_grasp.blueprint.json",
+                         "handoff-001-to-002.json",
+                         "handoff-002-to-003.json",
+                         "shot-001.render-payload.json",
+                         "shot-001.kling-request.json",
+                         "shot-001.wan-request.json",
+                         "shot-002.render-payload.json",
+                         "shot-002.kling-request.json",
+                         "shot-002.wan-request.json",
+                         "shot-003.render-payload.json",
+                         "shot-003.kling-request.json",
+                         "shot-003.wan-request.json"):
+                self.assertTrue((pathlib.Path(tmp) / name).is_file(), name)
+
+    def test_compose_default_output_dir_contains_scene_id(self):
+        mod = load_cli()
+        default = mod._default_compose_output_dir({"scene_id": "SCENE_002"})
+        self.assertEqual(default, REPO / "composer" / "output" / "SCENE_002")
+
+    def test_compose_models_kling_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = run_cli("compose", SCRIPT_COFFEE, "--models", "kling",
+                          "--output-dir", tmp)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            manifest = json.loads(
+                (pathlib.Path(tmp) / "sequence-manifest.json"
+                 ).read_text(encoding="utf-8"))
+            self.assertEqual(manifest["models"], ["kling"])
+            self.assertTrue(
+                (pathlib.Path(tmp) / "shot-001.kling-request.json").is_file())
+            self.assertFalse(
+                (pathlib.Path(tmp) / "shot-001.wan-request.json").exists())
+
+    def test_compose_missing_file(self):
+        res = run_cli("compose", REPO / "no-such.script.json")
+        self.assertEqual(res.returncode, 2)
+
+    def test_compose_malformed_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = pathlib.Path(tmp) / "bad.script.json"
+            bad.write_text("{not json", encoding="utf-8")
+            res = run_cli("compose", bad, "--output-dir", tmp)
+            self.assertEqual(res.returncode, 2)
+
+    def test_compose_missing_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = _load_script(SCRIPT_COFFEE)
+            del script["shots"]
+            res = run_cli("compose", _write_script(tmp, script),
+                          "--output-dir", tmp)
+            self.assertEqual(res.returncode, 2, res.stderr)
+
+    def test_compose_unknown_template(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = _load_script(SCRIPT_COFFEE)
+            script["shots"][1]["template"] = "teleport"
+            res = run_cli("compose", _write_script(tmp, script),
+                          "--output-dir", tmp)
+            self.assertEqual(res.returncode, 2, res.stderr)
+
+    def test_compose_bad_shot_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = _load_script(SCRIPT_COFFEE)
+            script["shots"][0]["shot_id"] = "SCENE_002_SHOT_X"
+            res = run_cli("compose", _write_script(tmp, script),
+                          "--output-dir", tmp)
+            self.assertEqual(res.returncode, 2, res.stderr)
+
+    def test_compose_business_error_returns_one(self):
+        # Walk ngan lai (2.9 -> 2.0 m): reach bat dau lech 0,90 m
+        # so voi root handoff (> nguong delta-shift 0,05 m).
+        with tempfile.TemporaryDirectory() as tmp:
+            script = _load_script(SCRIPT_COFFEE)
+            script["shots"][1]["params"]["distance_m"] = 2.0
+            res = run_cli("compose", _write_script(tmp, script),
+                          "--output-dir", tmp)
+            self.assertEqual(res.returncode, 1, res.stderr)
