@@ -1,0 +1,89 @@
+{
+  "script_version": "1.0",
+  "scene_id": "SCENE_002",
+  "scene_name": "Office coffee break",
+  "environment_id": "ENV_OFFICE_HALLWAY_01",
+  "fps": 24,
+  "character_id": "CHAR_PROTAGONIST_01",
+  "asset_version": "v1.0.0",
+  "continuity_type": "continuous",
+  "camera": {
+    "shot_size": "medium_shot",
+    "angle": "eye_level",
+    "movement": "static",
+    "lens_mm": 35
+  },
+  "notes": [
+    "Hinh hoc lien tuc (yaw=0, di +Z): ghe z=-0.61 -> dung thang z=-0.26 (mac dinh chair_z+0.35) -> walk 2.9 m -> root z=2.64 = root cua reach (cup z=3.2 tru offset 0.56).",
+    "chair_position la DIEM TIEP XUC ghe, y=0.45 ~ cao do mat ghe (auditor Rule 1 kiem tra contact lean trong 0.10 m cua vi tri prop).",
+    "sit_to_stand la PROVISIONAL - CHUA DO (torso ~18 do khi RISING, lean toi da 25 do); chi dung cho prototype, can do lai truoc khi render chinh thuc."
+  ],
+  "props": [
+    {
+      "object_id": "PROP_CHAIR_01",
+      "initial_state": "occupied",
+      "position": {"x": 0.0, "y": 0.45, "z": -0.61}
+    },
+    {
+      "object_id": "PROP_TABLE_01",
+      "initial_state": "unchanged",
+      "position": {"x": 0.0, "y": 0.0, "z": 3.2}
+    },
+    {
+      "object_id": "PROP_COFFEE_CUP_01",
+      "initial_state": "on_table",
+      "position": {"x": 0.35, "y": 0.98, "z": 3.2}
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "SCENE_002_SHOT_001",
+      "template": "sit_to_stand",
+      "note": "PROVISIONAL - CHUA DO: moi hang so ngoi-dung (torso ~18 do khi RISING, lean toi da 25 do, chan giu nguyen, tay/cao do vai uoc luong, tong 1.2 s) la khoi diem chua do, chi dung cho prototype. Can do lai truoc khi dung cho render chinh thuc.",
+      "params": {
+        "chair_position": {"x": 0.0, "y": 0.45, "z": -0.61},
+        "chair_id": "PROP_CHAIR_01",
+        "duration_sec": 1.2
+      },
+      "camera": {
+        "shot_size": "medium_shot",
+        "angle": "eye_level",
+        "movement": "static",
+        "lens_mm": 35
+      }
+    },
+    {
+      "shot_id": "SCENE_002_SHOT_002",
+      "template": "walk_segment",
+      "note": "Di 2.9 m tu diem dung (z=-0.26) toi ban (root dich z=2.64). start_x/start_z/yaw KHONG dien tay: composer suy tu handoff shot 1.",
+      "params": {
+        "distance_m": 2.9,
+        "target_label": "PROP_TABLE_01"
+      },
+      "camera": {
+        "shot_size": "medium_shot",
+        "angle": "eye_level",
+        "movement": "tracking",
+        "lens_mm": 35
+      }
+    },
+    {
+      "shot_id": "SCENE_002_SHOT_003",
+      "template": "reach_and_grasp",
+      "note": "Cam coc PROP_COFFEE_CUP_01 tai (0.35, 0.98, 3.2), on_table -> held_in_hand. Goc vat giu 0 do trong doan reach; xoay tay nam thuoc motion sau (nhu Shot 02).",
+      "params": {
+        "target_object_id": "PROP_COFFEE_CUP_01",
+        "target_position": {"x": 0.35, "y": 0.98, "z": 3.2},
+        "target_state_before": "on_table",
+        "target_state_after": "held_in_hand",
+        "hand": "right_hand"
+      },
+      "camera": {
+        "shot_size": "medium_shot",
+        "angle": "over_shoulder",
+        "movement": "dolly_in",
+        "lens_mm": 35
+      }
+    }
+  ]
+}
