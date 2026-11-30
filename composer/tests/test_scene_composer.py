@@ -44,38 +44,20 @@ auditor_mod = load_module(
 ComposerError = composer.ComposerError
 
 
+def _by_severity(audit_result, severity):
+    # Audit tra violation 2 lan (top-level "violations" + "rules"[rule]
+    # ["violations"]); chi dem danh sach chuan o top-level, khong duyet
+    # de quy nhu ban dau (dem trung).
+    return [v for v in audit_result.get("violations", [])
+            if v.get("severity") == severity]
+
+
 def _errors_of(audit_result):
-    found = []
-
-    def walk(node):
-        if isinstance(node, dict):
-            if node.get("severity") == "error":
-                found.append(node)
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    walk(audit_result)
-    return found
+    return _by_severity(audit_result, "error")
 
 
 def _warnings_of(audit_result):
-    found = []
-
-    def walk(node):
-        if isinstance(node, dict):
-            if node.get("severity") == "warning":
-                found.append(node)
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    walk(audit_result)
-    return found
+    return _by_severity(audit_result, "warning")
 
 
 def _load_json(path):
