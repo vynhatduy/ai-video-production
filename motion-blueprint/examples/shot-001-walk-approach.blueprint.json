@@ -741,6 +741,17 @@
       "preserve_velocity_across_phases": true,
       "damping_ratio": 0.35
     },
+    "object_kinematics": [
+      {
+        "object_id": "PROP_DOOR_01",
+        "joint_type": "revolute",
+        "axis": { "x": 0.0, "y": 1.0, "z": 0.0 },
+        "pivot_point": { "x": -0.45, "y": 0.0, "z": 1.6 },
+        "min_limit": 0,
+        "max_limit": 105,
+        "mass_kg": 22.0
+      }
+    ],
     "secondary_motion": [
       {
         "element": "clothing",
