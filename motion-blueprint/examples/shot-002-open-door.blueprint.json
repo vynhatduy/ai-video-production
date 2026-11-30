@@ -43,11 +43,11 @@
       "lens_mm": 35
     },
     "continuity_type": "continuous",
-    "source_handoff_id": "HANDOFF_SCENE_001_SHOT_001_TO_002"
+    "source_handoff_id": "HANDOFF_SCENE_001_SHOT_001_TO_SCENE_001_SHOT_002"
   },
   "pose_timeline": [
     {
-      "pose_id": "POSE_S02_00_READY",
+      "pose_id": "POSE_S02_00_START",
       "character_id": "CHAR_PROTAGONIST_01",
       "timestamp_sec": 0.0,
       "representation": "hybrid",
@@ -504,7 +504,7 @@
       "sequence_index": 0,
       "start_time_sec": 0.0,
       "end_time_sec": 0.5,
-      "start_pose_id": "POSE_S02_00_READY",
+      "start_pose_id": "POSE_S02_00_START",
       "end_pose_id": "POSE_S02_01_APPROACH",
       "movement_direction": {
         "vector": { "x": 0.13, "y": 0.36, "z": 0.92 },

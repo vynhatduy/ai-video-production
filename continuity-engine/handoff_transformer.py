@@ -177,10 +177,8 @@ def extract_and_handoff(
         "body": copy.deepcopy(end_pose["body"]),
         "joints": copy.deepcopy(end_pose["joints"]),
         "contacts": active_contacts,
-        "semantic_summary": (
-            "Inherited from Shot 02 end state: door open 75 deg, "
-            "left foot at threshold, ready to step through."
-        ),
+        "semantic_summary": end_pose.get("semantic_summary")
+        or "Inherited from previous shot end state.",
     }
     return {
         "handoff_id": f"HANDOFF_{source_shot_id}_TO_{next_shot_id}",
