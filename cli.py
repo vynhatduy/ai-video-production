@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""Local video pipeline CLI: preview -> approve -> render (FFmpeg, no cloud).
+"""Unified CLI: cloud pipeline (validate/audit/handoff/compile/sequence/render)
++ local FFmpeg (preview/approve/render-ffmpeg).
 
+    python3 cli.py validate <blueprint.json>... [--schema-dir DIR]
+    python3 cli.py audit <blueprint.json>... [--next <blueprint.json>] [--json]
+    python3 cli.py handoff <blueprint.json> --target-id SCENE_001_SHOT_002 -o out.json
+    python3 cli.py compile <blueprint.json> [--model kling|wan|both] [--output-dir DIR]
+    python3 cli.py sequence <blueprint.json>... [--models kling wan] [--output-dir DIR]
+    python3 cli.py render <sequence-manifest.json> [--model kling|wan] [--dry-run|--live]
     python3 cli.py preview <sequence-manifest.json> -o pipeline/output/sequence-preview.html
     python3 cli.py approve <sequence-manifest.json>
     python3 cli.py render-ffmpeg <sequence-manifest.json> --output-dir pipeline/output/video \\
@@ -8,10 +15,12 @@
 
 Preview-Before-Render: ``render-ffmpeg`` only runs when ``preview-approved.json``
 (created by ``approve`` after the user looked at the HTML) matches the sha256 of
-the CURRENT manifest. Cloud adapters (Wan/Kling...) stay in the repo but are not
-called here.
+the CURRENT manifest.
 
-Exit codes: 0 ok, 2 usage / missing file, 3 not approved, 4 render error.
+Exit codes: 0 ok; 1 business error (schema-invalid blueprint, audit with
+errors, sequence FAIL, render cloud request missing / report FAIL); 2 usage /
+missing file / broken JSON / wrong model / missing flag; 3 render-ffmpeg not
+approved; 4 render-ffmpeg render error.
 Modules are loaded by file path (hyphenated directories are not importable).
 """
 
@@ -19,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -37,19 +47,89 @@ def _load(name: str, rel: str):
     return module
 
 
+def _shot_tag(shot_id: str, order: int) -> str:
+    """Short tag for file names, e.g. '001' for SCENE_001_SHOT_001.
+
+    Same rule as ``pipeline/orchestrate_sequence._shot_tag``: trailing
+    number of the shot_id, zero-padded to 3; falls back to the
+    1-based shot order when the shot_id has no numeric tail.
+    """
+    parts = str(shot_id).split("_")
+    if parts and parts[-1].isdigit():
+        return parts[-1].zfill(3)
+    return f"{order + 1:03d}"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="cli.py", description="Preview / approve / render sequence (FFmpeg local)")
+    parser = argparse.ArgumentParser(
+        prog="cli.py",
+        description="Unified CLI: cloud pipeline (validate/audit/handoff/compile/"
+                    "sequence/render) + local FFmpeg (preview/approve/render-ffmpeg)")
     sub = parser.add_subparsers(dest="command")
+
+    v = sub.add_parser("validate", help="kiem tra blueprint theo JSON Schema v1.1")
+    v.add_argument("blueprints", nargs="+", help="blueprint JSON file(s)")
+    v.add_argument("--schema-dir", default=None,
+                   help="schema directory (default: motion-blueprint/schemas)")
+
+    a = sub.add_parser("audit", help="kiem tra vat ly blueprint / handoff giua 2 shot")
+    a.add_argument("blueprints", nargs="+", help="blueprint JSON file(s)")
+    a.add_argument("--next", default=None,
+                   help="blueprint shot ke tiep: audit transition thay vi tung shot")
+    a.add_argument("--json", action="store_true",
+                   help="chi in JSON ket qua (khong dung voi --next)")
+
+    h = sub.add_parser("handoff", help="trich end state shot N thanh start state shot N+1")
+    h.add_argument("blueprint", help="source shot blueprint JSON")
+    h.add_argument("--target-id", dest="target_id", default=None,
+                   help="shot_id dich (vi du SCENE_001_SHOT_002)")
+    h.add_argument("--next-shot-id", dest="target_id", default=None,
+                   help="alias cua --target-id (ten flag cua handoff_transformer.main)")
+    h.add_argument("-o", "--output", required=True, help="handoff JSON output path")
+    h.add_argument("--continuity-type", default="continuous",
+                   choices=["continuous", "location_change", "matching", "time_jump"])
+    h.add_argument("--gap-sec", type=float, default=0.0)
+    h.add_argument("--bootstrap", default=None,
+                   help="cung ghi bootstrap blueprint skeleton vao duong dan nay")
+    h.add_argument("--duration", type=float, default=2.0,
+                   help="bootstrap target duration in seconds")
+    h.add_argument("--fps", type=int, default=24, help="bootstrap fps (24/25/30/60)")
+
+    c = sub.add_parser("compile", help="bien blueprint thanh render payload + model request(s)")
+    c.add_argument("blueprint", help="input *.blueprint.json")
+    c.add_argument("--model", choices=["kling", "wan", "both"], default="both")
+    c.add_argument("--output-dir", default=None, help="mac dinh: thu muc hien tai")
+
+    s = sub.add_parser("sequence", help="chay chuoi shot: validate + audit + handoff + compile + manifest")
+    s.add_argument("blueprints", nargs="+", help="blueprint files in shot order")
+    s.add_argument("--models", nargs="+", choices=["kling", "wan"],
+                   default=["kling", "wan"])
+    s.add_argument("--output-dir", default=None, help="mac dinh: pipeline/output")
+    s.add_argument("--manifest-name", default="sequence-manifest.json")
+
+    r = sub.add_parser("render", help="chay manifest tren model cloud (dry-run mac dinh)")
+    r.add_argument("manifest", help="input sequence-manifest.json")
+    r.add_argument("--model", default=None,
+                   help="target model: kling or wan (mac dinh: model don cua manifest)")
+    r.add_argument("--dry-run", action="store_true", help="validate + simulate only (default)")
+    r.add_argument("--live", action="store_true",
+                   help="submit for real; requires *_API_KEY and *_API_BASE_URL")
+    r.add_argument("--output", default=None,
+                   help="output render-report.json (default: render-report.json next to manifest)")
+    r.add_argument("--seconds-per-frame", type=float, default=None)
+    r.add_argument("--timeout", type=float, default=60.0,
+                   help="HTTP timeout in seconds for live mode (chi dung khi --live)")
+
     p = sub.add_parser("preview", help="sinh sequence-preview.html tu sequence-manifest.json")
     p.add_argument("manifest")
     p.add_argument("-o", "--output", default=None, help="mac dinh: <thu muc manifest>/sequence-preview.html")
-    a = sub.add_parser("approve", help="ghi preview-approved.json (sha256 cua manifest) sau khi xem HTML")
-    a.add_argument("manifest")
-    r = sub.add_parser("render-ffmpeg", help="render cuc bo bang FFmpeg (can duyet truoc)")
-    r.add_argument("manifest")
-    r.add_argument("--output-dir", default=None, help="mac dinh: <thu muc manifest>/video")
-    r.add_argument("--script-only", action="store_true", help="chi xuat frame + script, khong chay ffmpeg")
-    r.add_argument("--bo-qua-duyet", action="store_true", help="bo qua chot duyet (in canh bao)")
+    ap = sub.add_parser("approve", help="ghi preview-approved.json (sha256 cua manifest) sau khi xem HTML")
+    ap.add_argument("manifest")
+    rf = sub.add_parser("render-ffmpeg", help="render cuc bo bang FFmpeg (can duyet truoc)")
+    rf.add_argument("manifest")
+    rf.add_argument("--output-dir", default=None, help="mac dinh: <thu muc manifest>/video")
+    rf.add_argument("--script-only", action="store_true", help="chi xuat frame + script, khong chay ffmpeg")
+    rf.add_argument("--bo-qua-duyet", action="store_true", help="bo qua chot duyet (in canh bao)")
     return parser
 
 
@@ -59,6 +139,162 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
     if not args.command:
         parser.print_usage(sys.stderr)
         return 2
+
+    if args.command == "validate":
+        mod = _load("validate_blueprint", "motion-blueprint/validation/validate_blueprint.py")
+        argv2 = [*args.blueprints]
+        if args.schema_dir:
+            argv2 += ["--schema-dir", args.schema_dir]
+        return mod.main(argv2)
+
+    if args.command == "audit":
+        mod = _load("physics_auditor", "motion-blueprint/validation/physics_auditor.py")
+        if args.next is None:
+            argv2 = [*args.blueprints]
+            if args.json:
+                argv2.append("--json")
+            return mod.main(argv2)
+        if len(args.blueprints) != 1:
+            parser.error("audit --next chi nhan dung 1 blueprint nguon")
+        try:
+            with open(args.blueprints[0], "r", encoding="utf-8") as fh:
+                src = json.load(fh)
+            with open(args.next, "r", encoding="utf-8") as fh:
+                tgt = json.load(fh)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        try:
+            res = mod.audit_transition(src, tgt)
+        except (ValueError, KeyError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        try:
+            mod._print_human(res)
+        except KeyError:
+            # _print_human chi biet dict shot / sequence (can khoa
+            # "shot_id"); dict transition khong co khoa do, nen in theo
+            # dung dinh dang HANDOFF cua nhanh sequence trong _print_human.
+            status = "PASS" if res["passed"] else "FAIL"
+            print(f"HANDOFF {res['source_shot_id']} -> {res['target_shot_id']}: {status} "
+                  f"({res['errors']} errors, {res['warnings']} warnings; "
+                  f"delta_v={res['delta_v_mps']} m/s, "
+                  f"position_delta={res['position_delta_m']} m)")
+            for v in res["violations"]:
+                print(f"  {v['severity'].upper()} [{v['rule']}] {v['message']}")
+        return 0 if res["passed"] else 1
+
+    if args.command == "handoff":
+        mod = _load("handoff_transformer", "continuity-engine/handoff_transformer.py")
+        if args.target_id is None:
+            parser.error("--target-id is required (alias: --next-shot-id)")
+        try:
+            blueprint = mod.load_json(args.blueprint)
+            handoff = mod.extract_and_handoff(
+                blueprint, args.target_id, args.continuity_type, args.gap_sec
+            )
+            mod.save_json(handoff, args.output)
+            print(f"Wrote handoff: {args.output} ({handoff['handoff_id']})")
+            if args.bootstrap:
+                skeleton = mod.bootstrap_next_blueprint(
+                    handoff, args.duration, args.fps
+                )
+                mod.save_json(skeleton, args.bootstrap)
+                print(f"Wrote bootstrap blueprint: {args.bootstrap}")
+        except (mod.HandoffError, OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.command == "compile":
+        comp = _load("blueprint_compiler", "generation-adapter/blueprint_compiler.py")
+        drv = _load("video_model_driver", "generation-adapter/drivers/video_model_driver.py")
+        src = Path(args.blueprint)
+        if not src.is_file():
+            print(f"ERROR: blueprint not found: {src}", file=sys.stderr)
+            return 2
+        try:
+            with open(src, "r", encoding="utf-8") as fh:
+                blueprint = json.load(fh)
+            shot_id = blueprint["metadata"]["shot_id"]
+        except (OSError, json.JSONDecodeError, KeyError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        out_dir = Path(args.output_dir) if args.output_dir else Path.cwd()
+        tag = _shot_tag(shot_id, 0)
+        payload_path = out_dir / f"shot-{tag}.render-payload.json"
+        try:
+            comp.compile_blueprint_file(src, payload_path)
+        except (ValueError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        models = ["kling", "wan"] if args.model == "both" else [args.model]
+        for model in models:
+            code = drv.main([str(payload_path), f"--{model}",
+                             str(out_dir / f"shot-{tag}.{model}-request.json")])
+            if code != 0:
+                return code
+        return 0
+
+    if args.command == "sequence":
+        orch = _load("orchestrate_sequence", "pipeline/orchestrate_sequence.py")
+        paths = [Path(p) for p in args.blueprints]
+        for p in paths:
+            if not p.is_file():
+                print(f"ERROR: blueprint not found: {p}", file=sys.stderr)
+                return 2
+        model = "both" if set(args.models) == {"kling", "wan"} else args.models[0]
+        try:
+            manifest = orch.orchestrate(paths, model=model, output_dir=args.output_dir,
+                                        manifest_name=args.manifest_name)
+        except orch.OrchestrationError as exc:
+            print(f"SEQUENCE: FAIL -- {exc}", file=sys.stderr)
+            return 1
+        print(f"SEQUENCE: PASS -- {manifest['shot_count']} shots, "
+              f"{manifest['total_frames']} frames")
+        return 0
+
+    if args.command == "render":
+        ex = _load("render_executor", "pipeline/render_executor.py")
+        manifest = Path(args.manifest)
+        if not manifest.is_file():
+            print(f"ERROR: manifest not found: {manifest}", file=sys.stderr)
+            return 2
+        if args.dry_run and args.live:
+            parser.error("--dry-run and --live are mutually exclusive")
+        model = args.model
+        if model is None:
+            try:
+                with open(manifest, "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+                single = data.get("model")
+                model = single if single in ("kling", "wan") else None
+            except (OSError, json.JSONDecodeError) as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+        if model not in ("kling", "wan"):
+            parser.error("--model must be 'kling' or 'wan' "
+                         "(or the manifest must carry a single model)")
+        out = Path(args.output) if args.output else manifest.parent / "render-report.json"
+        try:
+            report = ex.execute(manifest, model,
+                                mode="live" if args.live else "dry-run",
+                                output_path=out,
+                                seconds_per_frame=args.seconds_per_frame)
+        except ex.ConfigurationError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        except ex.RenderError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        for shot in report["shots"]:
+            print(shot["shot_id"])
+        mode = "live" if args.live else "dry-run"
+        print(f"Render report ({mode}, model={model}): {out}")
+        print(f"  overall_status: {report['overall_status']}")
+        return 0 if report["overall_status"] == "PASS" else 1
+
+    # Local FFmpeg: preview / approve / render-ffmpeg (giu nguyen hanh vi).
     manifest = Path(args.manifest)
     if not manifest.is_file():
         print(f"Khong tim thay manifest: {manifest}", file=sys.stderr)
