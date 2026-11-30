@@ -15,6 +15,7 @@ Hướng dẫn làm việc cho agent trong repo này. Đọc file này trước 
 - `continuity/` — camera, character, environment, motion consistency + physical-rules.
 - `generation/` — image-generation, video-generation, prompt-engineering, model-adapters.
 - `motion-blueprint/` — `schemas/`, `examples/`, `motion/`, `physics/`, `pose/`, `validation/`.
+- `pipeline/` — `orchestrate_sequence.py` (multi-shot orchestrator), `output/` (kết quả mẫu: payloads, requests, handoffs, `sequence-manifest.json`), `tests/`.
 - `post-production/` — audio, editing, export.
 - `quality-control/` — physics-validation, shot-review, temporal-quality, visual-quality.
 - `shot-system/` — shot-specification, storyboard, keyframe-planning, motion-reference, state-handoff.
@@ -38,9 +39,12 @@ Hướng dẫn làm việc cho agent trong repo này. Đọc file này trước 
 - Python 3.12, venv `.venv` trong project.
 - Cài jsonschema: `.venv/bin/pip install jsonschema` (đã có 4.26.0).
 - KHÔNG dùng `pip --user` (PEP 668 chặn) và KHÔNG dùng `--break-system-packages`.
-- Chạy test theo từng suite (thư mục có gạch ngang nên `discover -t .` không dùng được): `.venv/bin/python -m unittest discover -s continuity-engine/tests -t continuity-engine/tests` (tương tự cho `generation-adapter/tests`, `motion-blueprint/validation/tests`).
+- Chạy test theo từng suite (thư mục có gạch ngang nên `discover -t .` không dùng được): `.venv/bin/python -m unittest discover -s continuity-engine/tests -t continuity-engine/tests` (tương tự cho `generation-adapter/tests`, `motion-blueprint/validation/tests`, `pipeline/tests`).
 - Validate blueprint: `.venv/bin/python motion-blueprint/validation/validate_blueprint.py <file.blueprint.json>`
 - Script validation đã có: `motion-blueprint/validation/validate_blueprint.py` (commit `ffa016e`; Shot 02 validate 0 lỗi).
+- Audit vật lý trước render: `.venv/bin/python motion-blueprint/validation/physics_auditor.py <shot.blueprint.json> [...]` (nhiều file = audit cả chuỗi kèm handoff; `--json` chỉ in JSON; exit 0 pass / 1 có error / 2 lỗi dùng).
+- Orchestrate chuỗi shot: `.venv/bin/python pipeline/orchestrate_sequence.py <shot-001> <shot-002> <shot-003> --model both --output-dir pipeline/output` (ghi `sequence-manifest.json`; exit 0 PASS / 1 FAIL).
+- Các module nạp chéo bằng `importlib` theo đường dẫn file (thư mục gạch ngang không import được dạng package); không sửa `sys.path` để import.
 
 ## 6. Ngôn ngữ báo cáo
 

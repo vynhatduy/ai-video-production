@@ -25,11 +25,26 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Generation Adapter: `generation-adapter/blueprint_compiler.py` — biên dịch blueprint sang render-payload.
 - Script validation blueprint + bộ test đi kèm.
 
+## Vòng 3 — đã xong (v1.2.0, 2026-11-30, chưa push)
+
+- Vá 2 edge case: Kling `end_frame` segment cuối clamp về `frame_count - 1` (Shot 01: 42, Shot 02: 57, Shot 03: 47); phase đầu render-payload có thêm `initial_state_cue` = summary t=0 kế thừa từ handoff.
+- Pre-Render Physics Auditor: `motion-blueprint/validation/physics_auditor.py` — 3 rule (contact-prop, vận tốc/gia tốc, giới hạn góc bản lề), CLI + module.
+- Multi-Shot Sequence Orchestrator: `pipeline/orchestrate_sequence.py` — chạy toàn chuỗi Shot 01→02→03 (validate schema, audit vật lý, sinh handoff khớp strict 100%, biên dịch payload, xuất request Kling/Wan) và ghi `pipeline/output/sequence-manifest.json` (tổng 6,2 s, 149 frame, SEQUENCE PASS).
+- Toàn suite 114 test pass; VERSION 1.2.0. Push CHƯA xong — user push thủ công từ terminal (xem `TASK.md`).
+
 ## Cách chạy validation / test
 
 ```bash
-.venv/bin/python -m unittest discover
+# Toàn bộ test theo từng suite (thư mục có gạch ngang nên discover -t . không dùng được):
+.venv/bin/python -m unittest discover -s continuity-engine/tests -t continuity-engine/tests
+.venv/bin/python -m unittest discover -s generation-adapter/tests -t generation-adapter/tests
+.venv/bin/python -m unittest discover -s generation-adapter/drivers/tests -t generation-adapter/drivers/tests
+.venv/bin/python -m unittest discover -s motion-blueprint/validation/tests -t motion-blueprint/validation/tests
+.venv/bin/python -m unittest discover -s pipeline/tests -t pipeline/tests
+# Validate / audit / orchestrate một chuỗi:
 .venv/bin/python motion-blueprint/validation/validate_blueprint.py motion-blueprint/examples/shot-002-open-door.blueprint.json
+.venv/bin/python motion-blueprint/validation/physics_auditor.py motion-blueprint/examples/shot-001-walk-approach.blueprint.json motion-blueprint/examples/shot-002-open-door.blueprint.json motion-blueprint/examples/shot-003-step-through.blueprint.json
+.venv/bin/python pipeline/orchestrate_sequence.py motion-blueprint/examples/shot-001-walk-approach.blueprint.json motion-blueprint/examples/shot-002-open-door.blueprint.json motion-blueprint/examples/shot-003-step-through.blueprint.json --model both --output-dir pipeline/output
 ```
 
 - Môi trường: Python 3.12 + venv `.venv`, thư viện `jsonschema` 4.26.0.

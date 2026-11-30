@@ -69,6 +69,26 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 1. **Kling `end_frame` vượt frame cuối:** `format_kling_request()` copy nguyên `end_frame = round(t * fps)` từ payload nên segment cuối kết thúc ở `frame_count` (Shot 01: 43, Shot 02: 58, Shot 03: 48) — vượt chỉ số frame cuối `frame_count - 1` (42/57/47). Đã vá bằng `_clamp_frame()` trong `generation-adapter/drivers/video_model_driver.py`: clamp mọi segment về [0, `frame_count`-1]; các segment giữa giữ nguyên frame biên chung (theo thiết kế, không phải off-by-one). Wan đã đúng (`range(frame_count)`, timestamp `i/fps < duration_sec`), không đổi code, chỉ khóa bằng test.
 2. **Compiler bỏ summary t=0:** `blueprint_compiler.py` chỉ gắn `semantic_summary` của end pose vào prompt phase nên trạng thái kế thừa từ handoff ở t=0 (đặc biệt Shot 03: cửa đã mở 75°, tay còn trên tay nắm) không đi vào payload. Đã vá: phase đầu tiên của `temporal_phase_prompts` có thêm trường `initial_state_cue` = `pose_timeline[0].semantic_summary`, đồng thời prepend `"Initial state: <cue> "` vào prompt phase 1. Regenerate đủ 9 file ví dụ: 3 render-payload + 3 kling-request + 3 wan-request.
 
+## Vòng 3 — Physics Auditor + Sequence Orchestrator (2026-11-30)
+
+### Bước 2 — Pre-Render Physics Auditor: `motion-blueprint/validation/physics_auditor.py`
+- CLI + module, output `{passed, errors, warnings, rules, violations, metrics}`, phân biệt error/warning; exit 0 pass / 1 có error / 2 lỗi dùng.
+- Rule 1 Contact-Prop Spatial Consistency: contact active → tay nắm PROP_DOOR_HANDLE_01 phải trùng vị trí quay rigid-body quanh bản lề cửa (góc cửa tại thời điểm đó); ngưỡng `CONTACT_TOLERANCE_M = 0,10 m` (độ lệch thật lớn nhất 0,06 m: lòng bàn tay nằm 0,04–0,06 m dưới trục tay nắm khi nắm; làm tròn blueprint 0,01 m; bán kính tay nắm ~0,02 m). Contact inactive được bỏ qua.
+- Rule 2 Velocity & Acceleration Continuity: nhảy vận tốc ≤ `MAX_DELTA_V_PER_FRAME_MPS = 2,5 m/s` trong 1 frame (tương đương 60 m/s² ở 24fps, ~13× giới hạn 4,5 m/s² của blueprint; đo thật lớn nhất 0,70 m/s — Shot 03 root 0,9→0,2 m/s — ngưỡng KHÔNG bị hạ để cho qua); gia tốc suy ra ≤ `max_linear_accel_mps2` của blueprint (4,5 m/s²; thật lớn nhất ~1,56); handoff continuous: Δv = 0,0 m/s và Δvị trí = 0,0 m trên cả 2 link, góc prop liên tục (sai lệch > 0,5° là error).
+- Rule 3 Joint & Prop Mechanical Limits: góc prop trong `[min_limit, max_limit]` của `object_kinematics` (cửa [0, 105]°, tay nắm [−45, 0]°; thật: cửa 0→75→85, tay nắm 0→−40). Shot 01 không khai `object_kinematics` nên rule 3 chỉ warning, vẫn PASS.
+- Phát hiện khi làm auditor (chưa sửa, xem "Lưu ý mở"): track góc prop của compiler nội suy tuyến tính cửa 0→75° từ t=0, nhưng motion_timeline và contact point đều nói cửa chỉ quay trong 1,35–2,4s. Auditor tự dựng track góc từ motion `[start_time, end_time]` thay vì tái dùng track compiler; track compiler giữ nguyên (test driver đang khóa hành vi hiện tại).
+
+### Bước 3 — Multi-Shot Sequence Orchestrator: `pipeline/orchestrate_sequence.py`
+- Nhận blueprint theo thứ tự + model (kling/wan/both); tuần tự: validate schema → physics audit từng shot → sinh handoff + verify khớp strict 100% start pose shot kế tiếp (+ audit handoff) → biên dịch render-payload → xuất request model; xuất `pipeline/output/sequence-manifest.json`.
+- Tái sử dụng validator, handoff_transformer, blueprint_compiler, video_model_driver, physics_auditor (load bằng `importlib` theo đường dẫn file; repo có thư mục gạch ngang nên không import package, không sửa `sys.path`).
+- Chạy thử toàn chuỗi Shot 01→02→03 (`--model both`): SEQUENCE PASS — tổng 6,2 s, tổng 149 frame (43+58+48), cả 2 handoff `strict_match=true`, Δv handoff 0,0 m/s; handoff/payload/request sinh ra giống hệt (byte-identical) file ví dụ đã commit. Kết quả mẫu lưu trong `pipeline/output/` (12 file).
+- Lỗi ở bước nào thì dừng, vẫn ghi manifest `overall_status: FAIL` và raise `OrchestrationError` (CLI exit 1); warning không làm fail (Shot 01: 1 warning).
+
+### Bước 4 — Test & Commit
+- TDD đỏ→xanh cho cả 3 bước; toàn suite 114 test pass, exit 0 (28 continuity + 13 compiler + 36 driver + 25 validation + 12 pipeline), tăng từ 71 test vòng 2 (+43 test mới: driver edge 6, compiler cue 6, auditor 19, orchestrator 12). Cả 3 blueprint validate 0 lỗi.
+- VERSION 1.1.0 → 1.2.0 (tính năng mới: auditor + orchestrator). CHANGELOG/TASK.md/README.md/CLAUDE.md cập nhật.
+- KHÔNG PUSH: user push thủ công từ terminal (`git push --set-upstream origin muse/ai-video-continuity-shot03-adapter`).
+
 ## 2 điểm đã chốt xong (vòng 1 phát hiện, vòng 2 sửa dứt điểm)
 
 ### (a) Công thức `dt` trong state-handoff.md §2 bước 4 (đã sửa 2026-11-30)
@@ -84,3 +104,4 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 ## Lưu ý mở (không chặn)
 - Frame cuối Shot 02 (t=2.375s) giữ grip 0.9 thay vì 0.6 cuối — hệ quả trực tiếp của quy ước `round(duration*fps)`, đã có test khóa hành vi.
 - Đã vá vòng 3 (không còn mở): Kling `end_frame` phase cuối (58) đã clamp về 57 trong driver; compiler đã gắn `initial_state_cue` (summary t=0) vào phase 1 — xem mục "2 edge case đã vá" ở trên.
+- MỞ (phát hiện khi làm auditor vòng 3, chưa sửa — cần user/coordinator quyết định): track góc prop của compiler (`prop_angle_tracks`) nội suy tuyến tính cửa 0→75° trên toàn bộ Shot 02 (từ t=0), trong khi `motion_timeline` (door_movement 1,35–2,4s, 71,4°/s) và các contact point (tay nắm đứng yên ở vị trí nghỉ tới t=1,35) đều nói cửa chỉ quay từ 1,35s. Hệ quả: request Wan nội suy góc cửa ~22° ở t=0,7 dù cửa vẫn đóng. Auditor đã tránh bằng cách tự dựng track góc từ motion `[start_time, end_time]`; sửa track compiler sẽ đổi các giá trị Wan đã được test khóa (`test_linear_interpolation_midpoints` kỳ vọng 37,76° ở frame 29) nên cần quyết định riêng trước khi sửa.
