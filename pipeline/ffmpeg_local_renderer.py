@@ -12,8 +12,14 @@ Flow (Preview-Before-Render):
    points, HUD with angles / speed / phase), ``frame_0000.png`` ...
    ``frame_<n-1>.png``; resolution and fps come from the manifest (default
    1280x720 @ 24 only when the manifest has none). A complete existing frame
-   directory is reused. Encode with
+   directory is reused. With ``frames_dir`` the renderer instead uses REAL
+   frames (e.g. AI-generated) from ``<frames-dir>/shot-001/frame_0000.png``...
+   after ``verify_frames_dir`` checks them (expected counts are recomputed
+   with ``tl.frames_for``, never trusted from the manifest; a gap fails fast
+   because image2 stops silently at a missing frame). Encode with
    ``ffmpeg -framerate <fps> -i frame_%04d.png -c:v libx264 -pix_fmt yuv420p``.
+   ``hud_overlay`` adds a HUD: ``static`` via ffmpeg drawtext, ``dynamic``
+   by compositing the per-frame HUD strip (Pillow) onto each real frame.
 3. Concat in manifest order. Before ``-c copy`` every shot is probed
    (ffprobe: codec, size, fps, pix_fmt); any difference -> re-encode on
    concat, reported in ``render-report.json``. Without ffprobe the decision
@@ -32,10 +38,12 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
@@ -46,6 +54,8 @@ SCRIPT_NAME = "render_local_ffmpeg.sh"
 REPORT_NAME = "render-report.json"
 FINAL_NAME = "final-sequence.mp4"
 PROBE_FIELDS = ("codec_name", "width", "height", "pix_fmt", "r_frame_rate")
+HUD_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+HUD_OVERLAYS = ("none", "static", "dynamic")
 
 
 def _load(name: str, rel: str):
@@ -161,6 +171,24 @@ def _rot(dx: float, dz: float, deg: float) -> tuple[float, float]:
     return dx * math.cos(a) - dz * math.sin(a), dx * math.sin(a) + dz * math.cos(a)
 
 
+def _hud_lines(timeline: dict, frame: dict) -> list[str]:
+    """HUD text lines for one frame (shared by draw_frame and dynamic HUD)."""
+    shot = timeline["shots"][frame["shot"]]
+    phase = shot["phases"][frame["phase"]] if shot["phases"] else {}
+    return [
+        f"shot frame {frame['k']}/{shot['frame_count'] - 1} @ {shot['fps']} fps",
+        f"phase: {phase.get('action_phase', '-')}",
+        f"motion: {phase.get('motion_id', '-')}",
+        "",
+        f"yaw   {frame['yaw']:7.1f} deg",
+        f"speed {frame['v']:7.2f} m/s",
+        f"x {frame['x']:.2f}  z {frame['z']:.2f}",
+        "",
+    ] + [f"{pid}: {frame['props'].get(pid, 0.0):.1f} deg" for pid in shot["props"]] + [""] + [
+        f"{'[ON ]' if c['active'] else '[off]'} {c['part']}" for c in frame["contacts"]
+    ]
+
+
 def draw_frame(timeline: dict, frame: dict, size: tuple[int, int]):
     """Technical animatic frame (same conventions as the HTML preview)."""
     import math
@@ -227,21 +255,9 @@ def draw_frame(timeline: dict, frame: dict, size: tuple[int, int]):
     d.ellipse([cx0 - r, cz0 - r, cx0 + r, cz0 + r], fill=(88, 166, 255))
     d.line([(cx0, cz0), (cx0 + math.sin(yaw) * r * 2.4, cz0 - math.cos(yaw) * r * 2.4)], fill=(255, 255, 255), width=3)
 
-    phase = shot["phases"][frame["phase"]] if shot["phases"] else {}
     d.text((12, 8), f"{shot['shot_id']}  frame {frame['g']}/{timeline['total_frames'] - 1}  t {frame['t']:.3f}s", fill=(230, 237, 243), font=big)
     d.line([(plan_w, 0), (plan_w, h)], fill=(45, 55, 69), width=1)
-    hud = [
-        f"shot frame {frame['k']}/{shot['frame_count'] - 1} @ {shot['fps']} fps",
-        f"phase: {phase.get('action_phase', '-')}",
-        f"motion: {phase.get('motion_id', '-')}",
-        "",
-        f"yaw   {frame['yaw']:7.1f} deg",
-        f"speed {frame['v']:7.2f} m/s",
-        f"x {frame['x']:.2f}  z {frame['z']:.2f}",
-        "",
-    ] + [f"{pid}: {frame['props'].get(pid, 0.0):.1f} deg" for pid in ids] + [""] + [
-        f"{'[ON ]' if c['active'] else '[off]'} {c['part']}" for c in frame["contacts"]
-    ]
+    hud = _hud_lines(timeline, frame)
     y = 60
     for line in hud:
         d.text((plan_w + 14, y), line, fill=(201, 209, 217), font=small)
@@ -263,15 +279,160 @@ def write_shot_frames(timeline: dict, shot_index: int, frames_dir: Path) -> bool
     return False
 
 
+# ------------------------------------------------------------------ external (real AI) frames
+def verify_frames_dir(timeline: dict, frames_dir, verify_pixels: bool = False) -> list[str]:
+    """Check <frames-dir>/shot-XXX/frame_NNNN.png against recomputed counts.
+
+    Expected counts come from ``tl.frames_for(duration, fps)`` -- the
+    manifest's ``frame_count`` is NOT trusted. Missing / 0-byte frames raise
+    ``RenderError`` (fail-fast: image2 stops silently at a gap, so the
+    encode would otherwise succeed with a short shot). Extra frames only
+    warn; the first n frames are used. Returns the warnings.
+    """
+    frames_dir = Path(frames_dir)
+    warnings: list[str] = []
+    for shot in timeline["shots"]:
+        name = tl.shot_name(shot)
+        n = tl.frames_for(shot["duration_sec"], shot["fps"])
+        sub = frames_dir / name
+        if not sub.is_dir():
+            raise RenderError(
+                f"thieu thu muc {name} trong {frames_dir} "
+                f"(can {n} frame frame_0000.png..frame_{n - 1:04d}.png)"
+            )
+        missing, zero = [], []
+        present = 0
+        for k in range(n):
+            path = sub / f"frame_{k:04d}.png"
+            if not path.is_file():
+                missing.append(path.name)
+            elif path.stat().st_size == 0:
+                zero.append(path.name)
+            else:
+                present += 1
+        if verify_pixels and not missing and not zero:
+            from PIL import Image
+
+            for k in range(n):
+                path = sub / f"frame_{k:04d}.png"
+                try:
+                    with Image.open(path) as im:
+                        im.verify()
+                except Exception as exc:
+                    raise RenderError(f"{name} {path.name} khong doc duoc (PNG hong?): {exc}") from exc
+        if missing or zero:
+            parts = []
+            if missing:
+                shown = ", ".join(missing[:10])
+                if len(missing) > 10:
+                    shown += f", ... (+{len(missing) - 10} file nua)"
+                parts.append(f"thieu {len(missing)} frame: {shown}")
+            if zero:
+                parts.append(f"{len(zero)} file 0 byte: {', '.join(zero[:10])}")
+            raise RenderError(f"{name} {'; '.join(parts)} (can {n} frame, co {present})")
+        extra = []
+        for path in sorted(sub.glob("frame_*.png")):
+            m = re.fullmatch(r"frame_(\d+)\.png", path.name)
+            if m and int(m.group(1)) >= n:
+                extra.append(path.name)
+        if extra:
+            shown = ", ".join(extra[:5])
+            if len(extra) > 5:
+                shown += f", ... (+{len(extra) - 5} file nua)"
+            warnings.append(f"{name} thua {len(extra)} frame (chi dung {n} frame dau): {shown}")
+    return warnings
+
+
+# ------------------------------------------------------------------ HUD overlay
+def _hud_available(ffmpeg, runner=subprocess.run) -> bool:
+    """True when ffmpeg has drawtext (libfreetype) and the HUD font exists.
+
+    Runs ``ffmpeg -filters`` once per render; the caller decides the
+    fallback (HUD is decoration: drop it, warn, keep rendering).
+    """
+    if not ffmpeg or not Path(HUD_FONT).is_file():
+        return False
+    try:
+        result = runner([ffmpeg, "-filters"], capture_output=True, text=True)
+    except OSError:
+        return False
+    return result.returncode == 0 and "drawtext" in (result.stdout or "")
+
+
+def _static_hud_filter(shot_id: str) -> str:
+    """drawtext filter for one shot (list-arg form, never through a shell)."""
+    text = f"SHOT {shot_id} | frame %{{n}} | t=%{{pts\\:hms}}"
+    return (f"drawtext=fontfile={HUD_FONT}:text='{text}':fontsize=24:fontcolor=white:"
+            f"box=1:boxcolor=black@0.5:x=10:y=10")
+
+
+def _encode_cmd(ffmpeg, fps, pattern, out, hud_filter: str | None = None) -> list:
+    """Per-shot image2 encode; same command as before when hud_filter is None."""
+    cmd = [ffmpeg, "-y", "-framerate", str(fps), "-i", str(pattern)]
+    if hud_filter:
+        cmd += ["-vf", hud_filter]
+    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)]
+    return cmd
+
+
+def _composite_dynamic_hud(timeline: dict, shot_index: int, src_dir, dst_dir) -> Path:
+    """Composite the per-frame HUD strip onto each real frame (Pillow).
+
+    Reuses the same HUD lines as draw_frame(); the strip is a translucent
+    box at the top-left, sized to the text, truncated to fit small frames.
+    Font falls back to ImageFont.load_default() via _font().
+    """
+    from PIL import Image, ImageDraw
+
+    src_dir, dst_dir = Path(src_dir), Path(dst_dir)
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    shot = timeline["shots"][shot_index]
+    for frame in timeline["frames"][shot["start_frame"]: shot["start_frame"] + shot["frame_count"]]:
+        src = src_dir / f"frame_{frame['k']:04d}.png"
+        if not src.is_file():
+            raise RenderError(f"thieu frame {tl.shot_name(shot)} {src.name} khi ghep HUD dynamic")
+        img = Image.open(src).convert("RGBA")
+        w, h = img.size
+        font = _font(max(10, h // 54))
+        line_h = int(font.size * 1.5) if hasattr(font, "size") else 16
+        lines = [ln for ln in _hud_lines(timeline, frame) if ln]
+        max_lines = max(1, (h - 16) // line_h)
+        lines = lines[:max_lines]
+        overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        od = ImageDraw.Draw(overlay)
+        box_w = max(10, min(int(max((od.textlength(ln, font=font) for ln in lines), default=0)) + 20, w - 8))
+        box_h = len(lines) * line_h + 12
+        od.rectangle([4, 4, 4 + box_w, 4 + box_h], fill=(0, 0, 0, 128))
+        img = Image.alpha_composite(img, overlay)
+        d = ImageDraw.Draw(img)
+        y = 10
+        for ln in lines:
+            d.text((10, y), ln, fill=(255, 255, 255, 255), font=font)
+            y += line_h
+        img.convert("RGB").save(dst_dir / f"frame_{frame['k']:04d}.png")
+    return dst_dir
+
+
 # ------------------------------------------------------------------ script
 def _planned_mode(timeline: dict) -> str:
     return decide_concat([_planned(s) for s in timeline["shots"]])[0]
 
 
-def build_script(timeline: dict, manifest_name: str, video_rel: str) -> str:
+def build_script(timeline: dict, manifest_name: str, video_rel: str,
+                 frames_rel: str | None = None, hud_overlay: str = "none") -> str:
     mode = _planned_mode(timeline)
     cmds = tl.ffmpeg_commands(timeline, video_rel)
     encodes, concat = cmds[:-1], cmds[-1]
+    frames_base = frames_rel if frames_rel is not None else f"{video_rel}/frames"
+    if frames_rel is not None or hud_overlay == "static":
+        encodes = []
+        for shot in timeline["shots"]:
+            name = tl.shot_name(shot)
+            vf = f' -vf "{_static_hud_filter(name)}"' if hud_overlay == "static" else ""
+            encodes.append(
+                f"ffmpeg -y -framerate {shot['fps']} -i {frames_base}/{name}/frame_%04d.png{vf} "
+                f"-c:v libx264 -pix_fmt yuv420p {video_rel}/{name}.mp4"
+            )
     fps0 = timeline["shots"][0]["fps"]
     concat_copy = concat
     concat_re = (f"ffmpeg -y -f concat -safe 0 -i {video_rel}/concat.txt -c:v libx264 -pix_fmt yuv420p "
@@ -305,8 +466,11 @@ def build_script(timeline: dict, manifest_name: str, video_rel: str) -> str:
     ]
     for shot in timeline["shots"]:
         name = tl.shot_name(shot)
-        lines.append(f'[ -f {video_rel}/frames/{name}/frame_0000.png ] || {{ echo "Thieu frame {name}: chay python3 cli.py render-ffmpeg --script-only de ve lai" >&2; exit 4; }}')
+        hint = "chay python3 cli.py render-ffmpeg --script-only de ve lai" if frames_rel is None else "kiem tra --frames-dir"
+        lines.append(f'[ -f {frames_base}/{name}/frame_0000.png ] || {{ echo "Thieu frame {name}: {hint}" >&2; exit 4; }}')
     lines.append("")
+    if hud_overlay == "dynamic":
+        lines.append("# HUD dynamic chi co khi render bang cli.py (Pillow composite); script nay render frame goc khong HUD")
     lines += encodes
     lines.append("")
     if mode == "copy":
@@ -328,9 +492,13 @@ def write_concat(timeline: dict, video_dir: Path) -> Path:
 
 # ------------------------------------------------------------------ main entry
 def render(manifest_path: Path, output_dir: Path, script_only: bool = False, skip_approval: bool = False,
-           runner=subprocess.run, which=shutil.which) -> dict:
+           runner=subprocess.run, which=shutil.which, frames_dir=None, hud_overlay: str = "none") -> dict:
     manifest_path, output_dir = Path(manifest_path), Path(output_dir)
     warnings: list[str] = []
+    if hud_overlay not in HUD_OVERLAYS:
+        raise RenderError(f"hud-overlay khong hop le: {hud_overlay!r} (chon: {', '.join(HUD_OVERLAYS)})")
+    if frames_dir is not None:
+        frames_dir = Path(frames_dir)
     approved, reason = check_approval(manifest_path)
     if not approved and not script_only:
         if not skip_approval:
@@ -347,6 +515,27 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
     except ValueError:
         video_rel = output_dir.as_posix()
 
+    frames_source = "generated"
+    frames_rel = None
+    if frames_dir is not None:
+        warnings += verify_frames_dir(timeline, frames_dir)
+        frames_source = f"external:{frames_dir}"
+        try:
+            frames_rel = os.path.relpath(frames_dir.resolve(), script_dir.resolve()).replace(os.sep, "/")
+        except ValueError:
+            frames_rel = frames_dir.as_posix()
+
+    ffmpeg_bin = which("ffmpeg")
+    hud_effective = hud_overlay
+    if hud_overlay != "none" and not _hud_available(ffmpeg_bin, runner):
+        msg = (f"HUD {hud_overlay} khong dung duoc (thieu drawtext hoac font {HUD_FONT}): "
+               f"bo HUD, render tiep")
+        warnings.append(msg)
+        print("CANH BAO: " + msg, file=sys.stderr)
+        hud_effective = "none"
+    if hud_effective == "dynamic" and script_only:
+        warnings.append("HUD dynamic chi ap dung khi chay ffmpeg qua cli.py; script .sh render frame goc (khong HUD)")
+
     try:
         import PIL  # noqa: F401
     except ImportError as exc:
@@ -355,13 +544,18 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
     shots_report = []
     for i, shot in enumerate(timeline["shots"]):
         name = tl.shot_name(shot)
-        reused = write_shot_frames(timeline, i, output_dir / "frames" / name)
+        if frames_dir is not None:
+            reused = False  # frame that: khong ve lai, da verify o tren
+        else:
+            reused = write_shot_frames(timeline, i, output_dir / "frames" / name)
         shots_report.append({"shot_id": shot["shot_id"], "name": name, "frame_count": shot["frame_count"],
                              "fps": shot["fps"], "duration_sec": shot["duration_sec"],
-                             "resolution": shot["resolution"], "frames_reused": reused})
+                             "resolution": shot["resolution"], "frames_reused": reused,
+                             "frames_source": frames_source})
     write_concat(timeline, output_dir)
     script_path = script_dir / SCRIPT_NAME
-    script_path.write_text(build_script(timeline, manifest_path.name, video_rel), encoding="utf-8")
+    script_path.write_text(build_script(timeline, manifest_path.name, video_rel,
+                                        frames_rel=frames_rel, hud_overlay=hud_effective), encoding="utf-8")
     try:
         script_path.chmod(script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
     except PermissionError:
@@ -379,8 +573,9 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         "message": "", "total_frames": timeline["total_frames"],
         "total_duration_sec": timeline["total_duration_sec"], "shots": shots_report,
         "script": str(script_path), "warnings": warnings, "concat": {"mode": None, "reasons": []},
+        "frames_source": frames_source, "hud_overlay": hud_effective,
     }
-    ffmpeg = which("ffmpeg")
+    ffmpeg = ffmpeg_bin
     if script_only or not ffmpeg:
         report["message"] = ("Chi xuat frame + script (--script-only)." if script_only else
                              "Khong tim thay ffmpeg tren may nay: chi xuat frame + script. "
@@ -388,13 +583,30 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         _write_report(output_dir, report)
         return report
 
-    for shot in timeline["shots"]:
-        name = tl.shot_name(shot)
-        cmd = [ffmpeg, "-y", "-framerate", str(shot["fps"]), "-i", str(output_dir / "frames" / name / "frame_%04d.png"),
-               "-c:v", "libx264", "-pix_fmt", "yuv420p", str(output_dir / f"{name}.mp4")]
-        result = runner(cmd, capture_output=True, text=True)
-        if result.returncode != 0:
-            raise RenderError(f"ffmpeg loi o {name}: {result.stderr}")
+    hud_tmp = None
+    if hud_effective == "dynamic":
+        hud_tmp = Path(tempfile.mkdtemp(prefix="hud-dynamic-", dir=str(output_dir)))
+        for i, shot in enumerate(timeline["shots"]):
+            name = tl.shot_name(shot)
+            src = frames_dir / name if frames_dir is not None else output_dir / "frames" / name
+            _composite_dynamic_hud(timeline, i, src, hud_tmp / name)
+    try:
+        for shot in timeline["shots"]:
+            name = tl.shot_name(shot)
+            if hud_tmp is not None:
+                pattern = hud_tmp / name / "frame_%04d.png"
+            elif frames_dir is not None:
+                pattern = frames_dir / name / "frame_%04d.png"
+            else:
+                pattern = output_dir / "frames" / name / "frame_%04d.png"
+            hud_filter = _static_hud_filter(name) if hud_effective == "static" else None
+            cmd = _encode_cmd(ffmpeg, shot["fps"], pattern, output_dir / f"{name}.mp4", hud_filter)
+            result = runner(cmd, capture_output=True, text=True)
+            if result.returncode != 0:
+                raise RenderError(f"ffmpeg loi o {name}: {result.stderr}")
+    finally:
+        if hud_tmp is not None:
+            shutil.rmtree(hud_tmp, ignore_errors=True)
 
     ffprobe = which("ffprobe")
     if ffprobe:

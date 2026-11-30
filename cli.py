@@ -130,6 +130,8 @@ def build_parser() -> argparse.ArgumentParser:
     rf.add_argument("--output-dir", default=None, help="mac dinh: <thu muc manifest>/video")
     rf.add_argument("--script-only", action="store_true", help="chi xuat frame + script, khong chay ffmpeg")
     rf.add_argument("--bo-qua-duyet", action="store_true", help="bo qua chot duyet (in canh bao)")
+    rf.add_argument("--frames-dir", default=None, help="thu muc frame that (<dir>/shot-001/frame_0000.png...); mac dinh: ve frame animatic")
+    rf.add_argument("--hud-overlay", choices=["none", "static", "dynamic"], default="none", help="HUD: none (mac dinh), static (drawtext) hoac dynamic (Pillow composite)")
     return parser
 
 
@@ -315,10 +317,14 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         print(f"Da duyet: {path} (sha256 manifest hien tai). Manifest doi thi phai duyet lai.")
         return 0
 
+    if args.frames_dir and not Path(args.frames_dir).is_dir():
+        print(f"--frames-dir khong ton tai hoac khong phai thu muc: {args.frames_dir}", file=sys.stderr)
+        return 2
     out_dir = Path(args.output_dir) if args.output_dir else manifest.parent / "video"
     try:
         report = rend.render(manifest, out_dir, script_only=args.script_only, skip_approval=args.bo_qua_duyet,
-                             runner=runner or subprocess.run, which=which or shutil.which)
+                             runner=runner or subprocess.run, which=which or shutil.which,
+                             frames_dir=args.frames_dir, hud_overlay=args.hud_overlay)
     except rend.ApprovalError as exc:
         print(str(exc), file=sys.stderr)
         return 3
