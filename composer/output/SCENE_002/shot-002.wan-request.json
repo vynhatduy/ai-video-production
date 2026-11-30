@@ -1,0 +1,4125 @@
+{
+  "model": "wan-controlnet",
+  "shot_id": "SCENE_002_SHOT_002",
+  "duration_sec": 3.6,
+  "fps": 24,
+  "frame_count": 86,
+  "prompt": "Character CHAR_PROTAGONIST_01 (asset v1.0.0) in ENV_OFFICE_HALLWAY_01, lighting indoor_neutral_daylight, morning. Initial state: Standing upright in front of the chair; weight evenly distributed. walk approach — approach phase (0.00s–3.00s): forward walk towards target. Posture changes from standing to walking; root moves from (0.00, 0.00, -0.26) to (0.00, 0.00, 2.45). Contacts at end of phase: right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.1 m/s). Last full step: decelerating toward the target. walk approach — recovery phase (3.00s–3.60s): decelerate final step and stop before target. Posture changes from walking to standing; root moves from (0.00, 0.00, 2.45) to (0.00, 0.00, 2.64). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile decelerating (0.32 m/s, peak 0.65 m/s). Standing square at the target, weight evenly distributed; walk settled.",
+  "negative_prompt": "No foot sliding: the left_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). No foot sliding: the right_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). Do not let any body part interpenetrate the environment or props: keep the torso clear of the door (minimum clearance 0.05 m) and never show limbs passing through solid surfaces. Do not teleport the character: the root must follow the root_trajectory continuously, with no jumps between keyframes.",
+  "global_scene_lock": {
+    "shot_id": "SCENE_002_SHOT_002",
+    "scene_id": "SCENE_002",
+    "source_blueprint_id": "MB_SCENE_002_SHOT_002",
+    "schema_version": "1.1.0",
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "role": "primary",
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "lighting_preset": "indoor_neutral_daylight",
+    "time_of_day": "morning",
+    "props": {
+      "PROP_TABLE_01": {
+        "object_id": "PROP_TABLE_01",
+        "initial_state": "unchanged",
+        "final_state": "unchanged",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 3.2
+        }
+      },
+      "PROP_CHAIR_01": {
+        "object_id": "PROP_CHAIR_01",
+        "initial_state": "vacant",
+        "final_state": "vacant",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.45,
+          "z": -0.61
+        }
+      },
+      "PROP_COFFEE_CUP_01": {
+        "object_id": "PROP_COFFEE_CUP_01",
+        "initial_state": "on_table",
+        "final_state": "on_table",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.35,
+          "y": 0.98,
+          "z": 3.2
+        }
+      }
+    },
+    "camera_context": {
+      "angle": "eye_level",
+      "lens_mm": 35,
+      "movement": "tracking",
+      "shot_size": "medium_shot"
+    },
+    "continuity_type": "continuous",
+    "duration_sec": 3.6,
+    "fps": 24,
+    "target_models": [
+      "kling",
+      "runway",
+      "wan",
+      "controlnet-video"
+    ]
+  },
+  "frames": [
+    {
+      "frame_index": 0,
+      "timestamp_sec": 0.0,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.26
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 1,
+      "timestamp_sec": 0.041667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.222361
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 2,
+      "timestamp_sec": 0.083333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.184722
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 3,
+      "timestamp_sec": 0.125,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.147083
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 4,
+      "timestamp_sec": 0.166667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.109444
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 5,
+      "timestamp_sec": 0.208333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.071806
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 6,
+      "timestamp_sec": 0.25,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.034167
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 7,
+      "timestamp_sec": 0.291667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.003472
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 8,
+      "timestamp_sec": 0.333333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.041111
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 9,
+      "timestamp_sec": 0.375,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.07875
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 10,
+      "timestamp_sec": 0.416667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.116389
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 11,
+      "timestamp_sec": 0.458333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.154028
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 12,
+      "timestamp_sec": 0.5,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.191667
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 13,
+      "timestamp_sec": 0.541667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.229306
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 14,
+      "timestamp_sec": 0.583333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.266944
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": -0.26
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": -0.24
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 15,
+      "timestamp_sec": 0.625,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.304583
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 16,
+      "timestamp_sec": 0.666667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.342222
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 17,
+      "timestamp_sec": 0.708333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.379861
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 18,
+      "timestamp_sec": 0.75,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.4175
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 19,
+      "timestamp_sec": 0.791667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.455139
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 20,
+      "timestamp_sec": 0.833333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.492778
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 21,
+      "timestamp_sec": 0.875,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.530417
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 22,
+      "timestamp_sec": 0.916667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.568056
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 23,
+      "timestamp_sec": 0.958333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.605694
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 24,
+      "timestamp_sec": 1.0,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.643333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 25,
+      "timestamp_sec": 1.041667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.680972
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 26,
+      "timestamp_sec": 1.083333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.718611
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 27,
+      "timestamp_sec": 1.125,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.75625
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 28,
+      "timestamp_sec": 1.166667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.793889
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 0.422
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 0.142
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 29,
+      "timestamp_sec": 1.208333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.831528
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 30,
+      "timestamp_sec": 1.25,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.869167
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 31,
+      "timestamp_sec": 1.291667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.906806
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 32,
+      "timestamp_sec": 1.333333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.944444
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 33,
+      "timestamp_sec": 1.375,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.982083
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 34,
+      "timestamp_sec": 1.416667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.019722
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 35,
+      "timestamp_sec": 1.458333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.057361
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 36,
+      "timestamp_sec": 1.5,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.095
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 37,
+      "timestamp_sec": 1.541667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.132639
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 38,
+      "timestamp_sec": 1.583333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.170278
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 39,
+      "timestamp_sec": 1.625,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.207917
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 40,
+      "timestamp_sec": 1.666667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.245556
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 41,
+      "timestamp_sec": 1.708333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.283194
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 42,
+      "timestamp_sec": 1.75,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.320833
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 43,
+      "timestamp_sec": 1.791667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.358472
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 0.684
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 0.964
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 44,
+      "timestamp_sec": 1.833333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.396111
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 45,
+      "timestamp_sec": 1.875,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.43375
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 46,
+      "timestamp_sec": 1.916667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.471389
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 47,
+      "timestamp_sec": 1.958333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.509028
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 48,
+      "timestamp_sec": 2.0,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.546667
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 49,
+      "timestamp_sec": 2.041667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.584306
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 50,
+      "timestamp_sec": 2.083333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.621944
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 51,
+      "timestamp_sec": 2.125,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.659583
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 52,
+      "timestamp_sec": 2.166667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.697222
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 53,
+      "timestamp_sec": 2.208333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.734861
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 54,
+      "timestamp_sec": 2.25,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.7725
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 55,
+      "timestamp_sec": 2.291667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.810139
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 56,
+      "timestamp_sec": 2.333333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.847778
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 57,
+      "timestamp_sec": 2.375,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.885417
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 1.506
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.226
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 58,
+      "timestamp_sec": 2.416667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.923056
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 59,
+      "timestamp_sec": 2.458333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.960694
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 60,
+      "timestamp_sec": 2.5,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.998333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 61,
+      "timestamp_sec": 2.541667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.035972
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 62,
+      "timestamp_sec": 2.583333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.073611
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 63,
+      "timestamp_sec": 2.625,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.11125
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 64,
+      "timestamp_sec": 2.666667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.148889
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 65,
+      "timestamp_sec": 2.708333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.186528
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 66,
+      "timestamp_sec": 2.75,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.224167
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 67,
+      "timestamp_sec": 2.791667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.261806
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 68,
+      "timestamp_sec": 2.833333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.299444
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 69,
+      "timestamp_sec": 2.875,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.337083
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 70,
+      "timestamp_sec": 2.916667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.374722
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 71,
+      "timestamp_sec": 2.958333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.412361
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.768
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.1,
+            "z": 2.048
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "frame_index": 72,
+      "timestamp_sec": 3.0,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.45
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 73,
+      "timestamp_sec": 3.041667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.463194
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 74,
+      "timestamp_sec": 3.083333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.476389
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 75,
+      "timestamp_sec": 3.125,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.489583
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 76,
+      "timestamp_sec": 3.166667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.502778
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 77,
+      "timestamp_sec": 3.208333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.515972
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 78,
+      "timestamp_sec": 3.25,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.529167
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 79,
+      "timestamp_sec": 3.291667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.542361
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 80,
+      "timestamp_sec": 3.333333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.555556
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 81,
+      "timestamp_sec": 3.375,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.56875
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 82,
+      "timestamp_sec": 3.416667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.581944
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 83,
+      "timestamp_sec": 3.458333,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.595139
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 84,
+      "timestamp_sec": 3.5,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.608333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 85,
+      "timestamp_sec": 3.541667,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.621528
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_TABLE_01": 0.0,
+        "PROP_CHAIR_01": 0.0,
+        "PROP_COFFEE_CUP_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.1,
+            "z": 2.59
+          },
+          "active": false
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.31
+          },
+          "active": true
+        }
+      ]
+    }
+  ]
+}

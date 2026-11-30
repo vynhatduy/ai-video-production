@@ -1,0 +1,150 @@
+{
+  "sequence_id": "SCENE_002",
+  "model": "both",
+  "models": [
+    "kling",
+    "wan"
+  ],
+  "shots": [
+    {
+      "shot_id": "SCENE_002_SHOT_001",
+      "order": 1,
+      "blueprint_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-001-sit_to_stand.blueprint.json",
+      "duration_sec": 1.2,
+      "fps": 24,
+      "frame_count": 29,
+      "render_payload_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-001.render-payload.json",
+      "request_paths": {
+        "kling": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-001.kling-request.json",
+        "wan": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-001.wan-request.json"
+      },
+      "validation": {
+        "schema": {
+          "status": "PASS",
+          "errors": []
+        },
+        "physics": {
+          "status": "PASS",
+          "errors": 0,
+          "warnings": 1,
+          "metrics": {
+            "checked_prop_contacts": 1,
+            "max_contact_distance_m": 0.0,
+            "max_delta_v_per_frame_mps": 0.2917,
+            "max_implied_accel_mps2": 0.4862,
+            "max_linear_accel_limit_mps2": 4.5,
+            "contact_tolerance_m": 0.1,
+            "max_delta_v_per_frame_limit_mps": 2.5
+          }
+        }
+      }
+    },
+    {
+      "shot_id": "SCENE_002_SHOT_002",
+      "order": 2,
+      "blueprint_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-002-walk_segment.blueprint.json",
+      "duration_sec": 3.6,
+      "fps": 24,
+      "frame_count": 86,
+      "render_payload_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-002.render-payload.json",
+      "request_paths": {
+        "kling": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-002.kling-request.json",
+        "wan": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-002.wan-request.json"
+      },
+      "validation": {
+        "schema": {
+          "status": "PASS",
+          "errors": []
+        },
+        "physics": {
+          "status": "PASS",
+          "errors": 0,
+          "warnings": 1,
+          "metrics": {
+            "checked_prop_contacts": 0,
+            "max_contact_distance_m": null,
+            "max_delta_v_per_frame_mps": 1.05,
+            "max_implied_accel_mps2": 1.75,
+            "max_linear_accel_limit_mps2": 4.5,
+            "contact_tolerance_m": 0.1,
+            "max_delta_v_per_frame_limit_mps": 2.5
+          }
+        }
+      }
+    },
+    {
+      "shot_id": "SCENE_002_SHOT_003",
+      "order": 3,
+      "blueprint_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-003-reach_and_grasp.blueprint.json",
+      "duration_sec": 0.95,
+      "fps": 24,
+      "frame_count": 23,
+      "render_payload_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-003.render-payload.json",
+      "request_paths": {
+        "kling": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-003.kling-request.json",
+        "wan": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-003.wan-request.json"
+      },
+      "validation": {
+        "schema": {
+          "status": "PASS",
+          "errors": []
+        },
+        "physics": {
+          "status": "PASS",
+          "errors": 0,
+          "warnings": 1,
+          "metrics": {
+            "checked_prop_contacts": 2,
+            "max_contact_distance_m": 0.0,
+            "max_delta_v_per_frame_mps": 0.0894,
+            "max_implied_accel_mps2": 0.4472,
+            "max_linear_accel_limit_mps2": 4.5,
+            "contact_tolerance_m": 0.1,
+            "max_delta_v_per_frame_limit_mps": 2.5
+          }
+        }
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "source_shot_id": "SCENE_002_SHOT_001",
+      "target_shot_id": "SCENE_002_SHOT_002",
+      "handoff_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/handoff-001-to-002.json",
+      "strict_match": true,
+      "status": "PASS",
+      "physics": {
+        "status": "PASS",
+        "errors": 0,
+        "warnings": 0,
+        "delta_v_mps": 0.0,
+        "position_delta_m": 0.0,
+        "prop_angle_deltas_deg": {}
+      }
+    },
+    {
+      "source_shot_id": "SCENE_002_SHOT_002",
+      "target_shot_id": "SCENE_002_SHOT_003",
+      "handoff_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/handoff-002-to-003.json",
+      "strict_match": true,
+      "status": "PASS",
+      "physics": {
+        "status": "PASS",
+        "errors": 0,
+        "warnings": 0,
+        "delta_v_mps": 0.0,
+        "position_delta_m": 0.0,
+        "prop_angle_deltas_deg": {
+          "PROP_CHAIR_01": 0.0,
+          "PROP_COFFEE_CUP_01": 0.0,
+          "PROP_TABLE_01": 0.0
+        }
+      }
+    }
+  ],
+  "total_duration_sec": 5.75,
+  "total_frames": 138,
+  "shot_count": 3,
+  "overall_status": "PASS",
+  "generated_at": "2026-11-30T07:12:38.880076+00:00"
+}

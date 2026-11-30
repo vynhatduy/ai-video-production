@@ -1,0 +1,189 @@
+{
+  "handoff_id": "HANDOFF_SCENE_002_SHOT_001_TO_SCENE_002_SHOT_002",
+  "source_shot_id": "SCENE_002_SHOT_001",
+  "target_shot_id": "SCENE_002_SHOT_002",
+  "continuity_type": "continuous",
+  "characters": [
+    {
+      "character_id": "CHAR_PROTAGONIST_01",
+      "asset_version": "v1.0.0",
+      "role": "primary"
+    }
+  ],
+  "environment_state_start": {
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "lighting_preset": "indoor_neutral_daylight",
+    "time_of_day": "morning",
+    "props": [
+      {
+        "object_id": "PROP_CHAIR_01",
+        "initial_state": "vacant",
+        "initial_angle_deg": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.45,
+          "z": -0.61
+        }
+      },
+      {
+        "object_id": "PROP_TABLE_01",
+        "initial_state": "unchanged",
+        "initial_angle_deg": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 3.2
+        }
+      },
+      {
+        "object_id": "PROP_COFFEE_CUP_01",
+        "initial_state": "on_table",
+        "initial_angle_deg": 0,
+        "position": {
+          "x": 0.35,
+          "y": 0.98,
+          "z": 3.2
+        }
+      }
+    ]
+  },
+  "start_pose": {
+    "pose_id": "POSE_S02_00_START",
+    "character_id": "CHAR_PROTAGONIST_01",
+    "timestamp_sec": 0.0,
+    "representation": "hybrid",
+    "coordinate_space": "world",
+    "root": {
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": -0.26
+      },
+      "orientation": {
+        "pitch": 0.0,
+        "yaw": 0.0,
+        "roll": 0.0
+      },
+      "velocity": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      }
+    },
+    "body": {
+      "posture": "standing",
+      "torso_orientation": {
+        "pitch": 0.0,
+        "yaw": 0.0,
+        "roll": 0.0
+      },
+      "head_orientation": {
+        "pitch": 0.0,
+        "yaw": 0.0,
+        "roll": 0.0
+      },
+      "weight_distribution": {
+        "left_foot": 0.5,
+        "right_foot": 0.5
+      },
+      "gaze_target": "PROP_CHAIR_01",
+      "facial_expression": "focused_neutral"
+    },
+    "joints": {
+      "right_shoulder": {
+        "position": {
+          "x": 0.21,
+          "y": 1.42,
+          "z": -0.26
+        },
+        "rotation": {
+          "pitch": 5.0,
+          "yaw": 0.0,
+          "roll": -8.0
+        },
+        "state": "relaxed"
+      },
+      "right_elbow": {
+        "position": {
+          "x": 0.25,
+          "y": 1.12,
+          "z": -0.24
+        },
+        "rotation": {
+          "pitch": 12.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        },
+        "state": "relaxed"
+      },
+      "right_hand": {
+        "position": {
+          "x": 0.28,
+          "y": 0.86,
+          "z": -0.28
+        },
+        "rotation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        },
+        "state": "relaxed"
+      },
+      "left_foot": {
+        "position": {
+          "x": -0.14,
+          "y": 0.0,
+          "z": -0.26
+        },
+        "rotation": {
+          "pitch": 0.0,
+          "yaw": -4.0,
+          "roll": 0.0
+        },
+        "state": "planted"
+      },
+      "right_foot": {
+        "position": {
+          "x": 0.14,
+          "y": 0.0,
+          "z": -0.24
+        },
+        "rotation": {
+          "pitch": 0.0,
+          "yaw": 4.0,
+          "roll": 0.0
+        },
+        "state": "planted"
+      }
+    },
+    "contacts": [
+      {
+        "contact_id": "CNT_S02_LFOOT_FLOOR",
+        "body_part": "left_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+        "target_surface": "floor_surface",
+        "contact_type": "ground_support",
+        "contact_point": {
+          "x": -0.14,
+          "y": 0.0,
+          "z": -0.26
+        },
+        "active": true
+      },
+      {
+        "contact_id": "CNT_S02_RFOOT_FLOOR",
+        "body_part": "right_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+        "target_surface": "floor_surface",
+        "contact_type": "ground_support",
+        "contact_point": {
+          "x": 0.14,
+          "y": 0.0,
+          "z": -0.24
+        },
+        "active": true
+      }
+    ],
+    "semantic_summary": "Standing upright in front of the chair; weight evenly distributed."
+  }
+}

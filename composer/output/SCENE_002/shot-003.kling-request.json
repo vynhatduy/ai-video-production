@@ -1,0 +1,122 @@
+{
+  "model": "kling",
+  "shot_id": "SCENE_002_SHOT_003",
+  "duration_sec": 0.95,
+  "fps": 24,
+  "frame_count": 23,
+  "scene_prompt": "Character CHAR_PROTAGONIST_01 (asset v1.0.0) in ENV_OFFICE_HALLWAY_01, lighting indoor_neutral_daylight, morning.",
+  "camera_control": {
+    "shot_size": "medium_shot",
+    "angle": "over_shoulder",
+    "movement": "dolly_in",
+    "lens_mm": 35
+  },
+  "segments": [
+    {
+      "sequence_index": 0,
+      "motion_id": "MOT_S03_01_HAND_APPROACH",
+      "action_name": "reach_and_grasp",
+      "action_phase": "hand_approach",
+      "start_time_sec": 0.0,
+      "end_time_sec": 0.5,
+      "start_frame": 0,
+      "end_frame": 12,
+      "prompt": "Initial state: Standing square at the target, weight evenly distributed; walk settled. reach and grasp — hand_approach phase (0.00s–0.50s): forward upward towards target. Posture changes from standing to reaching; root moves from (0.00, 0.00, 2.64) to (0.02, 0.00, 2.68). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.35 m/s). Right arm extended forward with open pre-grip hand near target."
+    },
+    {
+      "sequence_index": 1,
+      "motion_id": "MOT_S03_02_HAND_CONTACT",
+      "action_name": "reach_and_grasp",
+      "action_phase": "hand_contact",
+      "start_time_sec": 0.5,
+      "end_time_sec": 0.7,
+      "start_frame": 12,
+      "end_frame": 17,
+      "prompt": "reach and grasp — hand_contact phase (0.50s–0.70s): decelerate into target surface. Posture changes from reaching to reaching; root moves from (0.02, 0.00, 2.68) to (0.02, 0.00, 2.69). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_hand in touch contact with PROP_COFFEE_CUP_01 (grip_strength 0.15). Speed profile decelerating (0.4 m/s, peak 0.65 m/s). Right palm makes initial surface contact with the target."
+    },
+    {
+      "sequence_index": 2,
+      "motion_id": "MOT_S03_03_GRIP",
+      "action_name": "reach_and_grasp",
+      "action_phase": "grip",
+      "start_time_sec": 0.7,
+      "end_time_sec": 0.95,
+      "start_frame": 17,
+      "end_frame": 22,
+      "prompt": "reach and grasp — grip phase (0.70s–0.95s): fingers close around target. Posture changes from reaching to reaching; root moves from (0.02, 0.00, 2.69) to (0.02, 0.00, 2.69). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_hand in grip contact with PROP_COFFEE_CUP_01 (grip_strength 0.85). Speed profile hold (0.0 m/s). PROP_COFFEE_CUP_01 changes from on_table to held_in_hand. Fingers firmly wrap around the target, locking grip."
+    }
+  ],
+  "negative_prompt": "Do not let the right_hand pass through or penetrate PROP_COFFEE_CUP_01: while the grip is active the hand must stay visibly in contact with the handle surface, never clipping through it or floating detached from it (grip_strength 0.15). No foot sliding: the left_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). No foot sliding: the right_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). Do not let any body part interpenetrate the environment or props: keep the torso clear of the door (minimum clearance 0.05 m) and never show limbs passing through solid surfaces. Do not teleport the character: the root must follow the root_trajectory continuously, with no jumps between keyframes.",
+  "global_scene_lock": {
+    "shot_id": "SCENE_002_SHOT_003",
+    "scene_id": "SCENE_002",
+    "source_blueprint_id": "MB_SCENE_002_SHOT_003",
+    "schema_version": "1.1.0",
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "role": "primary",
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "lighting_preset": "indoor_neutral_daylight",
+    "time_of_day": "morning",
+    "props": {
+      "PROP_COFFEE_CUP_01": {
+        "object_id": "PROP_COFFEE_CUP_01",
+        "initial_state": "on_table",
+        "final_state": "held_in_hand",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.35,
+          "y": 0.98,
+          "z": 3.2
+        }
+      },
+      "PROP_TABLE_01": {
+        "object_id": "PROP_TABLE_01",
+        "initial_state": "unchanged",
+        "final_state": "unchanged",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 3.2
+        }
+      },
+      "PROP_CHAIR_01": {
+        "object_id": "PROP_CHAIR_01",
+        "initial_state": "vacant",
+        "final_state": "vacant",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.45,
+          "z": -0.61
+        }
+      }
+    },
+    "camera_context": {
+      "angle": "over_shoulder",
+      "lens_mm": 35,
+      "movement": "dolly_in",
+      "shot_size": "medium_shot"
+    },
+    "continuity_type": "continuous",
+    "duration_sec": 0.95,
+    "fps": 24,
+    "target_models": [
+      "kling",
+      "runway",
+      "wan",
+      "controlnet-video"
+    ]
+  }
+}
