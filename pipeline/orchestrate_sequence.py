@@ -30,9 +30,8 @@ is needed or done.
 Failure behaviour: the first failed step stops the run, a manifest
 with ``overall_status`` FAIL (and the failure recorded) is still
 written, and ``OrchestrationError`` is raised (CLI exits 1).
-Warnings alone never fail a run -- e.g. Shot 01 has no
-``object_kinematics``, so its physics audit carries 1 warning and
-still passes.
+Warnings alone never fail a run -- a shot whose physics audit
+carries only warnings still passes.
 
 Usage:
     python3 pipeline/orchestrate_sequence.py \\

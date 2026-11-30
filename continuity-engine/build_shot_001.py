@@ -17,8 +17,11 @@ shot must hand off to):
   PROP_DOOR_01 stays closed_latched at 0 deg and PROP_DOOR_HANDLE_01
   stays neutral_horizontal at 0 deg for the whole shot: Shot 01 never
   touches the door.
-- M2 (balance tier) vs M3 (Shots 02-03): no object_kinematics, no hand
-  contact, no hinge pairs -- the door is never interacted with.
+- M2 (balance tier) vs M3 (Shots 02-03): no hand contact, no hinge
+  pairs -- the door is never interacted with. The door hinge itself
+  IS declared in object_kinematics (same revolute hinge as Shots
+  02-03, statically locked at 0 deg) so the auditor can check its
+  joint limits.
 """
 from __future__ import annotations
 
@@ -351,6 +354,17 @@ def build_shot_001() -> dict:
                 "preserve_velocity_across_phases": True,
                 "damping_ratio": 0.35,
             },
+            "object_kinematics": [
+                {
+                    "object_id": "PROP_DOOR_01",
+                    "joint_type": "revolute",
+                    "axis": {"x": 0.0, "y": 1.0, "z": 0.0},
+                    "pivot_point": {"x": -0.45, "y": 0.0, "z": 1.6},
+                    "min_limit": 0,
+                    "max_limit": 105,
+                    "mass_kg": 22.0,
+                },
+            ],
             "secondary_motion": [
                 {
                     "element": "clothing",

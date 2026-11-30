@@ -128,13 +128,29 @@ class TestShot01(unittest.TestCase):
         self.assertEqual(vels[-1], 0.0)
 
     def test_shot01_m2_has_no_object_interaction(self):
-        # M2 = balance tier: the door is never touched, so Shot 01 carries
-        # no object_kinematics (hinge / latch), unlike M3 Shots 02-03.
+        # M2 = balance tier: the character never touches the door --
+        # no motion event moves a prop and no contact targets it.
+        # The door hinge itself IS declared in object_kinematics
+        # (same revolute hinge as M3 Shots 02-03), statically locked
+        # at 0 deg, so the auditor can check its joint limits and
+        # Shot 01 audits with 0 warnings.
         shot01 = load_json(SHOT01)
         physics = shot01["physics_constraints"]
-        self.assertNotIn("object_kinematics", physics)
         self.assertIn("gravity", physics)
         self.assertIn("contact_constraints", physics)
+        for event in shot01["motion_timeline"]:
+            self.assertFalse(event.get("affected_objects"))
+        for pose in shot01["pose_timeline"]:
+            for contact in pose.get("contacts", []):
+                self.assertNotEqual(contact["target_object_id"],
+                                    "PROP_DOOR_01")
+        kinematics = physics.get("object_kinematics", [])
+        self.assertEqual(
+            [k["object_id"] for k in kinematics], ["PROP_DOOR_01"])
+        door = kinematics[0]
+        self.assertEqual(door["joint_type"], "revolute")
+        self.assertEqual((door["min_limit"], door["max_limit"]),
+                         (0, 105))
 
 
 class TestHandoff001To002(unittest.TestCase):
