@@ -154,7 +154,7 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - VERSION 1.2.2 → 1.3.0; README (bảng 9 lệnh) + CHANGELOG (sửa câu sai + mục Bước 3 mới) cập nhật. KHÔNG PUSH, KHÔNG COMMIT (theo lệnh giao việc).
 
 ### Lưu ý mở
-- `render-ffmpeg` trên manifest thật: `ffmpeg_local_renderer` ghi xong script rồi `chmod` file `pipeline/output/render_local_ffmpeg.sh` (chủ `moma`, shell chạy quyền `muse`) nên văng `PermissionError` → exit 1; đây là lỗi quyền sở hữu file có sẵn, không phải do gộp CLI (code nhánh local giữ nguyên; chạy trên bản copy ở /tmp thì exit 0). Cách sửa thuộc `ffmpeg_local_renderer.py` (nằm ngoài phạm vi vòng này).
+- `render-ffmpeg` trên manifest thật: ĐÃ SỬA (2026-11-30, VERSION 1.3.1) — `ffmpeg_local_renderer.py` bọc `chmod` trong `try/except PermissionError`: bỏ qua có chủ ý, ghi warning vào stderr + `render-report.json`, render tiếp tục. Verify tay: `cli.py render-ffmpeg` trên manifest thật exit 0, `final-sequence.mp4` 6,208333s, status `rendered`. Test mới: 3 test `ChmodPermissionTests` (TDD đỏ → xanh). Toàn suite 249 test (248 pass + 1 skip).
 - `--timeout` của `render` được nhận nhưng chưa nối vào client live (executor tự tạo client với timeout mặc định); `--live` chưa từng chạy thật (cần tài liệu API vendor + key).
 - `render` không `--model` thì đọc `manifest["model"]`; manifest hiện tại ghi `"both"` nên bắt buộc truyền `--model kling|wan`.
 

@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Fixed — chmod `render_local_ffmpeg.sh` (2026-11-30, VERSION 1.3.1)
+- `render-ffmpeg` trên manifest thật lỗi `PermissionError` (exit 1): `pipeline/ffmpeg_local_renderer.py` gọi `chmod` trên `pipeline/output/render_local_ffmpeg.sh` (chủ file `moma`, shell chạy quyền `muse`; chmod cần quyền chủ sở hữu, file có ACL cho ghi nhưng chmod vẫn lỗi). Nay bọc `chmod` trong `try/except PermissionError` — bỏ qua có chủ ý, ghi warning vào stderr + `render-report.json` (`warnings`), render tiếp tục; script vẫn chạy được vì đã có quyền thực thi (`rwxrwxr-x`). Không đổi chủ file, không sudo, không xóa file. Test mới: 3 test `ChmodPermissionTests` (mock `os.chmod` raise `PermissionError`). Verify tay: `cli.py render-ffmpeg` trên manifest thật exit 0, `final-sequence.mp4` 6,208333s, status `rendered`.
+
 ### Added
 - Quy trình dựng video cục bộ **Preview-Before-Render + Local FFmpeg** (không gọi API cloud ở bước dựng): `cli.py` (`preview` / `approve` / `render-ffmpeg`), `generation-adapter/html_preview_generator.py` (sequence-preview.html tự chứa), `pipeline/ffmpeg_local_renderer.py` (chốt duyệt sha256, frame Pillow, concat copy/re-encode theo ffprobe, `render_local_ffmpeg.sh` độc lập), `pipeline/sequence_timeline.py` (mô hình frame dùng chung). Quy tắc frame: `round(duration × fps)` nửa lên; lấy mẫu nửa mở nên handoff chỉ tính một lần (43 + 58 + 48 = 149 = `total_frames`); nội suy tuyến tính. Quy tắc mới trong `SKILL.md` (13–15), `CLAUDE.md` (5b), `README.md`. Adapter Wan/Kling giữ nguyên, chỉ dùng khi yêu cầu rõ. Thêm Pillow vào `.venv`. Test mới: sequence_timeline 18, html_preview 11, ffmpeg_local_renderer 28, cli 11 (ffmpeg/ffprobe giả lập). File sinh ra (frame, mp4, html, sh, preview-approved.json) đã vào `.gitignore`.
 - Continuity Engine: `continuity-engine/handoff_transformer.py` (biến spec state-handoff thành code, TDD) + `continuity-engine/build_shot_003.py` (sinh Shot 03 từ handoff).

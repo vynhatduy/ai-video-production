@@ -362,7 +362,17 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
     write_concat(timeline, output_dir)
     script_path = script_dir / SCRIPT_NAME
     script_path.write_text(build_script(timeline, manifest_path.name, video_rel), encoding="utf-8")
-    script_path.chmod(script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
+    try:
+        script_path.chmod(script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
+    except PermissionError:
+        # File khong thuoc ve user hien tai (vi du: chu moma, shell chay
+        # quyen muse): chmod can quyen chu so huu nen that bai, nhung ghi
+        # file van duoc (ACL). Bo qua co chu y: script van chay duoc neu
+        # da co quyen thuc thi, hoac user chmod tay.
+        msg = (f"khong chmod duoc {script_path} (khong phai chu file): bo qua; "
+               "chay 'chmod +x render_local_ffmpeg.sh' tay neu can")
+        warnings.append(msg)
+        print("CANH BAO: " + msg, file=sys.stderr)
 
     report = {
         "sequence_id": timeline["sequence_id"], "approved": approved, "status": "script_only",
