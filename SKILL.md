@@ -1195,3 +1195,110 @@ ngay; DỪNG ở export + preview, KHÔNG gọi ComfyUI API, KHÔNG gọi
 dùng (thiếu script, JSON hỏng, thiếu field). In bước tiếp theo cho
 người dùng: mở ComfyUI import bundle rồi chạy workflow từng shot, hoặc
 render cục bộ bằng `render-ffmpeg --bo-qua-duyet`.
+
+
+## 19. Phase 4 — ComfyUI Profile + Conditioning Renderer + Pre-flight Check (v1.6.0)
+
+### 19.1 Conditioning & Reference Frame Renderer
+
+`generation-adapter/conditioning_renderer.py` (stdlib + Pillow 13.0.0, font
+DejaVuSans nếu có, fallback font mặc định của Pillow):
+`render_conditioning(payload_path, wan_path, output_dir,
+resolution=(1280, 720)) -> dict` với các key `shot_id`, `reference_png`
+(đường dẫn tuyệt đối), `cond_frames` (đủ `frame_count`, theo thứ tự
+`frame_index`), `frame_count`, `resolution` dạng `[width, height]`.
+`frame_count` sai so với `len(frames)` → `ValueError` rõ ràng.
+
+- `conditioning/<shot_id>/<shot_id>_reference.png` (t=0.0): nền sáng
+  (245,245,240), mặt bằng top-down hành lang, root + mũi tên yaw, lá
+  cửa/tay nắm ở góc t=0, contact khởi điểm (active tô đậm, inactive mờ
+  40%), nhãn `shot_id` + timestamp + tọa độ root + góc prop. Node
+  `LoadImage` của workflow giờ trỏ file thật này, không còn placeholder.
+- `conditioning/<shot_id>/cond_%04d.png`: nền tối (16,16,20) tương phản
+  cao, root + yaw, quỹ đạo root tới frame hiện tại, lá cửa xoay theo góc
+  hiện tại, contact mã hóa theo màu.
+- Bảng màu (ghi trong docstring module, nhất quán mọi frame): root
+  trắng (255,255,255) + viền đen; right_hand đỏ (255,60,60); left_hand
+  cam (255,150,40); left_foot xanh lá (60,200,90); right_foot xanh dương
+  (70,120,255); body_part lạ → trắng; quỹ đạo prop / lá cửa / tay nắm
+  vàng (255,220,0); quỹ đạo root xám; contact inactive = màu gốc fade
+  40% về phía nền. Tay vẽ hình vuông, chân vẽ hình tròn.
+- Giả định hình học (ghi trong docstring): top-down, +x → phải màn hình,
+  +z → lên trên màn hình; yaw 0 hướng +z (về phía cửa); lá cửa dài 0,9 m;
+  bounds = min/max của root + contact + vị trí prop, cộng lề 0,6 m.
+  Wan-request KHÔNG có `joints` nên không vẽ khung xương — chỉ vẽ root
+  (điểm + mũi tên yaw) và các điểm contact suy ra từ `contact_point`.
+
+Exporter tự gọi renderer ở phase 2 (sau validate): bundle giờ có ảnh
+PNG thật trong `conditioning/<shot_id>/`; file renderer thiếu →
+`FileNotFoundError` rõ ràng, không lặng lẽ bỏ qua. `pose_sequence.json`
+giữ nguyên như Phase 3.
+
+### 19.2 ComfyUI Profile (`comfyui-profile.json`)
+
+`generation-adapter/comfyui_profile.py` (stdlib thuần):
+`DEFAULT_PROFILE`, `load_profile(path=None)` (None → default; file
+không tồn tại → `FileNotFoundError`; JSON lỗi/sai schema →
+`ValueError`), `validate_profile(profile)` (điền default, kiểm tra
+chặt), `seed_for_order(profile, order)`.
+
+File mẫu: `generation-adapter/examples/default.comfyui-profile.json`
+(khớp đúng giá trị Phase 3 nên output mặc định không đổi):
+`resolution` 1280×720, models `wan2.1_i2v_720p_14B_fp8_e4m3fn.safetensors`
+/ `umt5_xxl_fp8_e4m3fn_scaled.safetensors` / `wan_2.1_vae.safetensors`,
+`controlnet_name` null, sampler steps 20 / cfg 5.0 / euler / simple /
+denoise 1.0, `seed_mode` fixed, `seed_base` 0, `enable_controlnet` false.
+
+Quy tắc: resolution phải là số nguyên dương CHẴN (yuv420p) — lẻ thì
+`ValueError`; 3 tên model là key bắt buộc khi có section `models`;
+`enable_controlnet=true` mà thiếu `controlnet_name` → `ValueError`;
+key lạ → `ValueError`. Thứ tự ưu tiên khi export: explicit kwarg >
+profile > default. Resolution: shot → manifest → payload > profile >
+1280×720 (giữ nguyên hành vi cũ khi không đưa profile).
+
+`seed_mode`: `"fixed"` = seed = `seed_base` cho MỌI shot ("fixed theo
+`character_id`" là cùng hành vi này vì mọi shot cùng 1 `character_id`
+— không bịa hàm hash `character_id`); `"incremental"` = seed =
+`seed_base + index`, index 0-based theo thứ tự shot trong manifest.
+
+Khi `enable_controlnet=true`, workflow thêm đúng 2 node: node 12
+`ControlNetLoader` (`controlnet_name` từ profile) + node 13
+`ControlNetApply` (`conditioning=["8",0]`, `control_net=["12",0]`,
+`image="conditioning/<shot_id>/cond_0000.png"`); `KSampler.positive`
+chuyển sang `["13",0]`, negative giữ `["8",1]`. ⚠️ Wiring này là
+GIẢ ĐỊNH chưa kiểm chứng trên ComfyUI thật: `ControlNetApply.image`
+đang là chuỗi đường dẫn (ComfyUI chuẩn đòi image là link từ một node
+`LoadImage`, có thể cần thêm node id 14); chỉ frame cond đầu tiên được
+nối vào workflow (cả chuỗi `cond_%04d.png` đã có trong bundle để nối
+tay); tên node `ControlNetApply` (thay vì `ControlNetApplyAdvanced`)
+và các field `strength/start_percent/end_percent` cũng là giả định.
+
+### 19.3 Pre-flight Check (`run_comfyui_batch.py --check`)
+
+`preflight_check(bundle_dir, manifest_path, *, comfyui_url,
+require_controlnet=False) -> {"ok", "errors", "warnings"}`: (a)
+`<shot_id>_reference.png` tồn tại + size > 0 mỗi shot; (b) thiếu cond
+frame khi ControlNet bật thì liệt kê tối đa 10 file + tổng số; (c) GET
+`{comfyui_url}/system_stats` timeout 5s — server chưa bật thì error
+`"ComfyUI server chưa bật tại <url>"`. Flag `--check` của script sinh
+ra: chỉ chạy preflight, exit 0 (ok) / 1 (lỗi). Không `--check` thì
+preflight chạy trước mọi POST, fail thì dừng, không POST gì. Logic
+`render-ffmpeg` + duyệt `preview-approved.json` giữ nguyên (không
+bypass). ComfyUI không chạy trên server này (kiểm chứng curl
+`/system_stats` exit 7) — test preflight bằng mock HTTP, không gọi
+ComfyUI thật.
+
+### 19.4 CLI `--profile`
+
+```bash
+python3 cli.py export-comfyui <sequence-manifest.json> [--output-dir <dir>] [--overwrite] [--profile <path/to/profile.json>]
+python3 cli.py run <scene-script.json> [--output-dir <dir>] [--profile <path/to/profile.json>]
+```
+
+`--profile` không tồn tại → exit 2 (`khong tim thay profile`); profile
+sai schema/JSON hỏng → exit 2 (`profile khong hop le`); không
+`--profile` thì hành vi y hệt cũ (default profile). `run` validate
+profile ngay từ đầu (trước compose/preview) để lỗi thì dừng sớm, không
+ghi file dở; compose và preview không dùng profile. Nhãn
+`provisional: true` của `sit_to_stand` GIỮ NGUYÊN ở vòng này (mọi hằng
+số sinh cơ học vẫn chưa đo).

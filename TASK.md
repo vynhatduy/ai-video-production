@@ -222,3 +222,33 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - ComfyUI chưa kiểm chứng: lần chạy thật đầu tiên cần kiểm tra tên node/field/model theo bản ComfyUI đã cài; cần cung cấp reference image từng shot trước khi chạy batch.
 - `--timeout` của `render` chưa nối vào client live; `--live` chưa từng chạy thật; test `render` ghi đè `pipeline/output/render-report.json` mỗi lần chạy suite (khôi phục bằng `git checkout` trước commit).
 - Frame AI thật chưa kiểm chứng (chỉ PNG giả Pillow 320×180); frame kích thước lẻ sẽ lỗi ffmpeg exit 4, chưa có bước chuẩn hóa kích thước.
+
+
+## Phase 4 — ComfyUI Profile + Conditioning Renderer + Pre-flight Check (v1.6.0, 2026-11-30, chưa push)
+
+### Bước 1 — Conditioning & Reference Frame Renderer [x]
+- `generation-adapter/conditioning_renderer.py` (stdlib + Pillow 13.0.0, font DejaVuSans nếu có, fallback font mặc định): `render_conditioning(payload_path, wan_path, output_dir, resolution=(1280, 720)) -> dict` (`shot_id`, `reference_png` tuyệt đối, `cond_frames` đủ `frame_count`, `frame_count`, `resolution` `[w, h]`); `frame_count` sai → `ValueError`.
+- `conditioning/<shot_id>/<shot_id>_reference.png` (t=0.0, nền sáng, mặt bằng top-down, root + yaw, góc cửa/prop, contact khởi điểm); `conditioning/<shot_id>/cond_%04d.png` (nền tối tương phản cao, root + yaw, quỹ đạo root/prop, contact mã hóa theo màu — bảng màu ghi trong docstring module: root trắng, right_hand đỏ, left_hand cam, left_foot xanh lá, right_foot xanh dương, quỹ đạo prop vàng, inactive fade 40%).
+- Wan-request không có `joints` nên không vẽ khung xương — chỉ root + yaw + contact. Giả định hình học ghi trong docstring (top-down, +x → phải, +z → lên, yaw 0 hướng +z, lá cửa dài 0,9 m, bounds + lề 0,6 m).
+- Exporter tự gọi renderer ở phase 2 (sau validate); node `LoadImage` trỏ file ảnh thật, không còn placeholder. 8 test mới (dữ liệu thật Shot 01: 43 frame 1280×720).
+
+### Bước 2 — Tách cấu hình ComfyUI Profile [x]
+- `generation-adapter/comfyui_profile.py` (stdlib thuần): `DEFAULT_PROFILE`, `load_profile(path=None)`, `validate_profile(profile)`, `seed_for_order(profile, order)` + `generation-adapter/examples/default.comfyui-profile.json` (khớp đúng giá trị Phase 3 — output mặc định không đổi).
+- Quy tắc: resolution phải là số nguyên dương chẵn (yuv420p); 3 tên model bắt buộc khi có section `models`; `enable_controlnet=true` mà thiếu `controlnet_name` → `ValueError`; key lạ → `ValueError`. Thứ tự ưu tiên: explicit kwarg > profile > default; resolution: shot → manifest → payload > profile > 1280×720.
+- `seed_mode` fixed = seed_base cho mọi shot ("fixed theo character_id" là cùng hành vi vì mọi shot cùng 1 character_id — không bịa hàm hash); incremental = seed_base + index 0-based (đã kiểm chứng 5/6/7).
+- Khi `enable_controlnet=true`, workflow thêm đúng 2 node: 12 `ControlNetLoader` + 13 `ControlNetApply` (`image="conditioning/<shot_id>/cond_0000.png"`, `KSampler.positive` → `["13",0]`). ⚠️ Wiring ControlNet là giả định chưa kiểm chứng trên ComfyUI thật (image dạng chuỗi đường dẫn, có thể cần thêm node `LoadImage`; chỉ frame cond đầu tiên được nối).
+- 12 test profile mới; suite drivers 92 test OK.
+
+### Bước 3 — `run_comfyui_batch.py` & Pre-flight Check [x]
+- `preflight_check(bundle_dir, manifest_path, *, comfyui_url, require_controlnet=False)` → `{"ok", "errors", "warnings"}`: reference.png tồn tại + size > 0 mỗi shot; thiếu cond frame khi ControlNet bật thì liệt kê tối đa 10 file + tổng số; GET `{url}/system_stats` timeout 5s — server chưa bật thì error rõ ràng. Flag `--check` (chỉ preflight, exit 0/1); không `--check` thì preflight chạy trước mọi POST, fail thì dừng. Logic `render-ffmpeg` + duyệt `preview-approved.json` giữ nguyên. 10 test preflight mới (mock HTTP; ComfyUI không chạy trên server, curl `/system_stats` exit 7).
+- Nhãn `provisional: true` của `sit_to_stand` GIỮ NGUYÊN (mọi hằng số sinh cơ học vẫn chưa đo).
+
+### Bước 4 — Tài liệu, Test & Commit [x]
+- SKILL.md §19, README.md (mục Phase 4 + CLI 12 lệnh v1.6.0 + ví dụ `--profile`), CHANGELOG.md (mục Phase 4), TASK.md (mục này), VERSION 1.5.0 → 1.6.0.
+- CLI `--profile` cho `export-comfyui` và `run`: file không tồn tại → exit 2; profile sai schema → exit 2; không `--profile` thì hành vi y hệt cũ. 8 test CLI mới; suite `tests/` 57 test (56 pass + 1 skip).
+- Chạy thử tay: `cli.py run` trên SCENE_002 exit 0 (COMPOSE PASS 138 frame/5.75s → PREVIEW → EXPORT-COMFYUI OK; bundle có 141 PNG thật: 3 reference + 138 cond, reference 1280×720 RGB); `export-comfyui --profile` với ControlNet bật exit 0 (workflow 13 node).
+- Toàn suite 405 test (404 pass + 1 skip), tăng từ 355 (+50 test mới: conditioning 8, profile/export/preflight 34, CLI 8), exit 0. KHÔNG PUSH: user push thủ công từ terminal.
+
+### Lưu ý mở (Phase 4, không chặn)
+- Wiring ControlNet là giả định chưa kiểm chứng (xem Bước 2); lần chạy thật đầu tiên trên ComfyUI cần kiểm tra tên node/field/model và cách nối ảnh control.
+- Lưu ý mở cũ còn nguyên: `--timeout` của `render` chưa nối vào client live; `--live` chưa từng chạy thật; test `render` ghi đè `pipeline/output/render-report.json` mỗi lần chạy suite (khôi phục bằng `git checkout` trước commit); frame AI thật chưa kiểm chứng (chỉ PNG giả Pillow 320×180); frame kích thước lẻ sẽ lỗi ffmpeg exit 4, chưa có bước chuẩn hóa kích thước.
