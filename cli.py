@@ -12,15 +12,19 @@
     python3 cli.py approve <sequence-manifest.json>
     python3 cli.py render-ffmpeg <sequence-manifest.json> --output-dir pipeline/output/video \\
         [--script-only] [--bo-qua-duyet]
+    python3 cli.py compose <scene-script.json> [--models kling wan]
+        [--output-dir composer/output/<scene_id>]
 
 Preview-Before-Render: ``render-ffmpeg`` only runs when ``preview-approved.json``
 (created by ``approve`` after the user looked at the HTML) matches the sha256 of
 the CURRENT manifest.
 
 Exit codes: 0 ok; 1 business error (schema-invalid blueprint, audit with
-errors, sequence FAIL, render cloud request missing / report FAIL); 2 usage /
-missing file / broken JSON / wrong model / missing flag; 3 render-ffmpeg not
-approved; 4 render-ffmpeg render error.
+errors, sequence FAIL, render cloud request missing / report FAIL, compose
+geometry / handoff / orchestration FAIL); 2 usage / missing file / broken
+JSON / wrong model / missing flag / compose script error (missing field,
+bad shot_id, unknown template); 3 render-ffmpeg not approved; 4
+render-ffmpeg render error.
 Modules are loaded by file path (hyphenated directories are not importable).
 """
 
@@ -29,6 +33,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -64,7 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cli.py",
         description="Unified CLI: cloud pipeline (validate/audit/handoff/compile/"
-                    "sequence/render) + local FFmpeg (preview/approve/render-ffmpeg)")
+                    "sequence/render) + local FFmpeg (preview/approve/render-ffmpeg)"
+                    " + Scene Composer (compose)")
     sub = parser.add_subparsers(dest="command")
 
     v = sub.add_parser("validate", help="kiem tra blueprint theo JSON Schema v1.1")
@@ -132,7 +138,50 @@ def build_parser() -> argparse.ArgumentParser:
     rf.add_argument("--bo-qua-duyet", action="store_true", help="bo qua chot duyet (in canh bao)")
     rf.add_argument("--frames-dir", default=None, help="thu muc frame that (<dir>/shot-001/frame_0000.png...); mac dinh: ve frame animatic")
     rf.add_argument("--hud-overlay", choices=["none", "static", "dynamic"], default="none", help="HUD: none (mac dinh), static (drawtext) hoac dynamic (Pillow composite)")
+
+    co = sub.add_parser("compose", help="ghep scene-script thanh blueprint chain + manifest (qua Scene Composer)")
+    co.add_argument("script", help="scene-script JSON (composer/examples/*.script.json)")
+    co.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
+    co.add_argument("--models", nargs="+", choices=["kling", "wan"],
+                    default=["kling", "wan"],
+                    help="mac dinh: ca hai model (both)")
     return parser
+
+
+_SCENE_ID_RE = re.compile(r"^SCENE_\d{3}$")
+
+# ComposerError gom ca loi script (usage, exit 2) lan loi nghiep vu
+# (exit 1). Phan biet bang noi dung thong bao (xem _validate_script
+# trong composer/scene_composer.py); mac dinh la loi nghiep vu.
+# Ngoai le: "khong khop handoff" (strict_match=false) la loi nghiep vu
+# (exit 1), phai kiem tra TRUOC marker chung "khong khop".
+_COMPOSE_USAGE_MARKERS = (
+    "khong doc duoc script", "JSON loi", "script phai la JSON object",
+    "thieu field bat buoc", "khong ho tro", "khong khop",
+    "phai la chuoi khong rong", "fps phai la", "khong hop le",
+    "camera co key la", "camera thieu", "lens_mm phai",
+    "props cap scene phai la", "prop thieu",
+    "prop cap scene phai la dict", "shots phai la list",
+    "shot phai la dict", "khong thuoc scene", "shot_id lap lai",
+    "phai tang dan", "template khong ton tai", "khong build duoc",
+    "params phai la dict", "params thua", "thieu param bat buoc",
+    "o scene props", "model phai la",
+)
+
+
+def _default_compose_output_dir(script_data: dict) -> Path:
+    """Output mac dinh: composer/output/<scene_id> (khong de scene khac)."""
+    return REPO / "composer" / "output" / str(script_data["scene_id"])
+
+
+def _compose_error_code(exc: Exception) -> int:
+    """ComposerError -> 2 neu la loi script (usage), 1 neu nghiep vu."""
+    msg = str(exc)
+    if "khong khop handoff" in msg:
+        return 1
+    if any(marker in msg for marker in _COMPOSE_USAGE_MARKERS):
+        return 2
+    return 1
 
 
 def main(argv: list[str] | None = None, runner=None, which=None) -> int:
@@ -255,6 +304,44 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         print(f"SEQUENCE: PASS -- {manifest['shot_count']} shots, "
               f"{manifest['total_frames']} frames")
         return 0
+
+    if args.command == "compose":
+        comp = _load("scene_composer", "composer/scene_composer.py")
+        src = Path(args.script)
+        if not src.is_file():
+            print(f"ERROR: script not found: {src}", file=sys.stderr)
+            return 2
+        try:
+            with open(src, "r", encoding="utf-8") as fh:
+                script_data = json.load(fh)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        scene_id = (script_data.get("scene_id")
+                    if isinstance(script_data, dict) else None)
+        if not isinstance(scene_id, str) or not _SCENE_ID_RE.match(scene_id):
+            print(f"ERROR: scene_id khong hop le (can SCENE_<nnn>): "
+                  f"{scene_id!r}", file=sys.stderr)
+            return 2
+        out_dir = (Path(args.output_dir) if args.output_dir
+                   else _default_compose_output_dir(script_data))
+        model = ("both" if set(args.models) == {"kling", "wan"}
+                 else args.models[0])
+        try:
+            manifest = comp.compose_scene(src, out_dir, model)
+        except comp.ComposerError as exc:
+            code = _compose_error_code(exc)
+            print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
+            return code
+        except Exception as exc:
+            # OrchestrationError (validate/audit/handoff FAIL, manifest
+            # van duoc ghi) + loi khac tu compose: deu la loi nghiep vu.
+            print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
+            return 1
+        print(f"COMPOSE: PASS -- {manifest["shot_count"]} shots, "
+              f"{manifest["total_frames"]} frames, "
+              f"{manifest["total_duration_sec"]}s -> {out_dir}")
+        return 0 if manifest["overall_status"] == "PASS" else 1
 
     if args.command == "render":
         ex = _load("render_executor", "pipeline/render_executor.py")
