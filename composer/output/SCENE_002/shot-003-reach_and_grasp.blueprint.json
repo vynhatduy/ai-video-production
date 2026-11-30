@@ -1,0 +1,884 @@
+{
+  "schema_version": "1.1.0",
+  "blueprint_id": "MB_SCENE_002_SHOT_003",
+  "metadata": {
+    "shot_id": "SCENE_002_SHOT_003",
+    "scene_id": "SCENE_002",
+    "duration_sec": 0.95,
+    "fps": 24,
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "environment_state": {
+      "lighting_preset": "indoor_neutral_daylight",
+      "time_of_day": "morning",
+      "props": [
+        {
+          "object_id": "PROP_COFFEE_CUP_01",
+          "initial_state": "on_table",
+          "final_state": "held_in_hand",
+          "initial_angle_deg": 0,
+          "final_angle_deg": 0,
+          "position": {
+            "x": 0.35,
+            "y": 0.98,
+            "z": 3.2
+          }
+        },
+        {
+          "object_id": "PROP_TABLE_01",
+          "initial_state": "unchanged",
+          "final_state": "unchanged",
+          "initial_angle_deg": 0,
+          "final_angle_deg": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 3.2
+          }
+        },
+        {
+          "object_id": "PROP_CHAIR_01",
+          "initial_state": "vacant",
+          "final_state": "vacant",
+          "initial_angle_deg": 0,
+          "final_angle_deg": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.45,
+            "z": -0.61
+          }
+        }
+      ]
+    },
+    "camera_context": {
+      "angle": "over_shoulder",
+      "lens_mm": 35,
+      "movement": "dolly_in",
+      "shot_size": "medium_shot"
+    },
+    "continuity_type": "continuous",
+    "source_handoff_id": "HANDOFF_SCENE_002_SHOT_002_TO_SCENE_002_SHOT_003"
+  },
+  "pose_timeline": [
+    {
+      "pose_id": "POSE_S03_00_START",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.0,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 2.64
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        },
+        "velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "body": {
+        "posture": "standing",
+        "torso_orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        },
+        "head_orientation": {
+          "pitch": -4.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        },
+        "weight_distribution": {
+          "left_foot": 0.5,
+          "right_foot": 0.5
+        },
+        "gaze_target": "PROP_TABLE_01",
+        "facial_expression": "focused_neutral"
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": {
+            "x": 0.21,
+            "y": 1.42,
+            "z": 2.64
+          },
+          "rotation": {
+            "pitch": 5.0,
+            "yaw": 0.0,
+            "roll": -8.0
+          },
+          "state": "relaxed"
+        },
+        "right_elbow": {
+          "position": {
+            "x": 0.25,
+            "y": 1.12,
+            "z": 2.66
+          },
+          "rotation": {
+            "pitch": 12.0,
+            "yaw": 0.0,
+            "roll": 0.0
+          },
+          "state": "relaxed"
+        },
+        "right_hand": {
+          "position": {
+            "x": 0.28,
+            "y": 0.88,
+            "z": 2.66
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": 0.0,
+            "roll": 0.0
+          },
+          "state": "relaxed"
+        },
+        "left_foot": {
+          "position": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 2.64
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": -4.0,
+            "roll": 0.0
+          },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.66
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": 4.0,
+            "roll": 0.0
+          },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S03_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 2.64
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S03_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.66
+          },
+          "active": true
+        }
+      ],
+      "semantic_summary": "Standing square at the target, weight evenly distributed; walk settled."
+    },
+    {
+      "pose_id": "POSE_S03_01_APPROACH",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.5,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 2.68
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 4.0,
+          "roll": 0.0
+        },
+        "velocity": {
+          "x": 0.04,
+          "y": 0.0,
+          "z": 0.08
+        }
+      },
+      "body": {
+        "posture": "reaching",
+        "torso_orientation": {
+          "pitch": 6.0,
+          "yaw": 8.0,
+          "roll": 0.0
+        },
+        "head_orientation": {
+          "pitch": -6.0,
+          "yaw": 8.0,
+          "roll": 0.0
+        },
+        "weight_distribution": {
+          "left_foot": 0.45,
+          "right_foot": 0.55
+        },
+        "gaze_target": "PROP_COFFEE_CUP_01",
+        "facial_expression": "focused_neutral"
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": {
+            "x": 0.22,
+            "y": 1.41,
+            "z": 2.71
+          },
+          "rotation": {
+            "pitch": 38.0,
+            "yaw": 10.0,
+            "roll": -5.0
+          },
+          "state": "extended"
+        },
+        "right_elbow": {
+          "position": {
+            "x": 0.3,
+            "y": 1.15,
+            "z": 2.92
+          },
+          "rotation": {
+            "pitch": 28.0,
+            "yaw": 0.0,
+            "roll": 0.0
+          },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": {
+            "x": 0.34,
+            "y": 0.98,
+            "z": 3.12
+          },
+          "rotation": {
+            "pitch": -5.0,
+            "yaw": 0.0,
+            "roll": -15.0
+          },
+          "state": "pre_grip"
+        },
+        "left_foot": {
+          "position": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 2.64
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": -4.0,
+            "roll": 0.0
+          },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.66
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": 4.0,
+            "roll": 0.0
+          },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S03_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 2.64
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S03_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.66
+          },
+          "active": true
+        }
+      ],
+      "semantic_summary": "Right arm extended forward with open pre-grip hand near target."
+    },
+    {
+      "pose_id": "POSE_S03_02_CONTACT",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.7,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 2.69
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        },
+        "velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "body": {
+        "posture": "reaching",
+        "torso_orientation": {
+          "pitch": 7.0,
+          "yaw": 9.0,
+          "roll": 0.0
+        },
+        "head_orientation": {
+          "pitch": -6.0,
+          "yaw": 8.0,
+          "roll": 0.0
+        },
+        "weight_distribution": {
+          "left_foot": 0.42,
+          "right_foot": 0.58
+        },
+        "gaze_target": "PROP_COFFEE_CUP_01",
+        "facial_expression": "focused_neutral"
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": {
+            "x": 0.22,
+            "y": 1.41,
+            "z": 2.73
+          },
+          "rotation": {
+            "pitch": 44.0,
+            "yaw": 12.0,
+            "roll": -4.0
+          },
+          "state": "extended"
+        },
+        "right_elbow": {
+          "position": {
+            "x": 0.31,
+            "y": 1.14,
+            "z": 2.97
+          },
+          "rotation": {
+            "pitch": 22.0,
+            "yaw": 0.0,
+            "roll": 0.0
+          },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": {
+            "x": 0.35,
+            "y": 0.98,
+            "z": 3.2
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": 0.0,
+            "roll": -20.0
+          },
+          "state": "pre_grip"
+        },
+        "left_foot": {
+          "position": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 2.64
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": -4.0,
+            "roll": 0.0
+          },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.66
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": 4.0,
+            "roll": 0.0
+          },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S03_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 2.64
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S03_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.66
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S03_RHAND_TARGET",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_COFFEE_CUP_01",
+          "target_surface": "contact_surface",
+          "contact_type": "touch",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.98,
+            "z": 3.2
+          },
+          "active": true,
+          "grip_strength": 0.15
+        }
+      ],
+      "semantic_summary": "Right palm makes initial surface contact with the target."
+    },
+    {
+      "pose_id": "POSE_S03_03_GRIP",
+      "character_id": "CHAR_PROTAGONIST_01",
+      "timestamp_sec": 0.95,
+      "representation": "hybrid",
+      "coordinate_space": "world",
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 2.69
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        },
+        "velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "body": {
+        "posture": "reaching",
+        "torso_orientation": {
+          "pitch": 7.0,
+          "yaw": 9.0,
+          "roll": 0.0
+        },
+        "head_orientation": {
+          "pitch": -6.0,
+          "yaw": 8.0,
+          "roll": 0.0
+        },
+        "weight_distribution": {
+          "left_foot": 0.42,
+          "right_foot": 0.58
+        },
+        "gaze_target": "PROP_COFFEE_CUP_01",
+        "facial_expression": "focused_neutral"
+      },
+      "joints": {
+        "right_shoulder": {
+          "position": {
+            "x": 0.22,
+            "y": 1.41,
+            "z": 2.73
+          },
+          "rotation": {
+            "pitch": 44.0,
+            "yaw": 12.0,
+            "roll": -4.0
+          },
+          "state": "extended"
+        },
+        "right_elbow": {
+          "position": {
+            "x": 0.31,
+            "y": 1.14,
+            "z": 2.97
+          },
+          "rotation": {
+            "pitch": 22.0,
+            "yaw": 0.0,
+            "roll": 0.0
+          },
+          "state": "flexed"
+        },
+        "right_hand": {
+          "position": {
+            "x": 0.35,
+            "y": 0.98,
+            "z": 3.2
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": 0.0,
+            "roll": -22.0
+          },
+          "state": "closed_grip"
+        },
+        "left_foot": {
+          "position": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 2.64
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": -4.0,
+            "roll": 0.0
+          },
+          "state": "planted"
+        },
+        "right_foot": {
+          "position": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.66
+          },
+          "rotation": {
+            "pitch": 0.0,
+            "yaw": 4.0,
+            "roll": 0.0
+          },
+          "state": "planted"
+        }
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S03_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 2.64
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S03_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+          "target_surface": "floor_surface",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.66
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S03_RHAND_TARGET",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_COFFEE_CUP_01",
+          "target_surface": "grip_surface",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.98,
+            "z": 3.2
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ],
+      "semantic_summary": "Fingers firmly wrap around the target, locking grip."
+    }
+  ],
+  "motion_timeline": [
+    {
+      "motion_id": "MOT_S03_01_HAND_APPROACH",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "reach_and_grasp",
+      "action_phase": "hand_approach",
+      "sequence_index": 0,
+      "start_time_sec": 0.0,
+      "end_time_sec": 0.5,
+      "start_pose_id": "POSE_S03_00_START",
+      "end_pose_id": "POSE_S03_01_APPROACH",
+      "movement_direction": {
+        "vector": {
+          "x": 0.1304,
+          "y": 0.2609,
+          "z": 0.9565
+        },
+        "semantic": "forward_upward_towards_target"
+      },
+      "curve": {
+        "type": "ease_in_out"
+      },
+      "speed": {
+        "profile": "bell_curve",
+        "magnitude_mps": 0.95,
+        "peak_mps": 1.35
+      },
+      "depends_on": [],
+      "transition_condition": {
+        "type": "pose_reached",
+        "target_ref": "POSE_S03_01_APPROACH"
+      }
+    },
+    {
+      "motion_id": "MOT_S03_02_HAND_CONTACT",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "reach_and_grasp",
+      "action_phase": "hand_contact",
+      "sequence_index": 1,
+      "start_time_sec": 0.5,
+      "end_time_sec": 0.7,
+      "start_pose_id": "POSE_S03_01_APPROACH",
+      "end_pose_id": "POSE_S03_02_CONTACT",
+      "movement_direction": {
+        "vector": {
+          "x": 0.124,
+          "y": 0.0,
+          "z": 0.9923
+        },
+        "semantic": "decelerate_into_target_surface"
+      },
+      "curve": {
+        "type": "ease_out"
+      },
+      "speed": {
+        "profile": "decelerating",
+        "magnitude_mps": 0.4,
+        "peak_mps": 0.65
+      },
+      "depends_on": [
+        "MOT_S03_01_HAND_APPROACH"
+      ],
+      "transition_condition": {
+        "type": "contact_established",
+        "target_ref": "CNT_S03_RHAND_TARGET"
+      }
+    },
+    {
+      "motion_id": "MOT_S03_03_GRIP",
+      "actor_id": "CHAR_PROTAGONIST_01",
+      "action_name": "reach_and_grasp",
+      "action_phase": "grip",
+      "sequence_index": 2,
+      "start_time_sec": 0.7,
+      "end_time_sec": 0.95,
+      "start_pose_id": "POSE_S03_02_CONTACT",
+      "end_pose_id": "POSE_S03_03_GRIP",
+      "movement_direction": {
+        "vector": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "semantic": "fingers_close_around_target"
+      },
+      "curve": {
+        "type": "ease_in"
+      },
+      "speed": {
+        "profile": "hold",
+        "magnitude_mps": 0.0
+      },
+      "depends_on": [
+        "MOT_S03_02_HAND_CONTACT"
+      ],
+      "transition_condition": {
+        "type": "grip_locked",
+        "target_ref": "CNT_S03_RHAND_TARGET",
+        "threshold": 0.85
+      },
+      "affected_objects": [
+        {
+          "object_id": "PROP_COFFEE_CUP_01",
+          "state_before": "on_table",
+          "state_after": "held_in_hand"
+        }
+      ]
+    }
+  ],
+  "physics_constraints": {
+    "physics_level": "M3",
+    "gravity": {
+      "enabled": true,
+      "direction": {
+        "x": 0.0,
+        "y": -1.0,
+        "z": 0.0
+      },
+      "magnitude_mps2": 9.81,
+      "balance": {
+        "maintain_com_in_support_polygon": true,
+        "max_torso_lean_deg": 18.0
+      }
+    },
+    "collisions": {
+      "prevent_interpenetration": true,
+      "body_self_collision": true,
+      "pairs": [
+        {
+          "actor_a": "CHAR_PROTAGONIST_01:right_hand",
+          "actor_b": "PROP_COFFEE_CUP_01",
+          "mode": "contact_allowed",
+          "min_clearance_m": 0.0,
+          "friction_coefficient": 0.75
+        }
+      ]
+    },
+    "contact_constraints": [
+      {
+        "constraint_id": "PHY_CNT_S03_RFOOT_PLANTED",
+        "body_part": "right_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+        "start_time_sec": 0.0,
+        "end_time_sec": 0.95,
+        "lock_type": "no_slip",
+        "max_slip_m": 0.01
+      },
+      {
+        "constraint_id": "PHY_CNT_S03_LFOOT_PLANTED",
+        "body_part": "left_foot",
+        "target_object_id": "ENV_OFFICE_HALLWAY_01_FLOOR",
+        "start_time_sec": 0.0,
+        "end_time_sec": 0.95,
+        "lock_type": "no_slip",
+        "max_slip_m": 0.01
+      },
+      {
+        "constraint_id": "PHY_CNT_S03_RHAND_HINGE",
+        "body_part": "right_hand",
+        "target_object_id": "PROP_COFFEE_CUP_01",
+        "start_time_sec": 0.7,
+        "end_time_sec": 0.95,
+        "lock_type": "hinge_follow",
+        "max_slip_m": 0.005
+      },
+      {
+        "constraint_id": "PHY_CNT_S03_RHAND_GRIP",
+        "body_part": "right_hand",
+        "target_object_id": "PROP_COFFEE_CUP_01",
+        "start_time_sec": 0.7,
+        "end_time_sec": 0.95,
+        "lock_type": "magnetic_grip",
+        "max_slip_m": 0.005
+      }
+    ],
+    "momentum_conservation": {
+      "enabled": true,
+      "max_linear_accel_mps2": 4.5,
+      "max_angular_accel_dps2": 360.0,
+      "preserve_velocity_across_phases": true,
+      "damping_ratio": 0.35
+    },
+    "secondary_motion": [
+      {
+        "element": "clothing",
+        "stiffness": 0.4,
+        "drag": 0.5,
+        "follow_through_delay_sec": 0.08
+      },
+      {
+        "element": "hair",
+        "stiffness": 0.25,
+        "drag": 0.35,
+        "follow_through_delay_sec": 0.1
+      }
+    ],
+    "object_kinematics": [
+      {
+        "object_id": "PROP_COFFEE_CUP_01",
+        "joint_type": "fixed",
+        "axis": {
+          "x": 0.0,
+          "y": 1.0,
+          "z": 0.0
+        },
+        "pivot_point": {
+          "x": 0.35,
+          "y": 0.98,
+          "z": 3.2
+        },
+        "min_limit": 0,
+        "max_limit": 0,
+        "mass_kg": 0.3
+      }
+    ]
+  },
+  "validation": {
+    "static_status": "pending",
+    "visual_status": "pending",
+    "physical_status": "pending",
+    "rules": {
+      "require_monotonic_timestamps": true,
+      "require_valid_pose_refs": true,
+      "require_contact_before_object_motion": true,
+      "disallow_unconstrained_penetration": true,
+      "require_human_approval_on_critical": true
+    },
+    "issues": [],
+    "human_review_required": true
+  }
+}

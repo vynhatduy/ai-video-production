@@ -1,0 +1,3272 @@
+{
+  "model": "wan-controlnet",
+  "shot_id": "SCENE_001_SHOT_002",
+  "duration_sec": 2.4,
+  "fps": 24,
+  "frame_count": 58,
+  "prompt": "Character CHAR_PROTAGONIST_01 (asset v1.0.0) in ENV_OFFICE_HALLWAY_01, lighting indoor_neutral_daylight, morning. Initial state: Standing square in front of closed door, looking toward the lever handle. open door — hand_approach phase (0.00s–0.50s): forward upward towards handle. Posture changes from standing to reaching; root moves from (0.00, 0.00, 1.00) to (0.02, 0.00, 1.04). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.35 m/s). Right arm extended forward with open pre-grip hand 8cm from door handle. open door — hand_contact phase (0.50s–0.70s): decelerate into handle surface. Posture changes from reaching to reaching; root moves from (0.02, 0.00, 1.04) to (0.02, 0.00, 1.05). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in touch contact with PROP_DOOR_HANDLE_01 (grip_strength 0.15). Speed profile decelerating (0.4 m/s, peak 0.65 m/s). Right palm makes initial surface contact with door lever handle. open door — grip phase (0.70s–0.95s): fingers close around lever. Posture changes from reaching to reaching; root moves from (0.02, 0.00, 1.05) to (0.02, 0.00, 1.05). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in grip contact with PROP_DOOR_HANDLE_01 (grip_strength 0.85). Speed profile hold (0.0 m/s). Fingers firmly wrap around lever handle, locking grip before torque application. open door — handle_rotation phase (0.95s–1.35s): downward lever rotation. Posture changes from reaching to leaning_forward; root moves from (0.02, 0.00, 1.05) to (0.02, 0.00, 1.06). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in grip contact with PROP_DOOR_HANDLE_01 (grip_strength 0.9). Speed profile bell_curve (0.15 m/s, angular velocity -100.0 deg/s). PROP_DOOR_HANDLE_01 changes from neutral_horizontal to depressed_unlatched (rotates by -40 degrees). Right wrist depresses lever handle downward by 40 degrees, disengaging the door latch. open door — door_movement phase (1.35s–2.40s): inward hinge arc push. Posture changes from leaning_forward to stepping_through; root moves from (0.02, 0.00, 1.06) to (0.04, 0.00, 1.28). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in push contact with PROP_DOOR_HANDLE_01 (grip_strength 0.6). Speed profile bell_curve (0.95 m/s, peak 1.25 m/s, angular velocity 71.4 deg/s). PROP_DOOR_01 changes from closed_latched to open (rotates by 75 degrees). Door pushed open to 75 degrees; left foot steps forward to threshold with forward momentum ready for Shot 03.",
+  "negative_prompt": "Do not let the right_hand pass through or penetrate PROP_DOOR_HANDLE_01: while the grip is active the hand must stay visibly in contact with the handle surface, never clipping through it or floating detached from it (grip_strength 0.15). No foot sliding: the left_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). No foot sliding: the right_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). Do not let PROP_DOOR_01 slam shut or close on its own: the door must only rotate on its hinge within [0, 105] degrees, following the keyframed angle track from 0 to 75 degrees, and must never swing back, snap closed, or detach from its hinge. Do not let PROP_DOOR_HANDLE_01 snap back on its own: the lever must only rotate on its hinge within [-45, 0] degrees, following the keyframed angle track from 0 to -40 degrees, and must never spring back past its rest position or detach. Do not let any body part interpenetrate the environment or props: keep the torso clear of the door (minimum clearance 0.05 m) and never show limbs passing through solid surfaces. Do not teleport the character: the root must follow the root_trajectory continuously, with no jumps between keyframes.",
+  "global_scene_lock": {
+    "shot_id": "SCENE_001_SHOT_002",
+    "scene_id": "SCENE_001",
+    "source_blueprint_id": "MB_SCENE_001_SHOT_002",
+    "schema_version": "1.1.0",
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "role": "primary",
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "lighting_preset": "indoor_neutral_daylight",
+    "time_of_day": "morning",
+    "props": {
+      "PROP_DOOR_01": {
+        "object_id": "PROP_DOOR_01",
+        "initial_state": "closed_latched",
+        "final_state": "open",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 75,
+        "position": {
+          "x": -0.45,
+          "y": 0.0,
+          "z": 1.6
+        }
+      },
+      "PROP_DOOR_HANDLE_01": {
+        "object_id": "PROP_DOOR_HANDLE_01",
+        "initial_state": "neutral_horizontal",
+        "final_state": "depressed_unlatched",
+        "initial_angle_deg": 0,
+        "final_angle_deg": -40,
+        "position": {
+          "x": 0.35,
+          "y": 1.02,
+          "z": 1.56
+        }
+      }
+    },
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "over_shoulder",
+      "movement": "dolly_in",
+      "lens_mm": 35
+    },
+    "continuity_type": "continuous",
+    "duration_sec": 2.4,
+    "fps": 24,
+    "target_models": [
+      "kling",
+      "runway",
+      "wan",
+      "controlnet-video"
+    ]
+  },
+  "frames": [
+    {
+      "frame_index": 0,
+      "timestamp_sec": 0.0,
+      "root": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 1,
+      "timestamp_sec": 0.041667,
+      "root": {
+        "position": {
+          "x": 0.001667,
+          "y": 0.0,
+          "z": 1.003333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.333333,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 2,
+      "timestamp_sec": 0.083333,
+      "root": {
+        "position": {
+          "x": 0.003333,
+          "y": 0.0,
+          "z": 1.006667
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.666667,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 3,
+      "timestamp_sec": 0.125,
+      "root": {
+        "position": {
+          "x": 0.005,
+          "y": 0.0,
+          "z": 1.01
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 1.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 4,
+      "timestamp_sec": 0.166667,
+      "root": {
+        "position": {
+          "x": 0.006667,
+          "y": 0.0,
+          "z": 1.013333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 1.333333,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 5,
+      "timestamp_sec": 0.208333,
+      "root": {
+        "position": {
+          "x": 0.008333,
+          "y": 0.0,
+          "z": 1.016667
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 1.666667,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 6,
+      "timestamp_sec": 0.25,
+      "root": {
+        "position": {
+          "x": 0.01,
+          "y": 0.0,
+          "z": 1.02
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 2.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 7,
+      "timestamp_sec": 0.291667,
+      "root": {
+        "position": {
+          "x": 0.011667,
+          "y": 0.0,
+          "z": 1.023333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 2.333333,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 8,
+      "timestamp_sec": 0.333333,
+      "root": {
+        "position": {
+          "x": 0.013333,
+          "y": 0.0,
+          "z": 1.026667
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 2.666667,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 9,
+      "timestamp_sec": 0.375,
+      "root": {
+        "position": {
+          "x": 0.015,
+          "y": 0.0,
+          "z": 1.03
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 3.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 10,
+      "timestamp_sec": 0.416667,
+      "root": {
+        "position": {
+          "x": 0.016667,
+          "y": 0.0,
+          "z": 1.033333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 3.333333,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 11,
+      "timestamp_sec": 0.458333,
+      "root": {
+        "position": {
+          "x": 0.018333,
+          "y": 0.0,
+          "z": 1.036667
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 3.666667,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 12,
+      "timestamp_sec": 0.5,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.04
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 4.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 13,
+      "timestamp_sec": 0.541667,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.042083
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 4.208333,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 14,
+      "timestamp_sec": 0.583333,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.044167
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 4.416667,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 15,
+      "timestamp_sec": 0.625,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.04625
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 4.625,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 16,
+      "timestamp_sec": 0.666667,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.048333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 4.833333,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        }
+      ]
+    },
+    {
+      "frame_index": 17,
+      "timestamp_sec": 0.708333,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.05
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "touch",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.15
+        }
+      ]
+    },
+    {
+      "frame_index": 18,
+      "timestamp_sec": 0.75,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.05
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "touch",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.15
+        }
+      ]
+    },
+    {
+      "frame_index": 19,
+      "timestamp_sec": 0.791667,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.05
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "touch",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.15
+        }
+      ]
+    },
+    {
+      "frame_index": 20,
+      "timestamp_sec": 0.833333,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.05
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "touch",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.15
+        }
+      ]
+    },
+    {
+      "frame_index": 21,
+      "timestamp_sec": 0.875,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.05
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "touch",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.15
+        }
+      ]
+    },
+    {
+      "frame_index": 22,
+      "timestamp_sec": 0.916667,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.05
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": 0.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "touch",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.15
+        }
+      ]
+    },
+    {
+      "frame_index": 23,
+      "timestamp_sec": 0.958333,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.050208
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -0.833333
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 24,
+      "timestamp_sec": 1.0,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.05125
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -5.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 25,
+      "timestamp_sec": 1.041667,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.052292
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -9.166667
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 26,
+      "timestamp_sec": 1.083333,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.053333
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -13.333333
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 27,
+      "timestamp_sec": 1.125,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.054375
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -17.5
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 28,
+      "timestamp_sec": 1.166667,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.055417
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -21.666667
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 29,
+      "timestamp_sec": 1.208333,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.056458
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -25.833333
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 30,
+      "timestamp_sec": 1.25,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.0575
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -30.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 31,
+      "timestamp_sec": 1.291667,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.058542
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -34.166667
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 32,
+      "timestamp_sec": 1.333333,
+      "root": {
+        "position": {
+          "x": 0.02,
+          "y": 0.0,
+          "z": 1.059583
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 5.0,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 0.0,
+        "PROP_DOOR_HANDLE_01": -38.333333
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 1.02,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.85
+        }
+      ]
+    },
+    {
+      "frame_index": 33,
+      "timestamp_sec": 1.375,
+      "root": {
+        "position": {
+          "x": 0.020476,
+          "y": 0.0,
+          "z": 1.065238
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 4.738095,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 1.785714,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 34,
+      "timestamp_sec": 1.416667,
+      "root": {
+        "position": {
+          "x": 0.02127,
+          "y": 0.0,
+          "z": 1.073968
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 4.301587,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 4.761905,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 35,
+      "timestamp_sec": 1.458333,
+      "root": {
+        "position": {
+          "x": 0.022063,
+          "y": 0.0,
+          "z": 1.082698
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 3.865079,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 7.738095,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 36,
+      "timestamp_sec": 1.5,
+      "root": {
+        "position": {
+          "x": 0.022857,
+          "y": 0.0,
+          "z": 1.091429
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 3.428571,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 10.714286,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 37,
+      "timestamp_sec": 1.541667,
+      "root": {
+        "position": {
+          "x": 0.023651,
+          "y": 0.0,
+          "z": 1.100159
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 2.992063,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 13.690476,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 38,
+      "timestamp_sec": 1.583333,
+      "root": {
+        "position": {
+          "x": 0.024444,
+          "y": 0.0,
+          "z": 1.108889
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 2.555556,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 16.666667,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 39,
+      "timestamp_sec": 1.625,
+      "root": {
+        "position": {
+          "x": 0.025238,
+          "y": 0.0,
+          "z": 1.117619
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 2.119048,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 19.642857,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 40,
+      "timestamp_sec": 1.666667,
+      "root": {
+        "position": {
+          "x": 0.026032,
+          "y": 0.0,
+          "z": 1.126349
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 1.68254,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 22.619048,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 41,
+      "timestamp_sec": 1.708333,
+      "root": {
+        "position": {
+          "x": 0.026825,
+          "y": 0.0,
+          "z": 1.135079
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 1.246032,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 25.595238,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 42,
+      "timestamp_sec": 1.75,
+      "root": {
+        "position": {
+          "x": 0.027619,
+          "y": 0.0,
+          "z": 1.14381
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.809524,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 28.571429,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 43,
+      "timestamp_sec": 1.791667,
+      "root": {
+        "position": {
+          "x": 0.028413,
+          "y": 0.0,
+          "z": 1.15254
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": 0.373016,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 31.547619,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 44,
+      "timestamp_sec": 1.833333,
+      "root": {
+        "position": {
+          "x": 0.029206,
+          "y": 0.0,
+          "z": 1.16127
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -0.063492,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 34.52381,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 45,
+      "timestamp_sec": 1.875,
+      "root": {
+        "position": {
+          "x": 0.03,
+          "y": 0.0,
+          "z": 1.17
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -0.5,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 37.5,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 46,
+      "timestamp_sec": 1.916667,
+      "root": {
+        "position": {
+          "x": 0.030794,
+          "y": 0.0,
+          "z": 1.17873
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -0.936508,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 40.47619,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 47,
+      "timestamp_sec": 1.958333,
+      "root": {
+        "position": {
+          "x": 0.031587,
+          "y": 0.0,
+          "z": 1.18746
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -1.373016,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 43.452381,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 48,
+      "timestamp_sec": 2.0,
+      "root": {
+        "position": {
+          "x": 0.032381,
+          "y": 0.0,
+          "z": 1.19619
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -1.809524,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 46.428571,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 49,
+      "timestamp_sec": 2.041667,
+      "root": {
+        "position": {
+          "x": 0.033175,
+          "y": 0.0,
+          "z": 1.204921
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -2.246032,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 49.404762,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 50,
+      "timestamp_sec": 2.083333,
+      "root": {
+        "position": {
+          "x": 0.033968,
+          "y": 0.0,
+          "z": 1.213651
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -2.68254,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 52.380952,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 51,
+      "timestamp_sec": 2.125,
+      "root": {
+        "position": {
+          "x": 0.034762,
+          "y": 0.0,
+          "z": 1.222381
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -3.119048,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 55.357143,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 52,
+      "timestamp_sec": 2.166667,
+      "root": {
+        "position": {
+          "x": 0.035556,
+          "y": 0.0,
+          "z": 1.231111
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -3.555556,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 58.333333,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 53,
+      "timestamp_sec": 2.208333,
+      "root": {
+        "position": {
+          "x": 0.036349,
+          "y": 0.0,
+          "z": 1.239841
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -3.992063,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 61.309524,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 54,
+      "timestamp_sec": 2.25,
+      "root": {
+        "position": {
+          "x": 0.037143,
+          "y": 0.0,
+          "z": 1.248571
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -4.428571,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 64.285714,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 55,
+      "timestamp_sec": 2.291667,
+      "root": {
+        "position": {
+          "x": 0.037937,
+          "y": 0.0,
+          "z": 1.257302
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -4.865079,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 67.261905,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 56,
+      "timestamp_sec": 2.333333,
+      "root": {
+        "position": {
+          "x": 0.03873,
+          "y": 0.0,
+          "z": 1.266032
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -5.301587,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 70.238095,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    },
+    {
+      "frame_index": 57,
+      "timestamp_sec": 2.375,
+      "root": {
+        "position": {
+          "x": 0.039524,
+          "y": 0.0,
+          "z": 1.274762
+        },
+        "orientation": {
+          "pitch": 0.0,
+          "yaw": -5.738095,
+          "roll": 0.0
+        }
+      },
+      "prop_angles_deg": {
+        "PROP_DOOR_01": 73.214286,
+        "PROP_DOOR_HANDLE_01": -40.0
+      },
+      "contacts": [
+        {
+          "contact_id": "CNT_S02_LFOOT_FLOOR",
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.14,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RFOOT_FLOOR",
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.02
+          },
+          "active": true
+        },
+        {
+          "contact_id": "CNT_S02_RHAND_HANDLE",
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "grip",
+          "contact_point": {
+            "x": 0.35,
+            "y": 0.96,
+            "z": 1.56
+          },
+          "active": true,
+          "grip_strength": 0.9
+        }
+      ]
+    }
+  ]
+}

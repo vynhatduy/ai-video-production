@@ -1,0 +1,921 @@
+#!/usr/bin/env python3
+"""Render Executor: run a sequenced shot chain against a video model.
+
+Takes the ``sequence-manifest.json`` written by
+``pipeline/orchestrate_sequence.py`` and a target model (kling or
+wan) and executes the render, shot by shot, in manifest order.
+
+Two modes:
+
+- ``--dry-run`` (the default, and the automatic mode when no API
+  key is configured): validate every request file, total the frames,
+  total the trajectory payload bytes, estimate processing time, and
+  simulate the sequential submission of each shot. No network call
+  is ever made in dry-run mode.
+- ``--live``: submit each shot's request to the model vendor through
+  a :class:`BaseVideoModelClient` implementation, then poll the job
+  once. Requires an API key (see below).
+
+Live Client Interface
+---------------------
+:class:`BaseVideoModelClient` is the interface; :class:`KlingAPIClient`
+and :class:`WanAPIClient` are thin implementations that POST the
+driver request JSON (as produced by
+``generation-adapter/drivers/video_model_driver.py``) to a vendor
+endpoint. Configuration comes ONLY from the environment -- no API
+key and no vendor host is hard-coded anywhere in this module::
+
+    KLING_API_KEY, KLING_API_BASE_URL, KLING_API_ENDPOINT_PATH
+    WAN_API_KEY,   WAN_API_BASE_URL,   WAN_API_ENDPOINT_PATH
+
+The endpoint path defaults to ``/v1/videos/generations``. That
+default is a PLACEHOLDER -- it has NOT been verified against the
+Kling or Wan API documentation; set ``*_API_ENDPOINT_PATH`` (and
+``*_API_BASE_URL``) from the vendor docs before any live run. The
+wire shape is likewise a placeholder: the whole driver request is
+sent as the ``request`` field of the POST body, plus a
+``continuity_reference`` metadata block (never an image). Only
+``urllib.request`` from the standard library is used; there are no
+new dependencies.
+
+Continuity / reference image -- what is verified and what is not
+------------------------------------------------------------------
+The last frame of shot N is the continuity reference for shot N+1
+(frame ``frame_count - 1`` at ``t = (frame_count - 1) / fps``).
+Because this executor runs BEFORE any shot is rendered, no rendered
+frame file exists yet, so ``reference_available`` is always False in
+the report and nothing can be attached at this stage.
+
+More importantly: NO ``reference_image`` / image-to-video field
+exists anywhere in this repo's request formats. The Kling request
+emitted by ``format_kling_request`` carries only model / shot_id /
+duration / fps / frame_count / scene_prompt / camera_control /
+segments / negative_prompt / global_scene_lock. The Wan request
+emitted by ``format_wan_controlnet_request`` carries a per-frame
+``frames`` conditioning array -- root trajectory, prop angles,
+contacts -- which is trajectory data, not an image input. A
+repo-wide search for ``reference_image`` / ``image_to_video`` /
+``first_frame`` finds no model-API image field. Both models
+therefore report ``reference_image_supported == "unverified"``
+with ``reference_image_field == None`` in the report, and the
+fallback is prompt/trajectory continuity only: the next shot's
+phase-1 prompt already carries ``initial_state_cue`` (the previous
+shot's end-state summary, inherited via handoff) under the same
+``global_scene_lock`` (Kling), and the Wan request's ``frames[0]``
+already encodes the handoff start pose. No vendor image
+conditioning capability is claimed here.
+
+Processing-time estimates
+-------------------------
+No vendor timing data exists in this repo, so every estimate is a
+labelled placeholder (``estimate.confidence == "low"``): by default
+1.5 s/frame for Kling and 2.0 s/frame for Wan. Override the factor
+with ``--seconds-per-frame`` (or the ``seconds_per_frame`` argument
+to :func:`execute`) once real timings are measured.
+
+Failure behaviour: a shot whose payload or request fails validation
+(or whose live submission fails) is recorded as failed and the run
+continues with the next shot; the report's ``overall_status`` is
+FAIL. A manifest whose own ``overall_status`` is not PASS, an
+unknown model, or a model the manifest was not built for raises
+:class:`RenderError` before any shot runs. Missing live credentials
+raise :class:`ConfigurationError` (CLI exits 2).
+
+Usage:
+    python3 pipeline/render_executor.py
+        pipeline/output/sequence-manifest.json
+        --model kling --dry-run
+        [--output pipeline/output/render-report.json]
+    python3 pipeline/render_executor.py
+        pipeline/output/sequence-manifest.json
+        --model wan --live
+Exit code: 0 PASS, 1 render/validation failure, 2 usage error
+(missing credentials, unknown model, bad flags).
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import importlib.util
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+DEFAULT_OUTPUT_NAME = "render-report.json"
+DRIVER_PATH = REPO / "generation-adapter/drivers/video_model_driver.py"
+
+EXECUTOR_VERSION = "1.0.0"
+SUPPORTED_MODELS = ("kling", "wan")
+
+# Placeholder processing-time factors (seconds per frame). NOT
+# measured vendor data -- see the module docstring. Override once
+# real timings exist.
+DEFAULT_SECONDS_PER_FRAME = {"kling": 1.5, "wan": 2.0}
+ESTIMATE_BASIS = (
+    "placeholder: no vendor timing data exists in this repo; "
+    "seconds-per-frame is a planning placeholder "
+    "(kling 1.5 s/frame, wan 2.0 s/frame by default), not a "
+    "measured value. Override with --seconds-per-frame once real "
+    "timings are known."
+)
+
+# What this repo can actually verify about image conditioning.
+# Both entries are "unverified" on purpose: the request formats in
+# video_model_driver.py contain no image field at all (see the
+# module docstring). Do NOT flip these to "supported" without a
+# vendor-doc citation and a test pinning the exact field name.
+_REFERENCE_SUPPORT = {
+    "kling": {
+        "reference_image_supported": "unverified",
+        "reference_image_field": None,
+        "evidence": (
+            "No image/reference field exists in the repo's Kling "
+            "request format: format_kling_request emits only "
+            "model/shot_id/duration_sec/fps/frame_count/"
+            "scene_prompt/camera_control/segments/negative_prompt/"
+            "global_scene_lock; a repo-wide search for "
+            "reference_image/image_to_video/first_frame finds no "
+            "model-API image field."
+        ),
+        "fallback": (
+            "Prompt-only continuity: the next shot's phase-1 prompt "
+            "already carries initial_state_cue (the previous shot's "
+            "end-state summary, inherited via handoff) under the "
+            "same global_scene_lock; do not invent an image field."
+        ),
+    },
+    "wan": {
+        "reference_image_supported": "unverified",
+        "reference_image_field": None,
+        "evidence": (
+            "No image/reference field exists in the repo's Wan "
+            "request format: format_wan_controlnet_request emits a "
+            "per-frame 'frames' conditioning array (root trajectory, "
+            "prop angles, contacts) -- trajectory data, not an image "
+            "input; a repo-wide search for reference_image/"
+            "image_to_video/first_frame finds no model-API image "
+            "field."
+        ),
+        "fallback": (
+            "Trajectory continuity only: the next shot's Wan request "
+            "frames[0] already encodes the handoff start pose (root "
+            "position/orientation, prop angles, contacts); no image "
+            "field is sent."
+        ),
+    },
+}
+
+
+class RenderError(ValueError):
+    """Raised for manifest / request / execution failures."""
+
+
+class ConfigurationError(ValueError):
+    """Raised when live credentials or endpoint config is missing."""
+
+
+class VideoModelAPIError(ValueError):
+    """Raised when a vendor HTTP call fails."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+# ---------------------------------------------------------------------------
+# Manifest + request validation
+# ---------------------------------------------------------------------------
+
+_DRIVER_MODULE = None
+
+
+def _load_driver():
+    """Load video_model_driver.py by file path (no package import)."""
+    global _DRIVER_MODULE
+    if _DRIVER_MODULE is not None:
+        return _DRIVER_MODULE
+    if not DRIVER_PATH.is_file():
+        raise RenderError(f"model driver not found: {DRIVER_PATH}")
+    spec = importlib.util.spec_from_file_location(
+        "video_model_driver", DRIVER_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _DRIVER_MODULE = module
+    return module
+
+
+def load_manifest(path: str | Path) -> dict:
+    """Read and structurally validate a sequence manifest."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except OSError as exc:
+        raise RenderError(f"cannot read manifest {path}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise RenderError(
+            f"manifest {path} is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RenderError("manifest must be a JSON object")
+    if "overall_status" not in data:
+        raise RenderError("manifest missing required key: overall_status")
+    shots = data.get("shots")
+    if not isinstance(shots, list) or not shots:
+        raise RenderError("manifest has no shots")
+    return data
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def validate_kling_request(request: dict) -> list:
+    """Structural checks for a Kling request; [] means valid."""
+    errors = []
+    if not isinstance(request, dict):
+        return ["kling request must be a JSON object"]
+    if request.get("model") != "kling":
+        errors.append(
+            "kling request: 'model' must be 'kling', got "
+            f"{request.get('model')!r}")
+    duration = request.get("duration_sec")
+    fps = request.get("fps")
+    frame_count = request.get("frame_count")
+    if not _is_number(duration) or duration <= 0:
+        errors.append("kling request: 'duration_sec' must be a "
+                      f"number > 0, got {duration!r}")
+    if not _is_number(fps) or fps <= 0:
+        errors.append(f"kling request: 'fps' must be a number > 0, "
+                      f"got {fps!r}")
+    if (not isinstance(frame_count, int)
+            or isinstance(frame_count, bool) or frame_count <= 0):
+        errors.append("kling request: 'frame_count' must be a "
+                      f"positive integer, got {frame_count!r}")
+    if (not errors and isinstance(frame_count, int)
+            and frame_count != round(duration * fps)):
+        errors.append(
+            "kling request: 'frame_count' "
+            f"{frame_count} != round(duration_sec * fps) "
+            f"{round(duration * fps)}")
+    segments = request.get("segments")
+    if not isinstance(segments, list) or not segments:
+        errors.append("kling request missing required key: segments "
+                      "(must be a non-empty list)")
+    elif isinstance(frame_count, int):
+        for index, segment in enumerate(segments):
+            where = f"kling request segments[{index}]"
+            if not isinstance(segment, dict):
+                errors.append(f"{where} must be an object")
+                continue
+            for key in ("start_frame", "end_frame"):
+                value = segment.get(key)
+                if (not isinstance(value, int)
+                        or isinstance(value, bool)):
+                    errors.append(f"{where}.{key} must be an integer, "
+                                  f"got {value!r}")
+                elif not 0 <= value <= frame_count - 1:
+                    errors.append(
+                        f"{where}.{key} {value} is outside the valid "
+                        f"frame range [0, {frame_count - 1}]")
+            start = segment.get("start_frame")
+            end = segment.get("end_frame")
+            if (isinstance(start, int) and isinstance(end, int)
+                    and start > end):
+                errors.append(
+                    f"{where}: start_frame {start} > end_frame {end}")
+    if not isinstance(request.get("camera_control"), dict):
+        errors.append("kling request missing required key: "
+                      "camera_control")
+    if (not isinstance(request.get("negative_prompt"), str)
+            or not request.get("negative_prompt", "").strip()):
+        errors.append("kling request: 'negative_prompt' must be a "
+                      "non-empty string")
+    return errors
+
+
+def validate_wan_request(request: dict) -> list:
+    """Structural checks for a Wan / ControlNet request; [] valid."""
+    errors = []
+    if not isinstance(request, dict):
+        return ["wan request must be a JSON object"]
+    if request.get("model") != "wan-controlnet":
+        errors.append(
+            "wan request: 'model' must be 'wan-controlnet', got "
+            f"{request.get('model')!r}")
+    duration = request.get("duration_sec")
+    fps = request.get("fps")
+    frame_count = request.get("frame_count")
+    if not _is_number(duration) or duration <= 0:
+        errors.append("wan request: 'duration_sec' must be a number "
+                      f"> 0, got {duration!r}")
+    if not _is_number(fps) or fps <= 0:
+        errors.append(f"wan request: 'fps' must be a number > 0, "
+                      f"got {fps!r}")
+    if (not isinstance(frame_count, int)
+            or isinstance(frame_count, bool) or frame_count <= 0):
+        errors.append("wan request: 'frame_count' must be a positive "
+                      f"integer, got {frame_count!r}")
+    if (not errors and isinstance(frame_count, int)
+            and frame_count != round(duration * fps)):
+        errors.append(
+            "wan request: 'frame_count' "
+            f"{frame_count} != round(duration_sec * fps) "
+            f"{round(duration * fps)}")
+    frames = request.get("frames")
+    if not isinstance(frames, list):
+        errors.append("wan request missing required key: frames "
+                      "(must be a list)")
+    elif isinstance(frame_count, int):
+        if len(frames) != frame_count:
+            errors.append(
+                "wan request: len(frames) "
+                f"{len(frames)} != frame_count {frame_count}")
+        for index, frame in enumerate(frames):
+            where = f"wan request frames[{index}]"
+            if not isinstance(frame, dict):
+                errors.append(f"{where} must be an object")
+                continue
+            if frame.get("frame_index") != index:
+                errors.append(
+                    f"{where}.frame_index must be {index}, got "
+                    f"{frame.get('frame_index')!r}")
+            timestamp = frame.get("timestamp_sec")
+            if not _is_number(timestamp) or abs(
+                    timestamp - index / fps) > 1e-4:
+                errors.append(
+                    f"{where}.timestamp_sec must be {index / fps}, "
+                    f"got {timestamp!r}")
+            for key in ("root", "prop_angles_deg", "contacts"):
+                if key not in frame:
+                    errors.append(f"{where} missing required key: "
+                                  f"{key}")
+    if (not isinstance(request.get("negative_prompt"), str)
+            or not request.get("negative_prompt", "").strip()):
+        errors.append("wan request: 'negative_prompt' must be a "
+                      "non-empty string")
+    return errors
+
+
+VALIDATORS = {
+    "kling": validate_kling_request,
+    "wan": validate_wan_request,
+}
+
+
+def estimate_processing_sec(frame_count: int, model: str,
+                            seconds_per_frame: float | None = None
+                            ) -> float:
+    """Placeholder processing-time estimate for one shot.
+
+    ``frame_count * seconds_per_frame``; the factor defaults to
+    :data:`DEFAULT_SECONDS_PER_FRAME` and is NOT measured vendor
+    data -- see the module docstring.
+    """
+    if model not in SUPPORTED_MODELS:
+        raise RenderError(
+            f"model must be one of {SUPPORTED_MODELS}, got {model!r}")
+    factor = (seconds_per_frame
+              if seconds_per_frame is not None
+              else DEFAULT_SECONDS_PER_FRAME[model])
+    if not _is_number(factor) or factor < 0:
+        raise RenderError(
+            f"seconds_per_frame must be a number >= 0, got "
+            f"{factor!r}")
+    return round(frame_count * factor, 3)
+
+def build_continuity_reference(previous_shot: dict, next_shot: dict,
+                               model: str) -> dict:
+    """Describe the continuity reference into the next shot.
+
+    The reference is the previous shot's LAST frame (index
+    ``frame_count - 1``, at ``t = (frame_count - 1) / fps``). It is
+    NOT available yet: this executor runs before any shot is
+    rendered, so no rendered frame file exists to attach. The
+    per-model support block states honestly that image conditioning
+    is unverified for both models (see the module docstring) and
+    names the prompt/trajectory fallback instead.
+    """
+    frame_count = int(previous_shot["frame_count"])
+    fps = float(previous_shot["fps"])
+    return {
+        "from_shot_id": previous_shot["shot_id"],
+        "to_shot_id": next_shot["shot_id"],
+        "source_frame_index": frame_count - 1,
+        "source_timestamp_sec": round((frame_count - 1) / fps, 6),
+        "reference_available": False,
+        "reason": (
+            "no rendered frame file exists yet: the executor runs "
+            "before any shot is rendered, so the previous shot's "
+            "last frame can only be attached after that shot has "
+            "rendered."
+        ),
+        "model_support": copy.deepcopy(_REFERENCE_SUPPORT[model]),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Live Client Interface
+# ---------------------------------------------------------------------------
+
+class BaseVideoModelClient:
+    """Interface for submitting a shot request to a video model.
+
+    Subclasses implement :meth:`submit` and :meth:`poll_status`
+    against a real vendor endpoint. The base class only knows how to
+    build the (placeholder) submit payload and how to demand
+    credentials -- it never touches the network.
+    """
+
+    def __init__(self, api_key: str | None = None,
+                 base_url: str | None = None,
+                 endpoint_path: str | None = None,
+                 timeout_sec: float = 60.0):
+        self.api_key = api_key
+        self.base_url = base_url
+        self.endpoint_path = endpoint_path
+        self.timeout_sec = timeout_sec
+
+    def build_submit_payload(self, request: dict,
+                             continuity_reference: dict | None = None
+                             ) -> dict:
+        """Assemble the POST body (placeholder wire shape).
+
+        The driver request goes verbatim under ``request``; the
+        continuity reference goes under ``continuity_reference`` as
+        metadata only. The API key is NEVER included in the payload.
+        The exact vendor wire shape is unverified -- see the module
+        docstring -- so this stays a plain, inspectable dict.
+        """
+        return {
+            "request": copy.deepcopy(request),
+            "continuity_reference": copy.deepcopy(continuity_reference)
+            if continuity_reference is not None else None,
+        }
+
+    def _require_credentials(self) -> None:
+        if not self.api_key:
+            raise ConfigurationError(
+                "no API key configured for this client; set the "
+                "model's *_API_KEY environment variable")
+        if not self.base_url:
+            raise ConfigurationError(
+                "no API base URL configured for this client; set the "
+                "model's *_API_BASE_URL environment variable -- no "
+                "default vendor host is hard-coded")
+
+    def submit(self, request: dict,
+               continuity_reference: dict | None = None) -> dict:
+        """Submit one shot request; return ``{job_id, status,
+        response}``. Base implementation: not implemented."""
+        raise NotImplementedError(
+            "BaseVideoModelClient.submit is not implemented; use a "
+            "concrete client (KlingAPIClient / WanAPIClient)")
+
+    def poll_status(self, job_id: str) -> dict:
+        """Poll one job; return ``{job_id, status, response}``."""
+        raise NotImplementedError(
+            "BaseVideoModelClient.poll_status is not implemented; use "
+            "a concrete client (KlingAPIClient / WanAPIClient)")
+
+
+class _HTTPVideoModelClient(BaseVideoModelClient):
+    """Shared urllib implementation for the concrete clients."""
+
+    ENV_API_KEY = ""
+    ENV_BASE_URL = ""
+    ENV_ENDPOINT_PATH = ""
+    # PLACEHOLDER -- not verified against vendor API docs. Override
+    # via the *_API_ENDPOINT_PATH environment variable.
+    DEFAULT_ENDPOINT_PATH = "/v1/videos/generations"
+
+    def __init__(self, api_key=None, base_url=None,
+                 endpoint_path=None, timeout_sec=60.0):
+        super().__init__(
+            api_key=api_key, base_url=base_url,
+            endpoint_path=(endpoint_path
+                            or self.DEFAULT_ENDPOINT_PATH),
+            timeout_sec=timeout_sec)
+
+    @classmethod
+    def from_env(cls, api_key: str | None = None,
+                 base_url: str | None = None,
+                 endpoint_path: str | None = None,
+                 timeout_sec: float = 60.0):
+        """Build a client from explicit args or the environment."""
+        key = api_key or os.environ.get(cls.ENV_API_KEY)
+        host = base_url or os.environ.get(cls.ENV_BASE_URL)
+        path = (endpoint_path
+                or os.environ.get(cls.ENV_ENDPOINT_PATH)
+                or cls.DEFAULT_ENDPOINT_PATH)
+        if not key:
+            raise ConfigurationError(
+                f"{cls.ENV_API_KEY} is not set (and no api_key was "
+                f"passed); live submission is unavailable")
+        if not host:
+            raise ConfigurationError(
+                f"{cls.ENV_BASE_URL} is not set (and no base_url was "
+                f"passed); no default vendor host is hard-coded, so "
+                f"the endpoint host must come from the environment")
+        return cls(api_key=key, base_url=host, endpoint_path=path,
+                   timeout_sec=timeout_sec)
+
+    def _headers(self) -> dict:
+        return {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+    def _post_json(self, url: str, payload: dict) -> dict:
+        data = json.dumps(payload).encode("utf-8")
+        http_request = urllib.request.Request(
+            url, data=data, headers=self._headers(), method="POST")
+        try:
+            with urllib.request.urlopen(
+                    http_request, timeout=self.timeout_sec) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise VideoModelAPIError(
+                f"vendor request failed with HTTP {exc.code} "
+                f"for {url}", status=exc.code) from exc
+        except urllib.error.URLError as exc:
+            raise VideoModelAPIError(
+                f"vendor request failed for {url}: {exc.reason}"
+            ) from exc
+
+    def _get_json(self, url: str) -> dict:
+        http_request = urllib.request.Request(
+            url, headers=self._headers(), method="GET")
+        try:
+            with urllib.request.urlopen(
+                    http_request, timeout=self.timeout_sec) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise VideoModelAPIError(
+                f"vendor poll failed with HTTP {exc.code} "
+                f"for {url}", status=exc.code) from exc
+        except urllib.error.URLError as exc:
+            raise VideoModelAPIError(
+                f"vendor poll failed for {url}: {exc.reason}"
+            ) from exc
+
+    def submit(self, request: dict,
+               continuity_reference: dict | None = None) -> dict:
+        self._require_credentials()
+        url = self.base_url.rstrip("/") + self.endpoint_path
+        response = self._post_json(
+            url, self.build_submit_payload(request,
+                                           continuity_reference))
+        job_id = (response.get("job_id") or response.get("task_id")
+                  or response.get("id"))
+        return {
+            "job_id": job_id,
+            "status": response.get("status", "submitted"),
+            "response": response,
+        }
+
+    def poll_status(self, job_id: str) -> dict:
+        self._require_credentials()
+        url = (self.base_url.rstrip("/")
+               + self.endpoint_path.rstrip("/") + "/" + str(job_id))
+        response = self._get_json(url)
+        return {
+            "job_id": job_id,
+            "status": response.get("status", "unknown"),
+            "response": response,
+        }
+
+
+class KlingAPIClient(_HTTPVideoModelClient):
+    """Live client for Kling (env: KLING_API_*)."""
+
+    ENV_API_KEY = "KLING_API_KEY"
+    ENV_BASE_URL = "KLING_API_BASE_URL"
+    ENV_ENDPOINT_PATH = "KLING_API_ENDPOINT_PATH"
+
+
+class WanAPIClient(_HTTPVideoModelClient):
+    """Live client for Wan (env: WAN_API_*)."""
+
+    ENV_API_KEY = "WAN_API_KEY"
+    ENV_BASE_URL = "WAN_API_BASE_URL"
+    ENV_ENDPOINT_PATH = "WAN_API_ENDPOINT_PATH"
+
+
+_CLIENTS = {"kling": KlingAPIClient, "wan": WanAPIClient}
+
+
+def make_client(model: str, api_key: str | None = None,
+                base_url: str | None = None,
+                endpoint_path: str | None = None,
+                timeout_sec: float = 60.0) -> BaseVideoModelClient:
+    """Build the live client for ``model`` from env / args."""
+    if model not in _CLIENTS:
+        raise RenderError(
+            f"model must be one of {SUPPORTED_MODELS}, got {model!r}")
+    return _CLIENTS[model].from_env(
+        api_key=api_key, base_url=base_url, endpoint_path=endpoint_path,
+        timeout_sec=timeout_sec)
+
+# ---------------------------------------------------------------------------
+# Execution + report
+# ---------------------------------------------------------------------------
+
+def _write_json(path: str | Path, data: dict) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    return path
+
+
+def _fail_report(manifest_path, model, mode, error,
+                 sequence_id=None) -> dict:
+    return {
+        "executor_version": EXECUTOR_VERSION,
+        "mode": mode,
+        "model": model,
+        "manifest_path": str(manifest_path),
+        "sequence_id": sequence_id,
+        "overall_status": "FAIL",
+        "total_duration_sec": 0.0,
+        "total_frames": 0,
+        "total_request_bytes": 0,
+        "estimated_total_processing_sec": 0.0,
+        "estimate": {
+            "seconds_per_frame": None,
+            "basis": ESTIMATE_BASIS,
+            "confidence": "low",
+        },
+        "shots": [],
+        "continuity": [],
+        "capability_notes": copy.deepcopy(_REFERENCE_SUPPORT),
+        "errors": [str(error)],
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _read_json_file(path: str):
+    with open(path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _process_shot(shot: dict, model: str, mode: str,
+                  continuity_reference: dict | None,
+                  client: BaseVideoModelClient | None,
+                  seconds_per_frame: float | None) -> dict:
+    """Validate (dry-run) or submit (live) one shot.
+
+    Validation failures are recorded on the entry, never raised, so
+    the run continues with the next shot.
+    """
+    shot_id = shot.get("shot_id", "?")
+    order = shot.get("order")
+    frame_count = shot.get("frame_count")
+    entry = {
+        "shot_id": shot_id,
+        "order": order,
+        "status": "dry_run_ok" if mode == "dry-run" else "submitted",
+        "request_path": None,
+        "request_bytes": 0,
+        "payload_path": shot.get("render_payload_path"),
+        "duration_sec": shot.get("duration_sec"),
+        "fps": shot.get("fps"),
+        "frame_count": frame_count,
+        "estimated_processing_sec": None,
+        "validation_errors": [],
+        "job_id": None,
+        "api_status": None,
+        "poll_error": None,
+    }
+    try:
+        if not isinstance(frame_count, int) or frame_count <= 0:
+            raise RenderError(
+                f"{shot_id}: manifest frame_count must be a positive "
+                f"integer, got {frame_count!r}")
+        entry["estimated_processing_sec"] = estimate_processing_sec(
+            frame_count, model, seconds_per_frame)
+        # 1. The render payload must still validate (reuse driver).
+        payload_path = shot.get("render_payload_path")
+        if not payload_path or not Path(payload_path).is_file():
+            raise RenderError(
+                f"{shot_id}: render payload not found: {payload_path}")
+        try:
+            payload = _read_json_file(payload_path)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RenderError(
+                f"{shot_id}: cannot read render payload "
+                f"{payload_path}: {exc}") from exc
+        try:
+            _load_driver()._validate_payload(payload)
+        except ValueError as exc:
+            raise RenderError(
+                f"{shot_id}: render payload invalid: {exc}") from exc
+        # 2. The model request for this model must exist + validate.
+        request_paths = shot.get("request_paths") or {}
+        request_path = request_paths.get(model)
+        if not request_path:
+            raise RenderError(
+                f"{shot_id}: manifest has no {model} request path")
+        entry["request_path"] = str(request_path)
+        if not Path(request_path).is_file():
+            raise RenderError(
+                f"{shot_id}: {model} request not found: {request_path}")
+        entry["request_bytes"] = Path(request_path).stat().st_size
+        try:
+            request = _read_json_file(request_path)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RenderError(
+                f"{shot_id}: cannot read {model} request "
+                f"{request_path}: {exc}") from exc
+        errors = VALIDATORS[model](request)
+        if errors:
+            raise RenderError(
+                f"{shot_id}: {model} request invalid: "
+                + "; ".join(errors))
+        # 3. Live mode: submit, then poll once (best effort).
+        if mode == "live":
+            result = client.submit(request, continuity_reference)
+            entry["job_id"] = result.get("job_id")
+            entry["api_status"] = result.get("status")
+            if entry["job_id"] is not None:
+                try:
+                    polled = client.poll_status(entry["job_id"])
+                    entry["api_status"] = polled.get("status")
+                except VideoModelAPIError as exc:
+                    entry["poll_error"] = str(exc)
+    except (RenderError, VideoModelAPIError, OSError) as exc:
+        entry["validation_errors"] = [str(exc)]
+        entry["status"] = ("dry_run_failed" if mode == "dry-run"
+                           else "submit_failed")
+    return entry
+
+
+def execute(manifest_path: str | Path, model: str,
+            mode: str = "dry-run",
+            output_path: str | Path | None = None,
+            client: BaseVideoModelClient | None = None,
+            seconds_per_frame: float | None = None) -> dict:
+    """Execute the manifest's shots for ``model``; return the report.
+
+    In dry-run mode no client is needed and no network call is made.
+    In live mode a client is required (built from the environment
+    when ``client`` is None). When ``output_path`` is given the
+    report is written there as JSON.
+    """
+    if model not in SUPPORTED_MODELS:
+        raise RenderError(
+            f"model must be one of {SUPPORTED_MODELS}, got {model!r}")
+    if mode not in ("dry-run", "live"):
+        raise RenderError(
+            f"mode must be 'dry-run' or 'live', got {mode!r}")
+    manifest = load_manifest(manifest_path)
+    if manifest.get("overall_status") != "PASS":
+        raise RenderError(
+            "manifest overall_status is "
+            f"{manifest.get('overall_status')!r}, not 'PASS' "
+            f"({manifest.get('error', 'no detail')}); refusing to "
+            f"render")
+    if model not in manifest.get("models", []):
+        raise RenderError(
+            f"manifest was not built for model {model!r} "
+            f"(models: {manifest.get('models')})")
+    if mode == "live" and client is None:
+        client = make_client(model)
+    shots = manifest["shots"]
+    continuity = [build_continuity_reference(shots[i], shots[i + 1],
+                                             model)
+                  for i in range(len(shots) - 1)]
+    factor = (seconds_per_frame
+              if seconds_per_frame is not None
+              else DEFAULT_SECONDS_PER_FRAME[model])
+    entries = []
+    for index, shot in enumerate(shots):
+        reference = continuity[index - 1] if index > 0 else None
+        entries.append(_process_shot(
+            shot, model, mode, reference, client, seconds_per_frame))
+    total_frames = sum(s["frame_count"] for s in shots)
+    report = {
+        "executor_version": EXECUTOR_VERSION,
+        "mode": mode,
+        "model": model,
+        "manifest_path": str(manifest_path),
+        "sequence_id": manifest.get("sequence_id"),
+        "overall_status": (
+            "PASS" if all(
+                e["status"] in ("dry_run_ok", "submitted")
+                for e in entries) else "FAIL"),
+        "total_duration_sec": manifest.get("total_duration_sec"),
+        "total_frames": total_frames,
+        "total_request_bytes": sum(
+            e["request_bytes"] for e in entries),
+        "estimated_total_processing_sec": round(
+            sum(e["estimated_processing_sec"] or 0 for e in entries),
+            3),
+        "estimate": {
+            "seconds_per_frame": factor,
+            "basis": ESTIMATE_BASIS,
+            "confidence": "low",
+        },
+        "shots": entries,
+        "continuity": continuity,
+        "capability_notes": copy.deepcopy(_REFERENCE_SUPPORT),
+        "errors": [e for entry in entries
+                   for e in entry["validation_errors"]],
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if output_path is not None:
+        _write_json(output_path, report)
+    return report
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Render Executor: execute a sequence manifest "
+                    "against a video model (dry-run by default).")
+    parser.add_argument("manifest",
+                        help="input sequence-manifest.json")
+    parser.add_argument("--model", default=None,
+                        help="target model: kling or wan (default: "
+                             "the manifest's model when it is a "
+                             "single model)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="validate + simulate only (default)")
+    parser.add_argument("--live", action="store_true",
+                        help="submit for real; requires the model's "
+                             "*_API_KEY and *_API_BASE_URL in the "
+                             "environment")
+    parser.add_argument("--output", default=None,
+                        help="output render-report.json (default: "
+                             "render-report.json next to the manifest)")
+    parser.add_argument("--seconds-per-frame", type=float, default=None,
+                        help="override the placeholder processing-"
+                             "time factor (seconds per frame)")
+    parser.add_argument("--timeout", type=float, default=60.0,
+                        help="HTTP timeout in seconds for live mode")
+    args = parser.parse_args(argv)
+    if args.dry_run and args.live:
+        parser.error("--dry-run and --live are mutually exclusive")
+    mode = "live" if args.live else "dry-run"
+    manifest_path = Path(args.manifest)
+    output_path = (args.output or str(
+        manifest_path.parent / DEFAULT_OUTPUT_NAME))
+    try:
+        manifest = load_manifest(manifest_path)
+    except RenderError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        _write_json(output_path, _fail_report(
+            manifest_path, args.model or "unknown", mode, exc))
+        return 1
+    model = args.model
+    if model is None:
+        single = manifest.get("model")
+        model = single if single in SUPPORTED_MODELS else None
+    if model not in SUPPORTED_MODELS:
+        parser.error(
+            "--model must be 'kling' or 'wan' (or the manifest must "
+            "carry a single model)")
+    try:
+        client = None
+        if mode == "live":
+            client = make_client(model, timeout_sec=args.timeout)
+        report = execute(
+            manifest_path, model, mode=mode, output_path=output_path,
+            client=client, seconds_per_frame=args.seconds_per_frame)
+    except ConfigurationError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        _write_json(output_path, _fail_report(
+            manifest_path, model, mode, exc,
+            sequence_id=manifest.get("sequence_id")))
+        return 2
+    except RenderError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        _write_json(output_path, _fail_report(
+            manifest_path, model, mode, exc,
+            sequence_id=manifest.get("sequence_id")))
+        return 1
+    print(f"Render report ({mode}, model={model}): {output_path}")
+    print(f"  overall_status: {report['overall_status']}")
+    print(f"  shots: {len(report['shots'])}  "
+          f"total_frames: {report['total_frames']}  "
+          f"total_duration_sec: {report['total_duration_sec']}")
+    print(f"  total_request_bytes: {report['total_request_bytes']}  "
+          f"estimated_total_processing_sec: "
+          f"{report['estimated_total_processing_sec']} "
+          f"(placeholder, low confidence)")
+    if report["overall_status"] != "PASS":
+        for error in report["errors"]:
+            print(f"  ERROR: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

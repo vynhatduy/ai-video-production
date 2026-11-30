@@ -1,0 +1,111 @@
+{
+  "model": "kling",
+  "shot_id": "SCENE_002_SHOT_002",
+  "duration_sec": 3.6,
+  "fps": 24,
+  "frame_count": 86,
+  "scene_prompt": "Character CHAR_PROTAGONIST_01 (asset v1.0.0) in ENV_OFFICE_HALLWAY_01, lighting indoor_neutral_daylight, morning.",
+  "camera_control": {
+    "shot_size": "medium_shot",
+    "angle": "eye_level",
+    "movement": "tracking",
+    "lens_mm": 35
+  },
+  "segments": [
+    {
+      "sequence_index": 0,
+      "motion_id": "MOT_S02_01_WALK_APPROACH",
+      "action_name": "walk_approach",
+      "action_phase": "approach",
+      "start_time_sec": 0.0,
+      "end_time_sec": 3.0,
+      "start_frame": 0,
+      "end_frame": 72,
+      "prompt": "Initial state: Standing upright in front of the chair; weight evenly distributed. walk approach — approach phase (0.00s–3.00s): forward walk towards target. Posture changes from standing to walking; root moves from (0.00, 0.00, -0.26) to (0.00, 0.00, 2.45). Contacts at end of phase: right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.1 m/s). Last full step: decelerating toward the target."
+    },
+    {
+      "sequence_index": 1,
+      "motion_id": "MOT_S02_02_DECELERATE_STOP",
+      "action_name": "walk_approach",
+      "action_phase": "recovery",
+      "start_time_sec": 3.0,
+      "end_time_sec": 3.6,
+      "start_frame": 72,
+      "end_frame": 85,
+      "prompt": "walk approach — recovery phase (3.00s–3.60s): decelerate final step and stop before target. Posture changes from walking to standing; root moves from (0.00, 0.00, 2.45) to (0.00, 0.00, 2.64). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile decelerating (0.32 m/s, peak 0.65 m/s). Standing square at the target, weight evenly distributed; walk settled."
+    }
+  ],
+  "negative_prompt": "No foot sliding: the left_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). No foot sliding: the right_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). Do not let any body part interpenetrate the environment or props: keep the torso clear of the door (minimum clearance 0.05 m) and never show limbs passing through solid surfaces. Do not teleport the character: the root must follow the root_trajectory continuously, with no jumps between keyframes.",
+  "global_scene_lock": {
+    "shot_id": "SCENE_002_SHOT_002",
+    "scene_id": "SCENE_002",
+    "source_blueprint_id": "MB_SCENE_002_SHOT_002",
+    "schema_version": "1.1.0",
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "role": "primary",
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "lighting_preset": "indoor_neutral_daylight",
+    "time_of_day": "morning",
+    "props": {
+      "PROP_TABLE_01": {
+        "object_id": "PROP_TABLE_01",
+        "initial_state": "unchanged",
+        "final_state": "unchanged",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 3.2
+        }
+      },
+      "PROP_CHAIR_01": {
+        "object_id": "PROP_CHAIR_01",
+        "initial_state": "vacant",
+        "final_state": "vacant",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.45,
+          "z": -0.61
+        }
+      },
+      "PROP_COFFEE_CUP_01": {
+        "object_id": "PROP_COFFEE_CUP_01",
+        "initial_state": "on_table",
+        "final_state": "on_table",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.35,
+          "y": 0.98,
+          "z": 3.2
+        }
+      }
+    },
+    "camera_context": {
+      "angle": "eye_level",
+      "lens_mm": 35,
+      "movement": "tracking",
+      "shot_size": "medium_shot"
+    },
+    "continuity_type": "continuous",
+    "duration_sec": 3.6,
+    "fps": 24,
+    "target_models": [
+      "kling",
+      "runway",
+      "wan",
+      "controlnet-video"
+    ]
+  }
+}

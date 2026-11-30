@@ -562,6 +562,9 @@ Each project should produce:
 10. Never claim unsupported physical realism or temporal consistency.
 11. Prefer targeted regeneration over unnecessary full-project regeneration.
 12. Keep all production assets and prompts organized and versioned.
+13. **Preview-Before-Render:** every video build from a Motion Blueprint / Sequence Manifest MUST first produce the HTML preview (`*.preview.html`, e.g. `pipeline/output/sequence-preview.html` via `python3 cli.py preview <sequence-manifest.json>`) and render only after the user approved it (`python3 cli.py approve <sequence-manifest.json>` writes `preview-approved.json` bound to the sha256 of the manifest; a changed manifest needs a new approval). `--bo-qua-duyet` is an exception and prints a warning.
+14. **Local FFmpeg Pipeline:** always ship a local render script (`render_local_ffmpeg.sh`, relative paths, `set -euo pipefail`) next to the preview, so the render runs on the user's own machine with FFmpeg and never depends on a third-party API (`python3 cli.py render-ffmpeg <sequence-manifest.json> --output-dir pipeline/output/video [--script-only]`).
+15. **Cloud adapters are opt-in:** the Wan / Kling / other cloud adapters stay in the repo but are NOT called in the default flow; use them only when the user explicitly asks.
 
 ---
 
@@ -585,7 +588,7 @@ STEP 7: Divide the video into individual shots.
 
 STEP 8: Generate keyframes and shot references.
 
-STEP 9: Generate each shot.
+STEP 9: Preview the whole sequence as HTML (`sequence-preview.html`), get user approval, then render each shot locally with FFmpeg (rules 13-14); call a cloud model only if the user explicitly asks (rule 15).
 
 STEP 10: Validate continuity and quality.
 
@@ -960,3 +963,235 @@ Every important action must have:
 
 Motion Blueprint must become the shared source of truth
 for motion planning, shot generation and continuity validation.
+---
+
+## 17. Phase 2 — Motion Library + Scene Composer + Real AI Frames
+
+### 17.1 Motion Library
+
+Thư viện các đoạn chuyển động tái sử dụng (`motion-library/`). Mỗi
+template là một đoạn chuyển động dạng JSON với placeholder `{{tên}}`;
+loader render template thành fragment rồi bọc thành blueprint đầy đủ,
+đúng schema Motion Blueprint v1.1.0.
+
+| Template | Nguồn | Physics | Tham số chính |
+| --- | --- | --- | --- |
+| `walk_segment` | Tách từ Shot 01 | M2 | `distance_m`, `start_x`, `start_z`, `yaw_deg`, `target_label` |
+| `sit_to_stand` | Mới (xem PROVISIONAL) | M2 | `chair_position`, `chair_id`, `duration_sec` (mặc định 1.2) |
+| `reach_and_grasp` | Tách từ 3 phase đầu Shot 02 | M3 | `target_object_id`, `target_position`, `target_state_before/after`, `hand` |
+
+Walk: `n_steps = max(1, round(distance_m / 0.58))`,
+`duration = n_steps * 0.6 + 0.6`; sinh `START + (n-1) MID_STEP +
+LAST_STEP + ARRIVED` và 2 motion (`approach` bell 0.95/1.1 +
+`recovery` decel 0.32/0.65). Reach: chỉ tay phải, 0.95 s.
+
+Loader API (`motion-library/library_loader.py`, stdlib only, chỉ trả
+dict, không ghi file): `list_templates()`, `load_template(name)`
+(thô, còn `{{...}}`), `render_template(name, params)` (fragment đã
+render), `build_blueprint(template_name, params, shot_id, ...)`.
+Placeholder chỉ dùng `{{tên}}` (regex stdlib, không dùng `$`), chỉ ở
+vị trí value. `render_template` raise `TemplateError` khi còn
+`{{...}}` chưa resolve (thiếu tham số) hoặc có tham số thừa. Loader
+chỉ kiểm tra: ID đúng pattern, timestamp đơn điệu tăng, pose ref tồn
+tại. Validate schema đầy đủ và audit vật lý là việc của caller.
+Validation block của blueprint sinh ra: `pending` + 5 rules `true` +
+`human_review_required: true`. `physics_level` nằm trong
+`physics_constraints.physics_level` (M2 walk/sit, M3 reach), không ở
+metadata. Quy ước tọa độ: world, Y-up, mét; `yaw=0` đi +Z.
+
+⚠️ `sit_to_stand` — PROVISIONAL, CHƯA ĐO: không có dữ liệu đo
+ngồi–đứng nào trong Shot 01–03. Mọi hằng số (torso nghiêng ~15–20°
+khi `RISING`, lấy 18°; `max_torso_lean_deg` nới 18° → 25°; chân giữ
+nguyên; tay/cao độ vai 1.15 → 1.30 → 1.42 m là ước lượng; tổng 1.2 s)
+là khởi điểm chưa đo, chỉ dùng cho prototype. Cần đo lại (góc nghiêng
+torso, tốc độ nâng, vị trí chân/tay, thời gian) trước khi dùng cho
+render chính thức. `chair_position` phải là điểm tiếp xúc ghế
+(`y` ≈ cao độ mặt ghế, ví dụ 0.45), vì contact lean torso→ghế phải
+nằm trong 0.10 m của vị trí này theo Rule 1 của physics auditor.
+
+### 17.2 Scene Composer
+
+Scene Composer (`composer/scene_composer.py`) ghép nhiều template
+thành một scene liên tục. Input là `scene-script.json` (xem
+`composer/examples/office-coffee-break.script.json`): `scene_id`
+(`SCENE_<nnn>`), `scene_name`, `environment_id`, `fps` (24/25/30/60),
+`character_id`, `asset_version`, `continuity_type`, `camera` và
+`props` cấp scene, rồi danh sách `shots` (`shot_id` tăng dần,
+`template`, `params`, `camera` riêng từng shot). API:
+`compose_scene(script_path, output_dir=None, model="both") -> dict`
+(manifest như `orchestrate()`); raise `ComposerError` khi script sai
+hoặc hai shot không nối được; `OrchestrationError` của orchestrator
+truyền thẳng (manifest FAIL vẫn ghi ra `output_dir`).
+
+Nối liên tục theo đúng 3 lớp, theo thứ tự này (pose START template là
+tuyệt đối theo params, không tương đối theo shot trước, nên chỉ suy
+params không đủ):
+
+1. Suy params từ handoff trước khi gọi `build_blueprint`: walk lấy
+   `start_x/start_z/yaw_deg` từ root handoff (ghi đè script — start
+   thuộc về trạng thái nối tiếp, không phải ý định tác giả); reach
+   giữ `target_position` cố định theo script; sit giữ `chair_position`
+   cố định theo script.
+2. Dịch chuyển delta (chỉ sai số dư): nếu root START template vẫn
+   lệch root handoff ≤ 0.05 m ngang và ≤ 5° yaw (ngưỡng
+   `HANDOFF_POSITION_TOLERANCE_M` của auditor), dịch cứng toàn bộ
+   pose (root, joints, contact), props, kinematics pivot và vector
+   hướng motion. Lệch lớn hơn thì raise `ComposerError` (hình học
+   script sai — sửa quãng đường walk / vị trí ghế / vị trí cốc) thay
+   vì âm thầm dời vật cố định. Riêng `sit_to_stand` không được dịch.
+3. Ghi đè `pose[0]` bằng handoff start pose (lấy qua skeleton của
+   `bootstrap_next_blueprint`, chỉ lấy `pose_timeline[0]`), đồng thời
+   sửa mọi motion trỏ tới `pose_id` cũ; sau bước này `verify_handoff`
+   strict (full-dict equality) phải đúng.
+
+Props: shot 1 nhận props scene (template thắng nếu trùng object);
+shot sau nhận props từ handoff (final -> initial); vị trí prop mâu
+thuẫn > 0.05 m thì raise. Camera: template → scene → shot (ghi đè
+từng lớp). Ví dụ office-coffee-break (SCENE_002): ghế
+(0.0, 0.45, -0.61) → đứng dậy 1.2 s → đi 2.9 m → cầm cốc
+(0.35, 0.98, 3.2); tổng 5.75 s / 138 frame; COMPOSE PASS, validate
+0 lỗi, audit 0 error, 2 handoff `strict_match=true`, Δv = 0.0 m/s.
+Từ Phase 3 (v1.5.0), `build_blueprint` tự khai `object_kinematics` cho
+mọi prop nên audit đạt 0 error, 0 warning (xem §18.1).
+
+### 17.3 Real AI Frames + HUD overlay
+
+`render-ffmpeg --frames-dir <dir>` ghép frame thật thay vì frame
+animatic. Layout: `<dir>/shot-001/frame_0000.png`, ...
+`verify_frames_dir()` tính lại số frame kỳ vọng bằng
+`tl.frames_for()` (không tin `frame_count` trong manifest): thiếu
+frame giữa → `RenderError` liệt kê đúng file; thiếu thư mục shot /
+frame 0 byte → `RenderError`; thừa frame chỉ warning. Kiểm tra
+fail-fast trước khi gọi ffmpeg (không encode frame thiếu). Script
+`.sh` sinh ra trỏ vào `--frames-dir`.
+
+`--hud-overlay none|static|dynamic`: `static` = filter drawtext
+(DejaVuSans, `%{n}`, shot id) — thiếu drawtext thì warning + fallback
+`none`, render tiếp tục; `dynamic` = composite Pillow từng frame;
+giá trị khác → `RenderError`. CLI: `--frames-dir` không tồn tại →
+exit 2; thiếu frame → exit 4; ok `--script-only` → exit 0.
+
+### 17.4 CLI compose + Preview-Before-Render
+
+`python3 cli.py compose <scene-script.json> [--models kling wan]
+[--output-dir composer/output/<scene_id>]` — subcommand thứ 10 của
+Unified CLI. `--output-dir` mặc định `composer/output/<scene_id>` lấy
+từ script (không đè scene khác); `--models` passthrough sang
+`compose_scene(model="both"|"kling"|"wan")`; KHÔNG có `--dry-run`.
+Exit code: 0 ok; 1 lỗi nghiệp vụ (hình học/delta-shift/handoff/
+strict_match, `OrchestrationError`, manifest FAIL); 2 lỗi dùng
+(thiếu file, JSON hỏng, thiếu field, template không tồn tại, shot_id
+sai pattern); không dùng 3/4. `ComposerError` gom cả hai loại nên CLI
+phân biệt bằng nội dung thông báo (xem `_compose_error_code`).
+
+Quy tắc Preview-Before-Render (mục 13) vẫn giữ: manifest do compose
+sinh ra phải qua `preview` (HTML) + `approve` rồi mới `render-ffmpeg`;
+`--bo-qua-duyet` là ngoại lệ và in cảnh báo.
+
+
+## 18. Phase 3 — ComfyUI Workflow Exporter + motion-library 0 warning + lệnh `run` (v1.5.0)
+
+### 18.1 motion-library: `object_kinematics` tự động + `sit_to_stand` 3 phase
+
+`build_blueprint` tự khai `object_kinematics` cho mọi prop của shot
+(`physics_constraints.object_kinematics`): prop tĩnh dùng `joint_type:
+"fixed"`, axis `(0, 1, 0)`, pivot = vị trí prop, `[min_limit, max_limit]
+= [0, 0]`; prop tương tác giữ khoảng hợp lệ cũ (cửa revolute [0, 105]°,
+22.0 kg; tay nắm revolute [-45, 0]°, 0.4 kg, `latch_release_angle_deg:
+-35`). Props luôn có `initial/final_angle_deg = 0` nên auditor Rule 3
+không còn warning "No angle data". `mass_kg` tĩnh là GIẢ ĐỊNH chưa đo
+(ghi rõ trong docstring loader + note template): ghế 8.0 kg, bàn 15.0 kg,
+cốc 0.3 kg, vật lạ mặc định 1.0 kg. Cốc sau khi cầm vẫn `fixed [0, 0]`
+— blueprint không có position timeline / `delta_angle_deg` cho cốc nên
+không bịa quỹ đạo tay sau grip (xem §17.1). Audit chuỗi mẫu SCENE_002:
+**0 error, 0 warning cả 3 shot** (trước đây 1 warning/shot).
+
+`sit_to_stand` tách rõ 3 phase trong 1.2 s (chia đều 3 × 0.4 s, quy
+ước ghi trong docstring): `lean_forward` (torso 10° → 18°) →
+`lift_off` (nhấc hông khỏi ghế, torso giữ 18°) → `stabilize` (đứng
+thẳng, torso 0°); 4 pose SITTING → LEANING → LIFTING → STANDING.
+Tên phase gốc chỉ nằm trong `motion_id` (`..._LEAN_FORWARD` /
+`_LIFT_OFF` / `_STABILIZE`) và docstring — schema không có
+`action_phase` lean_forward/lift_off/stabilize và pose schema không có
+posture `rising`, nên ánh xạ sang enum gần nhất: lean_forward →
+`weight_transfer`, lift_off → `preparation`, stabilize → `recovery`,
+pose LIFTING dùng posture `leaning_forward`. Muốn tên gốc làm
+`action_phase` thì phải mở rộng enum schema ở bước sau. Nhãn
+`provisional: true` GIỮ NGUYÊN ở cấp template (không lọt vào blueprint):
+cấu trúc 3 phase + auditor đã kiểm định tính nhất quán vật lý, NHƯNG
+mọi hằng số sinh cơ học vẫn là ước lượng chưa đo — không ghi "đã đo"
+ở đâu. Lưu ý: pivot bàn do walk suy ra tại điểm dừng end root
+(0, 0, 2.64), không phải vị trí script (0, 0, 3.2); pivot của joint
+fixed không được auditor/compiler dùng, vị trí thật của bàn vẫn nằm
+trong props sau merge.
+
+### 18.2 ComfyUI Workflow Exporter
+
+`generation-adapter/drivers/comfyui_exporter.py`:
+`export_comfyui_bundle(manifest_path, output_dir, *, seed=0, steps=20,
+cfg=5.0, sampler_name="euler", scheduler="simple",
+comfyui_url="http://127.0.0.1:8188", overwrite=False) -> dict`.
+Input: `sequence-manifest.json` + `wan-request.json` /
+`render-payload.json` liên kết. Output bundle:
+`<shot_id>.comfyui.json` trong `workflows/`,
+`conditioning/<shot_id>_pose_sequence.json` (frames[] y nguyên từ
+wan-request: root/prop_angles/contacts từng frame),
+`frames/<shot_id>/` (thư mục đích SaveImage, rỗng),
+`run_comfyui_batch.py`, `README.md`, `manifest.json`.
+
+Workflow mỗi shot: UNETLoader / CLIPLoader / VAELoader / LoadImage,
+CLIPTextEncode positive = `prompt` và negative = `negative_prompt`
+(constraints nối nguyên văn từ `physics_negative_constraints`),
+EmptyLatentImage + WanImageToVideo (width/height, `length`/`batch_size`
+= `frame_count`), KSampler (seed 0, steps 20, cfg 5.0, euler/simple,
+denoise 1.0), VAEDecode, SaveImage prefix `frames/<shot_id>/frame_`.
+⚠️ Toàn bộ tên node/field, tên file model giữ chỗ
+(`wan2.1_i2v_720p_14B_fp8_e4m3fn.safetensors`,
+`umt5_xxl_fp8_e4m3fn_scaled.safetensors`, `wan_2.1_vae.safetensors`),
+KSampler mặc định và cách map `frames[]` thành conditioning ControlNet
+đều là GIẢ ĐỊNH theo chuẩn ComfyUI/Wan phổ biến, CHƯA kiểm chứng trên
+ComfyUI thật (grep toàn repo = 0 kết quả cho ComfyUI trước Phase 3).
+Không có node ControlNet trong workflow xuất ra — pose-sequence giữ
+nguyên từng frame để render thành ảnh control rồi nối qua
+ControlNetLoader/ControlNetApplyAdvanced ở bước sau. Không có reference
+image trong repo: workflow dùng tên giữ chỗ
+`<shot_id>_reference.png`, exporter cảnh báo từng shot; người dùng phải
+cung cấp ảnh trước khi chạy batch.
+
+Độ phân giải: không có width/height trong bất kỳ blueprint / payload /
+request / manifest nào — exporter tái dùng `read_resolution` của
+`pipeline/sequence_timeline.py` (thứ tự shot → manifest → payload,
+chấp nhận `"1280x720"` / `{width, height}` / `[w, h]`), mặc định
+1280×720 (`DEFAULT_RESOLUTION`).
+
+`run_comfyui_batch.py` (stdlib only, `urllib.request`): POST workflow
+tới `http://127.0.0.1:8188/prompt`, poll `/history/<prompt_id>`, chờ
+đủ frame vào `frames/<shot_id>/`, tạo symlink `frames/shot-001` →
+`frames/<shot_id>` (vì `render-ffmpeg --frames-dir` đòi layout
+`shot-001/frame_0000.png`), rồi gọi
+`cli.py render-ffmpeg <manifest> --frames-dir <bundle>/frames
+--output-dir <bundle>/video` (không bypass duyệt — chưa duyệt thì exit 3
+kèm hướng dẫn `approve`). Exporter chỉ xuất file + script, KHÔNG gọi
+API thật; test mock HTTP bằng `unittest.mock`.
+
+### 18.3 CLI `export-comfyui` (11) và `run` (12)
+
+```bash
+python3 cli.py export-comfyui <sequence-manifest.json> [--output-dir <dir>] [--overwrite]
+python3 cli.py run <scene-script.json> [--output-dir <dir>]
+```
+
+`export-comfyui`: xuất bundle ComfyUI (mặc định
+`<thư mục manifest>/comfyui-bundle`); exit 0 ok / 1 lỗi nghiệp vụ
+(ValueError từ exporter) / 2 manifest thiếu, JSON hỏng, thư mục đích đã
+tồn tại mà không `--overwrite`, chưa có exporter.
+
+`run`: chạy tự động `compose → preview (sequence-preview.html) →
+export-comfyui` trong một lệnh, in ra đường dẫn file HTML để mở duyệt
+ngay; DỪNG ở export + preview, KHÔNG gọi ComfyUI API, KHÔNG gọi
+`render-ffmpeg` thật. `--output-dir` mặc định `composer/output/
+<scene_id>` (giống `compose`). Chạy lại cùng thư mục vẫn exit 0
+(export dùng `overwrite=True`). Exit: 0 ok / 1 lỗi nghiệp vụ / 2 lỗi
+dùng (thiếu script, JSON hỏng, thiếu field). In bước tiếp theo cho
+người dùng: mở ComfyUI import bundle rồi chạy workflow từng shot, hoặc
+render cục bộ bằng `render-ffmpeg --bo-qua-duyet`.

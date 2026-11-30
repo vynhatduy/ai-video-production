@@ -1,0 +1,224 @@
+# TASK.md — Branch `muse/ai-video-continuity-shot03-adapter`
+
+Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nối bằng đồng bộ state-handoff (3 quyết định đã chốt 2026-11-30), Shot 01 khép kín 3-Shot Pipeline, Model Driver Kling/Wan, và push branch lên remote.
+
+## Bối cảnh
+
+- Phase 1 (v1.1.0, commit `e43c843`, 2026-11-28) đã xong: 4 schema Draft 2020-12, blueprint Shot 02, spec state-handoff Shot 02 → Shot 03.
+- Shot 02 (`SCENE_001_SHOT_002`): nhân vật mở cửa; cuối shot cửa mở 75°, tay phải còn trên tay nắm, chân trái ở ngưỡng cửa.
+- Shot 03 (`SCENE_001_SHOT_003`): nhân vật bước qua ngưỡng cửa — phải kế thừa đúng trạng thái cuối Shot 02.
+
+## 4 bước (vòng 1)
+
+### Bước 1 — Audit
+- Rà soát toàn bộ repo: schema, blueprint Shot 02, spec state-handoff, thư mục còn thiếu.
+- Kết quả audit: thiếu 5 file gốc — `CLAUDE.md`, `README.md`, `TASK.md`, `CHANGELOG.md`, `VERSION` (đã tạo trong task này).
+
+### Bước 2 — Continuity Engine: `continuity-engine/handoff_transformer.py`
+- Biến pseudo-code trong `shot-system/state-handoff.md` §2 thành code Python thật.
+- Input: blueprint Shot 02 + `continuity_type` + `gap_sec`. Output: `handoff-002-to-003.json` đúng spec.
+- Test: TDD, đỏ → xanh, chạy bằng `.venv/bin/python -m unittest discover`.
+
+### Bước 3 — Shot 03 blueprint: `motion-blueprint/examples/shot-003-step-through.blueprint.json`
+- Thời lượng 2.0s @ 24fps, physics mức M3 (contact + object interaction).
+- Start state lấy từ handoff Shot 02 → Shot 03 (cửa mở 75°, tay phải trên tay nắm, chân trái ở ngưỡng).
+- Phải validate 0 lỗi theo 4 schema Draft 2020-12.
+
+### Bước 4 — Generation Adapter: `generation-adapter/blueprint_compiler.py`
+- Biên dịch blueprint (Shot 02 + Shot 03) sang render-payload cho model sinh video.
+- Adapter khai báo rõ: input hỗ trợ, constraint không hỗ trợ, giới hạn thời lượng, khả năng motion-control.
+
+## Vòng 2 — Đồng bộ + Shot 01 + Model Driver + Push (2026-11-30)
+
+### 3 quyết định đã chốt (user xác nhận)
+1. **Continuity `dt`:** giữ logic `continuous -> dt = 0` trong `handoff_transformer.py`; sửa tài liệu §2 cho khớp §1.3 (`dt > 0` chỉ cho `jump_cut` / `ellipsis`).
+2. **Action Phase Enum:** giữ nguyên enum chuẩn của `motion-event.schema.json` (`swing`, `release`, `follow_through`); mô tả cụ thể lưu trong `event_id` và `semantic_summary`.
+3. **Handoff Schema:** giữ đầy đủ `joints`, `target_surface`, `semantic_summary` như trong `handoff-002-to-003.json`; ví dụ JSON §3 đã cập nhật khớp cấu trúc đầy đủ.
+
+### Bước 1 — Đồng bộ `shot-system/state-handoff.md`
+- Sửa công thức §2 bước 4; cập nhật khối JSON ví dụ §3; xóa ghi chú chờ quyết định tạm thời.
+
+### Bước 2 — Shot 01: `motion-blueprint/examples/shot-001-walk-approach.blueprint.json`
+- 1.8s @ 24fps, physics M2; đi bộ z −0.35 → 1.0, dừng trước cửa, yaw 0, vận tốc cuối 0, cửa `closed_latched` 0°.
+- `handoff-001-to-002.json` khớp strict 100% với Start State t=0.0 của Shot 02 (full dict).
+- Test chuỗi 3 shot: `continuity-engine/tests/test_shot_chain.py` (14 test mới).
+
+### Bước 3 — Model Driver: `generation-adapter/drivers/video_model_driver.py`
+- `format_kling_request(render_payload)`: multi-keyframe prompt segments, camera control, negative prompt từ `physics_negative_constraints`.
+- `format_wan_controlnet_request(render_payload)`: prompt tổng hợp + frame-by-frame pose/trajectory, nội suy tuyến tính, `frame_count = round(duration_sec * fps)` (Shot 01 = 43, Shot 02 = 58, Shot 03 = 48); frame cuối không đạt `duration_sec`.
+- Ví dụ: `generation-adapter/examples/shot-00{1,2,3}.kling-request.json`, `shot-00{1,2,3}.wan-request.json`.
+
+### Bước 4 — Kiểm thử, Commit & Push
+- Toàn bộ suite 71 test pass; cả 3 blueprint validate 0 lỗi; push branch `muse/ai-video-continuity-shot03-adapter` lên remote (user yêu cầu rõ).
+
+## Tiêu chí xong
+
+- [x] `shot-002-open-door.blueprint.json` validate 0 lỗi.
+- [x] `handoff-002-to-003.json` đúng spec `state-handoff.md`.
+- [x] Shot 03 blueprint validate 0 lỗi.
+- [x] Có render-payload cho Shot 02 + Shot 03.
+- [x] Toàn bộ test pass vòng 1 (26 test: handoff 13, compiler 7, validator 6).
+- [x] `state-handoff.md` đồng bộ theo 3 quyết định đã chốt (dt, enum, handoff đầy đủ).
+- [x] Shot 01 blueprint validate 0 lỗi; `handoff-001-to-002` khớp strict 100% Shot 02 t=0.0; `handoff-002-to-003` khớp strict 100% Shot 03 t=0.0.
+- [x] Model Driver Kling/Wan + 6 file request ví dụ; frame count 43/58/48.
+- [x] Toàn bộ test pass vòng 2 (71 test: continuity 28, compiler 7, driver 30, validator 6).
+- [ ] Push branch `muse/ai-video-continuity-shot03-adapter` lên remote — CHƯA XONG: push qua moma-dev thất bại (`fatal: could not read Username for 'https://github.com'`, HTTPS cần nhập username, không có terminal tương tác). User push thủ công từ terminal của mình: `git push --set-upstream origin muse/ai-video-continuity-shot03-adapter` trong `/srv/mcp-muse/ai-video-production`. KHÔNG đánh [x] tiêu chí push khi chưa push xong.
+
+## 2 edge case đã vá (vòng 3, Bước 1)
+
+1. **Kling `end_frame` vượt frame cuối:** `format_kling_request()` copy nguyên `end_frame = round(t * fps)` từ payload nên segment cuối kết thúc ở `frame_count` (Shot 01: 43, Shot 02: 58, Shot 03: 48) — vượt chỉ số frame cuối `frame_count - 1` (42/57/47). Đã vá bằng `_clamp_frame()` trong `generation-adapter/drivers/video_model_driver.py`: clamp mọi segment về [0, `frame_count`-1]; các segment giữa giữ nguyên frame biên chung (theo thiết kế, không phải off-by-one). Wan đã đúng (`range(frame_count)`, timestamp `i/fps < duration_sec`), không đổi code, chỉ khóa bằng test.
+2. **Compiler bỏ summary t=0:** `blueprint_compiler.py` chỉ gắn `semantic_summary` của end pose vào prompt phase nên trạng thái kế thừa từ handoff ở t=0 (đặc biệt Shot 03: cửa đã mở 75°, tay còn trên tay nắm) không đi vào payload. Đã vá: phase đầu tiên của `temporal_phase_prompts` có thêm trường `initial_state_cue` = `pose_timeline[0].semantic_summary`, đồng thời prepend `"Initial state: <cue> "` vào prompt phase 1. Regenerate đủ 9 file ví dụ: 3 render-payload + 3 kling-request + 3 wan-request.
+
+## Vòng 3 — Physics Auditor + Sequence Orchestrator (2026-11-30)
+
+### Bước 2 — Pre-Render Physics Auditor: `motion-blueprint/validation/physics_auditor.py`
+- CLI + module, output `{passed, errors, warnings, rules, violations, metrics}`, phân biệt error/warning; exit 0 pass / 1 có error / 2 lỗi dùng.
+- Rule 1 Contact-Prop Spatial Consistency: contact active → tay nắm PROP_DOOR_HANDLE_01 phải trùng vị trí quay rigid-body quanh bản lề cửa (góc cửa tại thời điểm đó); ngưỡng `CONTACT_TOLERANCE_M = 0,10 m` (độ lệch thật lớn nhất 0,06 m: lòng bàn tay nằm 0,04–0,06 m dưới trục tay nắm khi nắm; làm tròn blueprint 0,01 m; bán kính tay nắm ~0,02 m). Contact inactive được bỏ qua.
+- Rule 2 Velocity & Acceleration Continuity: nhảy vận tốc ≤ `MAX_DELTA_V_PER_FRAME_MPS = 2,5 m/s` trong 1 frame (tương đương 60 m/s² ở 24fps, ~13× giới hạn 4,5 m/s² của blueprint; đo thật lớn nhất 0,70 m/s — Shot 03 root 0,9→0,2 m/s — ngưỡng KHÔNG bị hạ để cho qua); gia tốc suy ra ≤ `max_linear_accel_mps2` của blueprint (4,5 m/s²; thật lớn nhất ~1,56); handoff continuous: Δv = 0,0 m/s và Δvị trí = 0,0 m trên cả 2 link, góc prop liên tục (sai lệch > 0,5° là error).
+- Rule 3 Joint & Prop Mechanical Limits: góc prop trong `[min_limit, max_limit]` của `object_kinematics` (cửa [0, 105]°, tay nắm [−45, 0]°; thật: cửa 0→75→85, tay nắm 0→−40). Shot 01 khai `object_kinematics` cho `PROP_DOOR_01` từ vòng 4 bước 1 nên rule 3 kiểm tra được giới hạn, 0 warning.
+- Phát hiện khi làm auditor: track góc prop của compiler nội suy tuyến tính cửa 0→75° từ t=0, nhưng motion_timeline và contact point đều nói cửa chỉ quay trong 1,35–2,4s — ĐÃ SỬA ở vòng 4 bước 1 (compiler nay đóng keyframe theo cửa sổ `[start_time, end_time]` của từng event, khớp track auditor; xem "Vòng 4 — Bước 1" và "Lưu ý mở").
+
+### Bước 3 — Multi-Shot Sequence Orchestrator: `pipeline/orchestrate_sequence.py`
+- Nhận blueprint theo thứ tự + model (kling/wan/both); tuần tự: validate schema → physics audit từng shot → sinh handoff + verify khớp strict 100% start pose shot kế tiếp (+ audit handoff) → biên dịch render-payload → xuất request model; xuất `pipeline/output/sequence-manifest.json`.
+- Tái sử dụng validator, handoff_transformer, blueprint_compiler, video_model_driver, physics_auditor (load bằng `importlib` theo đường dẫn file; repo có thư mục gạch ngang nên không import package, không sửa `sys.path`).
+- Chạy thử toàn chuỗi Shot 01→02→03 (`--model both`): SEQUENCE PASS — tổng 6,2 s, tổng 149 frame (43+58+48), cả 2 handoff `strict_match=true`, Δv handoff 0,0 m/s; handoff/payload/request sinh ra giống hệt (byte-identical) file ví dụ đã commit. Kết quả mẫu lưu trong `pipeline/output/` (12 file).
+- Lỗi ở bước nào thì dừng, vẫn ghi manifest `overall_status: FAIL` và raise `OrchestrationError` (CLI exit 1); warning không làm fail (toàn chuỗi hiện 0 warning sau vòng 4 bước 1).
+
+### Bước 4 — Test & Commit
+- TDD đỏ→xanh cho cả 3 bước; toàn suite 114 test pass, exit 0 (28 continuity + 13 compiler + 36 driver + 25 validation + 12 pipeline), tăng từ 71 test vòng 2 (+43 test mới: driver edge 6, compiler cue 6, auditor 19, orchestrator 12). Cả 3 blueprint validate 0 lỗi.
+- VERSION 1.1.0 → 1.2.0 (tính năng mới: auditor + orchestrator). CHANGELOG/TASK.md/README.md/CLAUDE.md cập nhật.
+- KHÔNG PUSH: user push thủ công từ terminal (`git push --set-upstream origin muse/ai-video-continuity-shot03-adapter`).
+
+## Vòng 4 — Bước 1: fix prop_angle_tracks + Shot 01 kinematics (2026-11-30)
+
+### Quyết định đã chốt (coordinator giao)
+- `prop_angle_tracks` của compiler phải theo cửa sổ motion thực tế: đối chiếu `prop.object_id` với `motion_timeline` (qua `affected_objects`) và `object_kinematics` để xác định `[t_start, t_end]` của motion_event tác động lên prop; `t < t_start` giữ `initial_angle_deg`, trong cửa sổ nội suy, `t > t_end` giữ `final_angle_deg`; prop không event nào tác động giữ nguyên `initial_angle_deg` suốt shot.
+- Về curve nội suy: motion_event Shot 02 (cửa, tay nắm) khai profile `bell_curve`, Shot 03 khai `decelerating`, nhưng blueprint không định nghĩa đường cong giải tích (chỉ magnitude/peak/angular velocity) nên KHÔNG bịa profile — trong cửa sổ giữ nội suy tuyến tính theo hợp đồng của driver, ghi rõ lý do trong docstring/code của compiler.
+- Kết quả bắt buộc: frame 29 Shot 02 cửa ở 0,0° (cũ 37,76°), frame 28 cũng 0,0°; cuối event đạt 75°; Shot 01 bổ sung `object_kinematics` cho `PROP_DOOR_01` (khóa tĩnh 0°) để auditor đạt 0 error, 0 warning toàn chuỗi.
+
+### Đã làm
+- TDD đỏ→xanh: sửa test trước (compiler: test keyframe cửa sổ chính xác cả 3 shot + tích lũy 2 event liên tiếp; driver: `test_linear_interpolation_midpoints` theo cửa sổ mới + nới delta frame cuối 1,0° → 2,0°; auditor: test Shot 01 0 warning), chạy chứng minh ĐỎ đúng lý do (4 fail), rồi sửa code cho XANH; commit test RED riêng (`d4317a8`).
+- Fix `generation-adapter/blueprint_compiler.py`: mỗi event tác động lên prop đóng 2 keyframe ở `[start_time_sec, end_time_sec]`, mirror đúng `physics_auditor._prop_angle_track`; cập nhật docstring module + comment (tuyến tính trong cửa sổ là xấp xỉ đã ghi rõ, không bịa bell_curve); đồng bộ lại docstring auditor (track compiler và track auditor nay khớp; Shot 01 đã có kinematics).
+- Shot 01: thêm `object_kinematics` cho `PROP_DOOR_01` (revolute, trục +Y, pivot (−0,45, 0, 1,6), [0, 105]°, 22,0 kg — cùng bản lề Shot 02/03; cửa khóa tĩnh 0° cả shot) vào `motion-blueprint/examples/shot-001-walk-approach.blueprint.json`; `continuity-engine/build_shot_001.py` cập nhật đồng bộ (rebuild khớp byte-identical file đã commit); test chuỗi M2 cập nhật (M2 = không tương tác vật thể, vẫn giữ; chỉ thêm khai báo bản lề); docstring orchestrator bỏ câu Shot 01 1 warning.
+- Regenerate toàn bộ output chịu ảnh hưởng: 3 render-payload + 3 kling + 3 wan trong `generation-adapter/examples/` (compiler + driver CLI) và `pipeline/orchestrate_sequence.py --model both` cho `pipeline/output/` (9 file + `sequence-manifest.json`); kiểm tra diff chỉ gồm thay đổi do fix này (keyframe cửa sổ mới, giá trị góc Wan trong cửa sổ, constraint chống sập cửa mới của Shot 01 do có kinematics, manifest warnings Shot 01 1 → 0 + `generated_at`); 9 file payload/request byte-identical giữa hai thư mục; Kling 002/003 và 2 file handoff không đổi.
+- Kết quả: toàn suite 116 test pass, exit 0 (28 continuity + 15 compiler + 36 driver + 25 validation + 12 pipeline), tăng từ 114 (+2 test compiler mới); cả 3 blueprint validate 0 lỗi; auditor 3 shot + 2 handoff 0 error, 0 warning; SEQUENCE PASS. VERSION 1.2.0 → 1.2.1.
+- KHÔNG PUSH: user push thủ công từ terminal (`git push --set-upstream origin muse/ai-video-continuity-shot03-adapter`).
+
+## 2 điểm đã chốt xong (vòng 1 phát hiện, vòng 2 sửa dứt điểm)
+
+### (a) Công thức `dt` trong state-handoff.md §2 bước 4 (đã sửa 2026-11-30)
+- Prose §1.3: cut `continuous` là zero frame-gap (vị trí giữ nguyên), chỉ khi khai báo micro-gap `dt` mới dịch chuyển `pos + v * dt`.
+- Code §2 cũ viết: `dt = gap_sec if continuity_type == "continuous" else 0.0` — ngược lại. Đã sửa tài liệu thành `dt = 0.0 if continuity_type == "continuous" else gap_sec`; code vốn đã đúng theo prose.
+- Transformer cũng bỏ chuỗi `semantic_summary` hard-code, kế thừa summary từ end pose nguồn.
+
+### (b) Tên phase nhiệm vụ không nằm trong enum `action_phase` (đã chốt mapping)
+- Các phase `step_through_threshold`, `contact_release`, `door_inertia_swing` KHÔNG có trong enum `action_phase` của `motion-event.schema.json`.
+- Enum hiện có gồm: `preparation`, `approach`, `hand_approach`, `hand_contact`, `grip`, `handle_rotation`, `door_movement`, `release`, `weight_transfer`, `swing`, `foot_contact`, `recovery`, `follow_through`, `custom`.
+- Mapping đã chốt (ghi rõ trong blueprint Shot 03 qua `motion_id` + `movement_direction.semantic`): `step_through_threshold` → `swing`; `contact_release` → `release`; `door_inertia_swing` → `follow_through`.
+
+## Lưu ý mở (không chặn)
+- Frame cuối Shot 02 (t=2.375s) giữ grip 0.9 thay vì 0.6 cuối — hệ quả trực tiếp của quy ước `round(duration*fps)`, đã có test khóa hành vi.
+- Đã vá vòng 3 (không còn mở): Kling `end_frame` phase cuối (58) đã clamp về 57 trong driver; compiler đã gắn `initial_state_cue` (summary t=0) vào phase 1 — xem mục "2 edge case đã vá" ở trên.
+- Đã sửa ở vòng 4 bước 1 (không còn mở): track góc prop của compiler (`prop_angle_tracks`) nay theo cửa sổ motion `[start_time, end_time]` của từng event — cửa Shot 02 giữ 0° tới 1,35s rồi mới quay tới 75° ở 2,4s (frame 28–29 = 0,0° thay vì 36,46°/37,76° cũ); track compiler khớp track tham chiếu của auditor. Trong cửa sổ vẫn nội suy tuyến tính (blueprint khai `bell_curve` nhưng không định nghĩa đường cong giải tích nên không bịa curve — xem "Vòng 4 — Bước 1").
+
+## Vòng 4 — Bước 2+3 (một phần): Render Executor xong, Unified CLI bị chặn (2026-11-30, VERSION 1.2.2)
+
+### Bước 2 — Render Executor: `pipeline/render_executor.py` (XONG)
+- Nhận `pipeline/output/sequence-manifest.json` + model (kling/wan); `--dry-run` (mặc định khi chưa có key, không gọi mạng) kiểm tra từng request, cộng tổng frame/dung lượng trajectory payload, ước tính thời lượng, mô phỏng gửi tuần tự từng shot; Live Client `BaseVideoModelClient` + `KlingAPIClient`/`WanAPIClient` dùng `urllib.request` chuẩn, cấu hình duy nhất từ env (`KLING_API_KEY`, `KLING_API_BASE_URL`, `WAN_API_KEY`, `WAN_API_BASE_URL`, cộng `*_API_ENDPOINT_PATH` tùy chọn), thiếu key/base URL → `ConfigurationError` (exit 2). Không hard-code key/host; HTTP mock hoàn toàn trong test, chưa từng gọi endpoint thật.
+- Dry-run thật: Kling PASS (149 frame, 6,2s, 18.273 byte, ước tính 223,5s), Wan PASS (149 frame, 212.446 byte, ước tính 298,0s); mẫu `pipeline/output/render-report.json` (Kling). Continuity: shot sau nhận `continuity_reference` trỏ frame cuối shot trước (Shot 01 → 42 @ t=1,75s, Shot 02 → 57 @ t=2,375s), `reference_available: false`.
+- Test: 33 test mới TDD đỏ→xanh (1 vòng sửa: `endpoint_path=None` → mặc định `DEFAULT_ENDPOINT_PATH`).
+
+### Bước 3 — Unified CLI: `cli.py` 6 subcommand (BỊ CHẶN — cần user/coordinator quyết)
+- Đã làm: `tests/test_cli.py` (263 dòng, 29 test TDD, commit `c8c943d`) khóa thiết kế 6 subcommand (`validate`, `audit`, `handoff`, `compile`, `sequence`, `render`) + chữ ký hàm thật của 6 module (đọc trực tiếp từ code; test không import `ast`); test hiện ĐỎ đúng kỳ vọng (13 pass ngẫu nhiên, 13 fail, 2 error, 1 skip). Baseline 116 test cũ không vỡ.
+- Chặn: workstream song song Preview-Before-Render + Local FFmpeg (đã hạ cánh trên cùng branch, commit `53883a2`/`d75f99d`) đã tạo `cli.py` ở thư mục gốc lúc 11:39 ngày 2026-11-30 với 3 subcommand `preview`/`approve`/`render-ffmpeg` (xem `CLAUDE.md` §5b). Ghi đè sẽ phá workstream đó nên đã dừng đúng lúc, không đụng file lạ nào. Cần quyết 1 trong 3: (a) đổi tên CLI vòng 4 thành `avp.py` (khuyến nghị — chỉ sửa 1 dòng trong `tests/test_cli.py`, rồi viết CLI + README + chạy thử 6 lệnh ngay); (b) gộp thành một CLI duy nhất 9 subcommand sau khi workstream render local ổn định; (c) giữ `cli.py` cho vòng 4, đổi tên CLI render local (cần workstream kia đồng ý).
+→ ĐÃ QUYẾT ngày 2026-11-30: phương án (b) — gộp 9 subcommand, xem "Vòng 4 — Bước 3" bên dưới.
+- Lưu ý: branch `muse/ai-video-continuity-shot03-adapter` hiện chứa cả hai workstream (vòng 1–4 cloud pipeline + local FFmpeg render); các file của workstream kia (`pipeline/sequence_timeline.py`, `pipeline/ffmpeg_local_renderer.py`, `generation-adapter/html_preview_generator.py`, `cli.py`, test của họ) KHÔNG thuộc phạm vi vòng 4, không được commit/xóa/sửa trong vòng này.
+
+### Bước 4 — Kiểm thử & Commit (tích hợp một phần)
+- Toàn suite trong phạm vi vòng 4: 149 test pass (28 continuity + 15 compiler + 36 driver + 25 validation + 12 pipeline + 33 executor); cộng 11 test html-preview của workstream render local cũng pass (tổng 160 khi chạy gộp). Test CLI 29 test vẫn ĐỎ (đúng kỳ vọng, bị chặn ở tên file). Cả 3 blueprint validate 0 lỗi; auditor 3 shot + 2 handoff 0 error, 0 warning.
+- VERSION 1.2.1 → 1.2.2 (tích hợp một phần; 1.3.0 dành cho khi Unified CLI hạ cánh). KHÔNG PUSH: user push thủ công từ terminal.
+- Chưa xác minh (placeholder trong render-report, cần tài liệu API vendor trước live run thật): `reference_image` không có field nào trong repo nên cả Kling/Wan đều ghi `reference_image_supported: "unverified"` (fallback đã xác minh: Kling prompt-only continuity qua `initial_state_cue`, Wan `frames[0]` mã hóa start pose); endpoint mặc định `/v1/videos/generations`, wire shape POST body, hệ số ước tính (Kling 1,5 s/frame, Wan 2,0 s/frame, `confidence: low`).
+
+## Vòng 4 — Bước 3: Unified CLI gộp 9 subcommand (XONG, 2026-11-30, VERSION 1.3.0)
+
+### Quyết định đã chốt (coordinator giao — phương án (b))
+- Gộp `cli.py` thành MỘT CLI duy nhất 9 subcommand (không đổi tên file như phương án (a), không tách CLI render local như phương án (c)): cloud `validate`/`audit`/`handoff`/`compile`/`sequence`/`render` + local `preview`/`approve`/`render-ffmpeg`, giữ nguyên hành vi cả 2 bên (3 lệnh local giữ nguyên code, chỉ bỏ kiểm tra file chung ở đầu `main()` và chuyển vào từng nhánh).
+- Mâu thuẫn flag handoff: test đã dùng `--target-id` + `-o` (dòng 118–152), KHÔNG dùng `--next-shot-id` — không có mâu thuẫn test nên KHÔNG sửa test; chỉ sửa câu mô tả sai trong CHANGELOG.md:56 (bỏ "đã đọc bằng AST", flag module main là `--next-shot-id`/`--output`, CLI dùng `--target-id`/`-o` đã chốt; `--next-shot-id` giữ làm alias cùng dest).
+- Phát hiện khi gộp (mô tả đã xác minh trước là sai): `physics_auditor._print_human` KHÔNG in được dict transition trần (thiếu khóa `shot_id`) — nhánh `audit --next` bắt `KeyError` và in dòng `HANDOFF ...` theo đúng định dạng nhánh sequence trong `_print_human`.
+
+### Đã làm
+- TDD: chạy `tests/test_cli.py` trước — ĐỎ đúng kỳ vọng (13 pass/13 fail/2 error/1 skip); viết `cli.py` (338 dòng) cho XANH: 28 pass + 1 skip (`test_render_without_executor_exits_two` tự skip vì executor đã tồn tại), `pipeline/tests/test_cli.py` 11 pass.
+- Toàn suite 246 test (28 continuity + 26 generation-adapter + 36 driver + 25 validation + 102 pipeline + 29 root CLI), 245 pass + 1 skip, exit 0. Chạy bằng `.venv/bin/python` (python3 hệ thống thiếu `jsonschema` — lần chạy đầu bằng python3 cho 5 fail/2 error sai do môi trường, không phải do code).
+- Chạy thử tay đủ 9 lệnh trên dữ liệu thật (Shot 01–03, `pipeline/output/sequence-manifest.json`): validate 0; audit 0 (0 error/0 warning); audit --next 0 (HANDOFF PASS, Δv=0,0 m/s); handoff 0 byte-identical cả 2 file ví dụ + alias `--next-shot-id` + `--bootstrap` ok; compile kling 43 frame / both 48 frame; sequence PASS 3 shot/149 frame; render dry-run Kling PASS, in đủ 3 shot id; preview 0 (119.297 byte); approve 0; render-ffmpeg chưa duyệt exit 3, `--script-only` exit 0 (và render thật ra `final-sequence.mp4` khi manifest đã duyệt — hash sha256 trùng vì copy giống hệt).
+- `pipeline/output/render-report.json` bị test `render` ghi đè (đường dẫn tuyệt đối + `generated_at` mới) — đã khôi phục về bản commit bằng `git checkout` để git status chỉ còn `cli.py`.
+- VERSION 1.2.2 → 1.3.0; README (bảng 9 lệnh) + CHANGELOG (sửa câu sai + mục Bước 3 mới) cập nhật. KHÔNG PUSH, KHÔNG COMMIT (theo lệnh giao việc).
+
+### Lưu ý mở
+- `render-ffmpeg` trên manifest thật: ĐÃ SỬA (2026-11-30, VERSION 1.3.1) — `ffmpeg_local_renderer.py` bọc `chmod` trong `try/except PermissionError`: bỏ qua có chủ ý, ghi warning vào stderr + `render-report.json`, render tiếp tục. Verify tay: `cli.py render-ffmpeg` trên manifest thật exit 0, `final-sequence.mp4` 6,208333s, status `rendered`. Test mới: 3 test `ChmodPermissionTests` (TDD đỏ → xanh). Toàn suite 249 test (248 pass + 1 skip).
+- `--timeout` của `render` được nhận nhưng chưa nối vào client live (executor tự tạo client với timeout mặc định); `--live` chưa từng chạy thật (cần tài liệu API vendor + key).
+- `render` không `--model` thì đọc `manifest["model"]`; manifest hiện tại ghi `"both"` nên bắt buộc truyền `--model kling|wan`.
+
+
+## Phase 2 — Motion Library + Scene Composer + Real AI Frames + CLI compose (XONG, 2026-11-30, VERSION 1.4.0)
+
+### Bước 1 — Motion Library: 3 template + loader (XONG)
+- `motion-library/templates/`: `walk_segment` (tách từ Shot 01, M2: `n_steps = max(1, round(distance_m / 0.58))`, `duration = n_steps * 0.6 + 0.6`), `sit_to_stand` (M2, PROVISIONAL — CHƯA ĐO, xem dưới), `reach_and_grasp` (tách từ 3 phase đầu Shot 02, tay phải, 0.95 s, M3).
+- `motion-library/library_loader.py` (stdlib only): `list_templates` / `load_template` / `render_template` / `build_blueprint` + 3 builder riêng; placeholder chỉ `{{tên}}` ở vị trí value; `TemplateError` khi còn placeholder chưa resolve hoặc thừa param; loader chỉ kiểm tra ID đúng pattern, timestamp đơn điệu tăng, pose ref tồn tại — validate schema + audit vật lý là việc của caller.
+- Test: 24 test TDD (`motion-library/tests/test_library_loader.py`); blueprint sinh ra validate 0 lỗi + audit 0 error (walk D=1.35 khớp Shot 01, D=2.9, yaw 90°; sit; reach với tay nắm cửa và vật thường).
+
+### Bước 2 — Scene Composer: ghép template thành scene liên tục (XONG)
+- `composer/scene_composer.py`: `compose_scene(script_path, output_dir=None, model="both") -> dict` (manifest như `orchestrate()`); `ComposerError` (subclass `ValueError`) khi script sai hoặc 2 shot không nối được; `OrchestrationError` của orchestrator truyền thẳng (manifest FAIL vẫn ghi).
+- 3 lớp nối liên tục (theo thứ tự): (1) suy params start từ handoff — walk lấy `start_x/start_z/yaw` từ root handoff (ghi đè script), reach/sit giữ vật cố định theo script; (2) delta-shift cứng ≤ 0.05 m / 5° (rigid transform toàn bộ pose + props + kinematics + vector motion), vượt ngưỡng thì raise thay vì dời vật; sit không được dịch; (3) ghi đè `pose[0]` bằng handoff start pose (qua skeleton `bootstrap_next_blueprint`, chỉ lấy `pose_timeline[0]`), sửa motion trỏ tới pose_id cũ.
+- Props: shot 1 nhận props scene, shot sau nhận props từ handoff (final -> initial); vị trí prop mâu thuẫn > 0.05 m thì raise. Camera: template → scene → shot (ghi đè từng lớp).
+- Ví dụ `composer/examples/office-coffee-break.script.json` (SCENE_002, 24 fps): sit 1.2 s tại ghế (0.0, 0.45, -0.61) → walk 2.9 m tới bàn → reach cốc PROP_COFFEE_CUP_01 tại (0.35, 0.98, 3.2); tổng 5.75 s / 138 frame (29 + 86 + 23); COMPOSE PASS, validate 0 lỗi cả 3 shot, audit 0 error, 2 handoff `strict_match=true`, Δv = 0.0 m/s.
+- Test: 15 test TDD (`composer/tests/test_scene_composer.py`).
+
+### Bước 3 — Renderer Real AI Frames + HUD overlay (XONG)
+- `render-ffmpeg --frames-dir <dir>` (`pipeline/ffmpeg_local_renderer.py`, không sửa logic khác): ghép frame thật theo layout `<dir>/shot-001/frame_0000.png...` thay vì frame animatic; `verify_frames_dir()` tính lại số frame kỳ vọng bằng `tl.frames_for()` (không tin `frame_count` trong manifest); thiếu frame giữa → `RenderError` liệt kê đúng file; thiếu thư mục shot / frame 0 byte → `RenderError`; thừa frame chỉ warning; fail-fast trước khi gọi ffmpeg (0 lệnh ffmpeg khi thiếu frame).
+- `--hud-overlay none|static|dynamic`: static = filter drawtext (DejaVuSans, `%{n}`, shot id) — thiếu drawtext thì warning + fallback `none`, render tiếp tục; dynamic = composite Pillow từng frame (đổi pixel thật); giá trị khác → `RenderError`. CLI: `--frames-dir` không tồn tại → exit 2; thiếu frame → exit 4; ok `--script-only` → exit 0; script `.sh` sinh ra trỏ vào `--frames-dir`.
+- Test: 19 test mới (`pipeline/tests/test_ffmpeg_real_frames.py`: verify 6, render thật 4, HUD static 4, HUD dynamic 2, CLI 3).
+
+### Bước 4 — CLI compose + tài liệu + VERSION 1.4.0 + toàn bộ suite (XONG)
+- `cli.py` thêm subcommand thứ 10 `compose`: `python3 cli.py compose <scene-script.json> [--models kling wan] [--output-dir composer/output/<scene_id>]`; `--output-dir` mặc định `composer/output/<scene_id>` lấy từ script (không đè scene khác); `--models` passthrough sang `compose_scene(model="both"|"kling"|"wan")`; KHÔNG có `--dry-run` (compose_scene không hỗ trợ). 9 subcommand cũ giữ nguyên hành vi.
+- Exit code compose: 0 ok; 1 lỗi nghiệp vụ (`ComposerError` hình học/delta-shift/handoff/strict_match, `OrchestrationError`, manifest FAIL); 2 lỗi dùng (thiếu file, JSON hỏng, `scene_id` sai pattern, thiếu field, template không tồn tại, shot_id sai pattern); không dùng 3/4. `ComposerError` gom cả 2 loại nên CLI phân biệt bằng nội dung thông báo (`_compose_error_code` trong `cli.py`; ngoại lệ `khong khop handoff` → 1, kiểm tra trước marker chung `khong khop`).
+- TDD: test compose viết trước (commit RED `b7f1ec5`: 5 fail + 1 error đúng lý do — `compose` chưa tồn tại), code XANH (commit `d771d67`): 9 test mới — pass trên office-coffee-break thật (3 shot / 138 frame / 5.75 s, strict_match cả 2 handoff), default output-dir chứa scene_id (test helper `_default_compose_output_dir`), `--models kling` chỉ sinh request kling, script lỗi → exit 1/2 đúng mã (thiếu file / JSON hỏng / thiếu field / template lạ / shot_id sai → 2; walk ngắn 2.0 m làm lệch reach 0.90 m → 1). Help test cập nhật lên 10 subcommand.
+- Regenerate mẫu bằng lệnh compose thật (mặc định, không `--output-dir`): `composer/output/SCENE_002/` (15 file: 3 blueprint, 2 handoff, manifest, 3 payload, 6 request). So với output bước 2 (`composer/output/` trực tiếp): 14/15 file byte-identical; chỉ `sequence-manifest.json` khác — đường dẫn đổi theo thư mục mới (SCENE_002) + `generated_at` mới; mọi số liệu (thời lượng, frame, strict_match, warning) giữ nguyên. 15 file cũ ở `composer/output/` gốc vẫn nằm ngoài git (chưa commit, trùng nội dung với SCENE_002/) — cần quyết giữ hay dọn, xem "Lưu ý mở".
+- Toàn suite 316 test (315 pass + 1 skip), exit 0 — đủ 8 thư mục: tests 38, continuity-engine/tests 28, motion-blueprint/validation/tests 25, generation-adapter/tests 26, generation-adapter/drivers/tests 36, pipeline/tests 124, motion-library/tests 24, composer/tests 15. Baseline trước bước 4: 307 test (306 pass + 1 skip). VERSION 1.3.1 → 1.4.0. KHÔNG PUSH.
+
+## Lưu ý mở (không chặn, sau Phase 2)
+- `sit_to_stand` PROVISIONAL — CHƯA ĐO: mọi hằng số ngồi–đứng (torso ~18° khi RISING, lean tối đa 25°, chân giữ nguyên, tay/cao độ vai ước lượng, tổng 1.2 s) là khởi điểm chưa đo, chỉ dùng cho prototype; cần đo lại (góc torso, tốc độ nâng, vị trí chân/tay, thời gian) trước render chính thức.
+- Audit chuỗi office-coffee-break còn 1 warning/shot (Rule 3: `No object_kinematics` — ghế/bàn/cốc không có khai báo `object_kinematics`); warning không làm fail, COMPOSE vẫn PASS. Muốn hết warning: khai `object_kinematics` cho PROP_CHAIR_01 / PROP_TABLE_01 / PROP_COFFEE_CUP_01 (như Shot 01 đã làm cho PROP_DOOR_01 ở vòng 4 bước 1).
+- `composer/output/` gốc còn 15 file bước 2 sinh ra (chưa commit, trùng nội dung với `composer/output/SCENE_002/` đã commit ở bước 4, chỉ khác manifest về đường dẫn + `generated_at`): chưa xóa theo quy tắc moma-dev (không xóa file) — coordinator quyết giữ làm bản đối chiếu hay dọn.
+- `--timeout` của `render` được nhận nhưng chưa nối vào client live (executor tự tạo client với timeout mặc định); `--live` chưa từng chạy thật.
+- Chạy suite làm bẩn `pipeline/output/render-report.json` (test render ghi đè) — đã khôi phục bằng `git checkout` trước mỗi commit; file này là mẫu đã commit, không phải output test.
+- Push branch `muse/ai-video-continuity-shot03-adapter` vẫn CHƯA xong — user push thủ công từ terminal (xem tiêu chí push ở trên).
+
+
+## Phase 3 — ComfyUI Workflow Exporter + motion-library 0 warning + lệnh `run` (v1.5.0, 2026-11-30, chưa push)
+
+### Bước 1 — Chuẩn hóa motion-library (0 warning & calibration `sit_to_stand`) [x]
+- `build_blueprint` tự khai `object_kinematics` cho mọi prop (tĩnh `fixed` [0, 0], axis (0, 1, 0), pivot = vị trí prop; cửa/tay nắm giữ khoảng cũ) và props luôn có `initial/final_angle_deg = 0`.
+- `sit_to_stand` tách 3 phase `lean_forward → lift_off → stabilize` (1.2 s, 3 × 0.4 s, 4 pose); tên phase gốc chỉ trong `motion_id`/docstring (schema không có enum tương ứng — ánh xạ `weight_transfer`/`preparation`/`recovery`). Nhãn `provisional: true` GIỮ NGUYÊN (mọi hằng số vẫn chưa đo).
+- `mass_kg` tĩnh là giả định chưa đo: ghế 8.0, bàn 15.0, cốc 0.3, vật lạ 1.0. Cốc sau grip vẫn `fixed [0, 0]`.
+- Kết quả: `cli.py compose` SCENE_002 PASS, validate 0 lỗi, audit **0 error, 0 warning cả 3 shot**. Test composer cũ assert 1 warning đã cập nhật thành expect 0 warning.
+- Lưu ý mở: pivot bàn do walk suy ra tại điểm dừng end root (0, 0, 2.64), không phải vị trí script (0, 0, 3.2); muốn pivot đúng thì cần thêm `target_position` cho walk.
+
+### Bước 2 — ComfyUI Workflow Exporter (`generation-adapter/drivers/comfyui_exporter.py`) [x]
+- `export_comfyui_bundle(manifest_path, output_dir, *, seed=0, steps=20, cfg=5.0, sampler_name="euler", scheduler="simple", comfyui_url="http://127.0.0.1:8188", overwrite=False)` → bundle `workflows/<shot_id>.comfyui.json` + `conditioning/<shot_id>_pose_sequence.json` + `frames/<shot_id>/` + `run_comfyui_batch.py` + `README.md` + `manifest.json`.
+- Resolution mặc định 1280×720 (không có width/height trong dữ liệu; tái dùng `read_resolution` của `sequence_timeline`).
+- Giả định chưa kiểm chứng: tên node/field ComfyUI, tên file model giữ chỗ, KSampler mặc định, cách map `frames[]` thành conditioning ControlNet (không có node ControlNet trong workflow); không có reference image — workflow dùng tên giữ chỗ `<shot_id>_reference.png`.
+- 22 test mới (mock HTTP, không gọi ComfyUI thật); suite drivers 58 test OK.
+
+### Bước 3 — CLI `export-comfyui` (11) + `run` (12) [x]
+- `export-comfyui <manifest> [--output-dir <dir>] [--overwrite]`; `run <scene-script> [--output-dir <dir>]` = compose → preview → export-comfyui, in đường dẫn HTML, dừng ở export + preview (không gọi ComfyUI API, không gọi `render-ffmpeg` thật).
+- Chạy thử tay: `run` trên office-coffee-break exit 0 (COMPOSE PASS 138 frame/5.75s → PREVIEW → EXPORT-COMFYUI OK); `export-comfyui` trên manifest SCENE_001 exit 0 (bundle 9 file, 149 frame).
+- 15 test CLI mới/cập nhật; suite `tests/` 49 test (48 pass + 1 skip).
+
+### Bước 4 — Tài liệu, Test & Commit [x]
+- SKILL.md §18, README.md (mục Phase 3 + CLI 12 lệnh), CHANGELOG.md (mục Phase 3), TASK.md (mục này), VERSION 1.4.0 → 1.5.0.
+- Toàn suite 355 test (354 pass + 1 skip), exit 0. KHÔNG PUSH: user push thủ công từ terminal.
+
+### Lưu ý mở (Phase 3, không chặn)
+- ComfyUI chưa kiểm chứng: lần chạy thật đầu tiên cần kiểm tra tên node/field/model theo bản ComfyUI đã cài; cần cung cấp reference image từng shot trước khi chạy batch.
+- `--timeout` của `render` chưa nối vào client live; `--live` chưa từng chạy thật; test `render` ghi đè `pipeline/output/render-report.json` mỗi lần chạy suite (khôi phục bằng `git checkout` trước commit).
+- Frame AI thật chưa kiểm chứng (chỉ PNG giả Pillow 320×180); frame kích thước lẻ sẽ lỗi ffmpeg exit 4, chưa có bước chuẩn hóa kích thước.

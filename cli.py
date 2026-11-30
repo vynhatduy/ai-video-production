@@ -1,0 +1,599 @@
+#!/usr/bin/env python3
+"""Unified CLI: cloud pipeline (validate/audit/handoff/compile/sequence/render)
++ local FFmpeg (preview/approve/render-ffmpeg).
+
+    python3 cli.py validate <blueprint.json>... [--schema-dir DIR]
+    python3 cli.py audit <blueprint.json>... [--next <blueprint.json>] [--json]
+    python3 cli.py handoff <blueprint.json> --target-id SCENE_001_SHOT_002 -o out.json
+    python3 cli.py compile <blueprint.json> [--model kling|wan|both] [--output-dir DIR]
+    python3 cli.py sequence <blueprint.json>... [--models kling wan] [--output-dir DIR]
+    python3 cli.py render <sequence-manifest.json> [--model kling|wan] [--dry-run|--live]
+    python3 cli.py preview <sequence-manifest.json> -o pipeline/output/sequence-preview.html
+    python3 cli.py approve <sequence-manifest.json>
+    python3 cli.py render-ffmpeg <sequence-manifest.json> --output-dir pipeline/output/video \\
+        [--script-only] [--bo-qua-duyet]
+    python3 cli.py compose <scene-script.json> [--models kling wan]
+        [--output-dir composer/output/<scene_id>]
+    python3 cli.py export-comfyui <sequence-manifest.json>
+        [--output-dir <thu muc manifest>/comfyui-bundle]
+    python3 cli.py run <scene-script.json>
+        [--output-dir composer/output/<scene_id>]
+
+Preview-Before-Render: ``render-ffmpeg`` only runs when ``preview-approved.json``
+(created by ``approve`` after the user looked at the HTML) matches the sha256 of
+the CURRENT manifest.
+
+Exit codes: 0 ok; 1 business error (schema-invalid blueprint, audit with
+errors, sequence FAIL, render cloud request missing / report FAIL, compose
+geometry / handoff / orchestration FAIL, export-comfyui exporter FAIL);
+2 usage / missing file / broken JSON / wrong model / missing flag /
+compose script error (missing field, bad shot_id, unknown template) /
+export-comfyui chua co exporter; 3 render-ffmpeg not approved; 4
+render-ffmpeg render error. ``run`` chay compose -> preview HTML ->
+export-comfyui trong mot lenh (khong goi ComfyUI API, khong render-ffmpeg);
+exit code theo buoc loi dau tien.
+Modules are loaded by file path (hyphenated directories are not importable).
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent
+
+
+def _load(name: str, rel: str):
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, REPO / rel)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _shot_tag(shot_id: str, order: int) -> str:
+    """Short tag for file names, e.g. '001' for SCENE_001_SHOT_001.
+
+    Same rule as ``pipeline/orchestrate_sequence._shot_tag``: trailing
+    number of the shot_id, zero-padded to 3; falls back to the
+    1-based shot order when the shot_id has no numeric tail.
+    """
+    parts = str(shot_id).split("_")
+    if parts and parts[-1].isdigit():
+        return parts[-1].zfill(3)
+    return f"{order + 1:03d}"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cli.py",
+        description="Unified CLI: cloud pipeline (validate/audit/handoff/compile/"
+                    "sequence/render) + local FFmpeg (preview/approve/render-ffmpeg)"
+                    " + Scene Composer (compose) + ComfyUI export "
+                    "(export-comfyui) + one-shot run (run)")
+    sub = parser.add_subparsers(dest="command")
+
+    v = sub.add_parser("validate", help="kiem tra blueprint theo JSON Schema v1.1")
+    v.add_argument("blueprints", nargs="+", help="blueprint JSON file(s)")
+    v.add_argument("--schema-dir", default=None,
+                   help="schema directory (default: motion-blueprint/schemas)")
+
+    a = sub.add_parser("audit", help="kiem tra vat ly blueprint / handoff giua 2 shot")
+    a.add_argument("blueprints", nargs="+", help="blueprint JSON file(s)")
+    a.add_argument("--next", default=None,
+                   help="blueprint shot ke tiep: audit transition thay vi tung shot")
+    a.add_argument("--json", action="store_true",
+                   help="chi in JSON ket qua (khong dung voi --next)")
+
+    h = sub.add_parser("handoff", help="trich end state shot N thanh start state shot N+1")
+    h.add_argument("blueprint", help="source shot blueprint JSON")
+    h.add_argument("--target-id", dest="target_id", default=None,
+                   help="shot_id dich (vi du SCENE_001_SHOT_002)")
+    h.add_argument("--next-shot-id", dest="target_id", default=None,
+                   help="alias cua --target-id (ten flag cua handoff_transformer.main)")
+    h.add_argument("-o", "--output", required=True, help="handoff JSON output path")
+    h.add_argument("--continuity-type", default="continuous",
+                   choices=["continuous", "location_change", "matching", "time_jump"])
+    h.add_argument("--gap-sec", type=float, default=0.0)
+    h.add_argument("--bootstrap", default=None,
+                   help="cung ghi bootstrap blueprint skeleton vao duong dan nay")
+    h.add_argument("--duration", type=float, default=2.0,
+                   help="bootstrap target duration in seconds")
+    h.add_argument("--fps", type=int, default=24, help="bootstrap fps (24/25/30/60)")
+
+    c = sub.add_parser("compile", help="bien blueprint thanh render payload + model request(s)")
+    c.add_argument("blueprint", help="input *.blueprint.json")
+    c.add_argument("--model", choices=["kling", "wan", "both"], default="both")
+    c.add_argument("--output-dir", default=None, help="mac dinh: thu muc hien tai")
+
+    s = sub.add_parser("sequence", help="chay chuoi shot: validate + audit + handoff + compile + manifest")
+    s.add_argument("blueprints", nargs="+", help="blueprint files in shot order")
+    s.add_argument("--models", nargs="+", choices=["kling", "wan"],
+                   default=["kling", "wan"])
+    s.add_argument("--output-dir", default=None, help="mac dinh: pipeline/output")
+    s.add_argument("--manifest-name", default="sequence-manifest.json")
+
+    r = sub.add_parser("render", help="chay manifest tren model cloud (dry-run mac dinh)")
+    r.add_argument("manifest", help="input sequence-manifest.json")
+    r.add_argument("--model", default=None,
+                   help="target model: kling or wan (mac dinh: model don cua manifest)")
+    r.add_argument("--dry-run", action="store_true", help="validate + simulate only (default)")
+    r.add_argument("--live", action="store_true",
+                   help="submit for real; requires *_API_KEY and *_API_BASE_URL")
+    r.add_argument("--output", default=None,
+                   help="output render-report.json (default: render-report.json next to manifest)")
+    r.add_argument("--seconds-per-frame", type=float, default=None)
+    r.add_argument("--timeout", type=float, default=60.0,
+                   help="HTTP timeout in seconds for live mode (chi dung khi --live)")
+
+    p = sub.add_parser("preview", help="sinh sequence-preview.html tu sequence-manifest.json")
+    p.add_argument("manifest")
+    p.add_argument("-o", "--output", default=None, help="mac dinh: <thu muc manifest>/sequence-preview.html")
+    ap = sub.add_parser("approve", help="ghi preview-approved.json (sha256 cua manifest) sau khi xem HTML")
+    ap.add_argument("manifest")
+    rf = sub.add_parser("render-ffmpeg", help="render cuc bo bang FFmpeg (can duyet truoc)")
+    rf.add_argument("manifest")
+    rf.add_argument("--output-dir", default=None, help="mac dinh: <thu muc manifest>/video")
+    rf.add_argument("--script-only", action="store_true", help="chi xuat frame + script, khong chay ffmpeg")
+    rf.add_argument("--bo-qua-duyet", action="store_true", help="bo qua chot duyet (in canh bao)")
+    rf.add_argument("--frames-dir", default=None, help="thu muc frame that (<dir>/shot-001/frame_0000.png...); mac dinh: ve frame animatic")
+    rf.add_argument("--hud-overlay", choices=["none", "static", "dynamic"], default="none", help="HUD: none (mac dinh), static (drawtext) hoac dynamic (Pillow composite)")
+
+    co = sub.add_parser("compose", help="ghep scene-script thanh blueprint chain + manifest (qua Scene Composer)")
+    co.add_argument("script", help="scene-script JSON (composer/examples/*.script.json)")
+    co.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
+    co.add_argument("--models", nargs="+", choices=["kling", "wan"],
+                    default=["kling", "wan"],
+                    help="mac dinh: ca hai model (both)")
+
+    ec = sub.add_parser("export-comfyui", help="xuat ComfyUI bundle tu sequence-manifest.json")
+    ec.add_argument("manifest", help="input sequence-manifest.json")
+    ec.add_argument("--output-dir", default=None,
+                    help="mac dinh: <thu muc manifest>/comfyui-bundle")
+    ec.add_argument("--overwrite", action="store_true",
+                    help="ghi de bundle da ton tai (mac dinh: bao loi neu thu muc dich khong rong)")
+
+    rn = sub.add_parser("run", help="mot lenh: compose -> preview HTML -> export-comfyui (khong goi ComfyUI API, khong render-ffmpeg)")
+    rn.add_argument("script", help="scene-script JSON (composer/examples/*.script.json)")
+    rn.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
+    return parser
+
+
+_SCENE_ID_RE = re.compile(r"^SCENE_\d{3}$")
+
+# ComposerError gom ca loi script (usage, exit 2) lan loi nghiep vu
+# (exit 1). Phan biet bang noi dung thong bao (xem _validate_script
+# trong composer/scene_composer.py); mac dinh la loi nghiep vu.
+# Ngoai le: "khong khop handoff" (strict_match=false) la loi nghiep vu
+# (exit 1), phai kiem tra TRUOC marker chung "khong khop".
+_COMPOSE_USAGE_MARKERS = (
+    "khong doc duoc script", "JSON loi", "script phai la JSON object",
+    "thieu field bat buoc", "khong ho tro", "khong khop",
+    "phai la chuoi khong rong", "fps phai la", "khong hop le",
+    "camera co key la", "camera thieu", "lens_mm phai",
+    "props cap scene phai la", "prop thieu",
+    "prop cap scene phai la dict", "shots phai la list",
+    "shot phai la dict", "khong thuoc scene", "shot_id lap lai",
+    "phai tang dan", "template khong ton tai", "khong build duoc",
+    "params phai la dict", "params thua", "thieu param bat buoc",
+    "o scene props", "model phai la",
+)
+
+
+def _default_compose_output_dir(script_data: dict) -> Path:
+    """Output mac dinh: composer/output/<scene_id> (khong de scene khac)."""
+    return REPO / "composer" / "output" / str(script_data["scene_id"])
+
+
+def _compose_error_code(exc: Exception) -> int:
+    """ComposerError -> 2 neu la loi script (usage), 1 neu nghiep vu."""
+    msg = str(exc)
+    if "khong khop handoff" in msg:
+        return 1
+    if any(marker in msg for marker in _COMPOSE_USAGE_MARKERS):
+        return 2
+    return 1
+
+
+def _default_export_output_dir(manifest_path) -> Path:
+    """Output mac dinh cua export-comfyui: <thu muc manifest>/comfyui-bundle.
+
+    Cung ten voi mac dinh cua comfyui_exporter.main.
+    """
+    return Path(manifest_path).parent / "comfyui-bundle"
+
+
+def _default_run_output_dir(script_data: dict) -> Path:
+    """Output mac dinh cua run: giong compose (composer/output/<scene_id>)."""
+    return _default_compose_output_dir(script_data)
+
+
+def _export_comfyui(manifest: Path, out_dir: Path,
+                    overwrite: bool = False) -> tuple[int, dict | None]:
+    """Goi comfyui_exporter.export_comfyui_bundle (nap theo duong dan
+    file, giong _load).
+
+    Tra (exit_code, summary): 0 ok; 1 loi nghiep vu tu exporter
+    (ValueError, vi du manifest/link khong hop le); 2 chua co exporter /
+    exporter thieu ham / thieu file / JSON hong / thu muc dich da ton tai
+    ma khong --overwrite.
+    """
+    try:
+        exp = _load("comfyui_exporter",
+                    "generation-adapter/drivers/comfyui_exporter.py")
+    except (OSError, ImportError, AttributeError) as exc:
+        print(f"ERROR: chua co comfyui_exporter: {exc}", file=sys.stderr)
+        return 2, None
+    export_fn = getattr(exp, "export_comfyui_bundle", None)
+    if not callable(export_fn):
+        print("ERROR: comfyui_exporter thieu ham export_comfyui_bundle",
+              file=sys.stderr)
+        return 2, None
+    try:
+        summary = export_fn(manifest, out_dir, overwrite=overwrite)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2, None
+    except ValueError as exc:
+        print(f"EXPORT-COMFYUI: FAIL -- {exc}", file=sys.stderr)
+        return 1, None
+    except Exception as exc:
+        print(f"EXPORT-COMFYUI: FAIL -- {exc}", file=sys.stderr)
+        return 1, None
+    return 0, summary if isinstance(summary, dict) else {}
+
+
+def _print_export_ok(out_dir: Path, summary: dict | None) -> None:
+    summary = summary or {}
+    shots = summary.get("shots") or []
+    print(f"EXPORT-COMFYUI: OK -- bundle -> {out_dir}")
+    print(f"  sequence: {summary.get('sequence_id')}, "
+          f"shot: {len(shots)}, "
+          f"tong frame: {summary.get('total_frames')}, "
+          f"resolution: {summary.get('resolution')}")
+    for shot in shots:
+        print(f"  - {shot.get('shot_id')}: {shot.get('frame_count')} frame, "
+              f"{shot.get('workflow')}")
+    for warning in summary.get("warnings") or []:
+        print(f"Luu y: {warning}", file=sys.stderr)
+
+
+def main(argv: list[str] | None = None, runner=None, which=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.command:
+        parser.print_usage(sys.stderr)
+        return 2
+
+    if args.command == "validate":
+        mod = _load("validate_blueprint", "motion-blueprint/validation/validate_blueprint.py")
+        argv2 = [*args.blueprints]
+        if args.schema_dir:
+            argv2 += ["--schema-dir", args.schema_dir]
+        return mod.main(argv2)
+
+    if args.command == "audit":
+        mod = _load("physics_auditor", "motion-blueprint/validation/physics_auditor.py")
+        if args.next is None:
+            argv2 = [*args.blueprints]
+            if args.json:
+                argv2.append("--json")
+            return mod.main(argv2)
+        if len(args.blueprints) != 1:
+            parser.error("audit --next chi nhan dung 1 blueprint nguon")
+        try:
+            with open(args.blueprints[0], "r", encoding="utf-8") as fh:
+                src = json.load(fh)
+            with open(args.next, "r", encoding="utf-8") as fh:
+                tgt = json.load(fh)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        try:
+            res = mod.audit_transition(src, tgt)
+        except (ValueError, KeyError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        try:
+            mod._print_human(res)
+        except KeyError:
+            # _print_human chi biet dict shot / sequence (can khoa
+            # "shot_id"); dict transition khong co khoa do, nen in theo
+            # dung dinh dang HANDOFF cua nhanh sequence trong _print_human.
+            status = "PASS" if res["passed"] else "FAIL"
+            print(f"HANDOFF {res['source_shot_id']} -> {res['target_shot_id']}: {status} "
+                  f"({res['errors']} errors, {res['warnings']} warnings; "
+                  f"delta_v={res['delta_v_mps']} m/s, "
+                  f"position_delta={res['position_delta_m']} m)")
+            for v in res["violations"]:
+                print(f"  {v['severity'].upper()} [{v['rule']}] {v['message']}")
+        return 0 if res["passed"] else 1
+
+    if args.command == "handoff":
+        mod = _load("handoff_transformer", "continuity-engine/handoff_transformer.py")
+        if args.target_id is None:
+            parser.error("--target-id is required (alias: --next-shot-id)")
+        try:
+            blueprint = mod.load_json(args.blueprint)
+            handoff = mod.extract_and_handoff(
+                blueprint, args.target_id, args.continuity_type, args.gap_sec
+            )
+            mod.save_json(handoff, args.output)
+            print(f"Wrote handoff: {args.output} ({handoff['handoff_id']})")
+            if args.bootstrap:
+                skeleton = mod.bootstrap_next_blueprint(
+                    handoff, args.duration, args.fps
+                )
+                mod.save_json(skeleton, args.bootstrap)
+                print(f"Wrote bootstrap blueprint: {args.bootstrap}")
+        except (mod.HandoffError, OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.command == "compile":
+        comp = _load("blueprint_compiler", "generation-adapter/blueprint_compiler.py")
+        drv = _load("video_model_driver", "generation-adapter/drivers/video_model_driver.py")
+        src = Path(args.blueprint)
+        if not src.is_file():
+            print(f"ERROR: blueprint not found: {src}", file=sys.stderr)
+            return 2
+        try:
+            with open(src, "r", encoding="utf-8") as fh:
+                blueprint = json.load(fh)
+            shot_id = blueprint["metadata"]["shot_id"]
+        except (OSError, json.JSONDecodeError, KeyError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        out_dir = Path(args.output_dir) if args.output_dir else Path.cwd()
+        tag = _shot_tag(shot_id, 0)
+        payload_path = out_dir / f"shot-{tag}.render-payload.json"
+        try:
+            comp.compile_blueprint_file(src, payload_path)
+        except (ValueError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        models = ["kling", "wan"] if args.model == "both" else [args.model]
+        for model in models:
+            code = drv.main([str(payload_path), f"--{model}",
+                             str(out_dir / f"shot-{tag}.{model}-request.json")])
+            if code != 0:
+                return code
+        return 0
+
+    if args.command == "sequence":
+        orch = _load("orchestrate_sequence", "pipeline/orchestrate_sequence.py")
+        paths = [Path(p) for p in args.blueprints]
+        for p in paths:
+            if not p.is_file():
+                print(f"ERROR: blueprint not found: {p}", file=sys.stderr)
+                return 2
+        model = "both" if set(args.models) == {"kling", "wan"} else args.models[0]
+        try:
+            manifest = orch.orchestrate(paths, model=model, output_dir=args.output_dir,
+                                        manifest_name=args.manifest_name)
+        except orch.OrchestrationError as exc:
+            print(f"SEQUENCE: FAIL -- {exc}", file=sys.stderr)
+            return 1
+        print(f"SEQUENCE: PASS -- {manifest['shot_count']} shots, "
+              f"{manifest['total_frames']} frames")
+        return 0
+
+    if args.command == "compose":
+        comp = _load("scene_composer", "composer/scene_composer.py")
+        src = Path(args.script)
+        if not src.is_file():
+            print(f"ERROR: script not found: {src}", file=sys.stderr)
+            return 2
+        try:
+            with open(src, "r", encoding="utf-8") as fh:
+                script_data = json.load(fh)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        scene_id = (script_data.get("scene_id")
+                    if isinstance(script_data, dict) else None)
+        if not isinstance(scene_id, str) or not _SCENE_ID_RE.match(scene_id):
+            print(f"ERROR: scene_id khong hop le (can SCENE_<nnn>): "
+                  f"{scene_id!r}", file=sys.stderr)
+            return 2
+        out_dir = (Path(args.output_dir) if args.output_dir
+                   else _default_compose_output_dir(script_data))
+        model = ("both" if set(args.models) == {"kling", "wan"}
+                 else args.models[0])
+        try:
+            manifest = comp.compose_scene(src, out_dir, model)
+        except comp.ComposerError as exc:
+            code = _compose_error_code(exc)
+            print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
+            return code
+        except Exception as exc:
+            # OrchestrationError (validate/audit/handoff FAIL, manifest
+            # van duoc ghi) + loi khac tu compose: deu la loi nghiep vu.
+            print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
+            return 1
+        print(f"COMPOSE: PASS -- {manifest["shot_count"]} shots, "
+              f"{manifest["total_frames"]} frames, "
+              f"{manifest["total_duration_sec"]}s -> {out_dir}")
+        return 0 if manifest["overall_status"] == "PASS" else 1
+
+    if args.command == "export-comfyui":
+        manifest = Path(args.manifest)
+        if not manifest.is_file():
+            print(f"ERROR: manifest not found: {manifest}", file=sys.stderr)
+            return 2
+        try:
+            with open(manifest, "r", encoding="utf-8") as fh:
+                json.load(fh)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        out_dir = (Path(args.output_dir) if args.output_dir
+                   else _default_export_output_dir(manifest))
+        code, summary = _export_comfyui(manifest, out_dir,
+                                        overwrite=args.overwrite)
+        if code != 0:
+            return code
+        _print_export_ok(out_dir, summary)
+        return 0
+
+    if args.command == "run":
+        # Buoc 1: compose (giong nhanh compose; chi chay tiep khi PASS).
+        comp = _load("scene_composer", "composer/scene_composer.py")
+        src = Path(args.script)
+        if not src.is_file():
+            print(f"ERROR: script not found: {src}", file=sys.stderr)
+            return 2
+        try:
+            with open(src, "r", encoding="utf-8") as fh:
+                script_data = json.load(fh)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        scene_id = (script_data.get("scene_id")
+                    if isinstance(script_data, dict) else None)
+        if not isinstance(scene_id, str) or not _SCENE_ID_RE.match(scene_id):
+            print(f"ERROR: scene_id khong hop le (can SCENE_<nnn>): "
+                  f"{scene_id!r}", file=sys.stderr)
+            return 2
+        out_dir = (Path(args.output_dir) if args.output_dir
+                   else _default_run_output_dir(script_data))
+        try:
+            manifest = comp.compose_scene(src, out_dir, "both")
+        except comp.ComposerError as exc:
+            code = _compose_error_code(exc)
+            print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
+            return code
+        except Exception as exc:
+            print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
+            return 1
+        if manifest["overall_status"] != "PASS":
+            print(f"COMPOSE: FAIL -- overall_status="
+                  f"{manifest['overall_status']}", file=sys.stderr)
+            return 1
+        print(f"COMPOSE: PASS -- {manifest['shot_count']} shots, "
+              f"{manifest['total_frames']} frames, "
+              f"{manifest['total_duration_sec']}s -> {out_dir}")
+        # Buoc 2: preview HTML (de user mo duyet ngay).
+        manifest_path = out_dir / "sequence-manifest.json"
+        html_path = out_dir / "sequence-preview.html"
+        gen = _load("html_preview_generator",
+                    "generation-adapter/html_preview_generator.py")
+        try:
+            gen.write_preview(manifest_path, html_path,
+                              manifest_display=str(manifest_path))
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"ERROR: khong tao duoc preview: {exc}", file=sys.stderr)
+            return 1
+        print(f"PREVIEW: {html_path}")
+        print("Mo file HTML bang trinh duyet de duyet chuoi shot.")
+        # Buoc 3: export ComfyUI bundle (dung o day, khong goi ComfyUI
+        # API hay render-ffmpeg that). overwrite=True de chay lai `run`
+        # vao cung thu muc thi bundle duoc lam moi (giong compose ghi de
+        # blueprint/manifest va preview ghi de HTML).
+        bundle_dir = out_dir / "comfyui-bundle"
+        code, summary = _export_comfyui(manifest_path, bundle_dir,
+                                        overwrite=True)
+        if code != 0:
+            return code
+        _print_export_ok(bundle_dir, summary)
+        print("Buoc tiep theo (chua chay): mo ComfyUI, import bundle trong "
+              f"{bundle_dir} roi chay workflow tung shot; hoac render cuc bo "
+              f"bang 'python3 cli.py render-ffmpeg {manifest_path} "
+              "--bo-qua-duyet'.")
+        return 0
+
+    if args.command == "render":
+        ex = _load("render_executor", "pipeline/render_executor.py")
+        manifest = Path(args.manifest)
+        if not manifest.is_file():
+            print(f"ERROR: manifest not found: {manifest}", file=sys.stderr)
+            return 2
+        if args.dry_run and args.live:
+            parser.error("--dry-run and --live are mutually exclusive")
+        model = args.model
+        if model is None:
+            try:
+                with open(manifest, "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+                single = data.get("model")
+                model = single if single in ("kling", "wan") else None
+            except (OSError, json.JSONDecodeError) as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+        if model not in ("kling", "wan"):
+            parser.error("--model must be 'kling' or 'wan' "
+                         "(or the manifest must carry a single model)")
+        out = Path(args.output) if args.output else manifest.parent / "render-report.json"
+        try:
+            report = ex.execute(manifest, model,
+                                mode="live" if args.live else "dry-run",
+                                output_path=out,
+                                seconds_per_frame=args.seconds_per_frame)
+        except ex.ConfigurationError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        except ex.RenderError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        for shot in report["shots"]:
+            print(shot["shot_id"])
+        mode = "live" if args.live else "dry-run"
+        print(f"Render report ({mode}, model={model}): {out}")
+        print(f"  overall_status: {report['overall_status']}")
+        return 0 if report["overall_status"] == "PASS" else 1
+
+    # Local FFmpeg: preview / approve / render-ffmpeg (giu nguyen hanh vi).
+    manifest = Path(args.manifest)
+    if not manifest.is_file():
+        print(f"Khong tim thay manifest: {manifest}", file=sys.stderr)
+        return 2
+
+    if args.command == "preview":
+        gen = _load("html_preview_generator", "generation-adapter/html_preview_generator.py")
+        out = Path(args.output) if args.output else manifest.parent / "sequence-preview.html"
+        gen.write_preview(manifest, out, manifest_display=args.manifest)
+        print(f"Da ghi {out}")
+        print("Mo file HTML bang trinh duyet, kiem tra toan bo chuoi shot, roi chay:")
+        print(f"  python3 cli.py approve {args.manifest}")
+        return 0
+
+    rend = _load("ffmpeg_local_renderer", "pipeline/ffmpeg_local_renderer.py")
+    if args.command == "approve":
+        path = rend.approve(manifest)
+        print(f"Da duyet: {path} (sha256 manifest hien tai). Manifest doi thi phai duyet lai.")
+        return 0
+
+    if args.frames_dir and not Path(args.frames_dir).is_dir():
+        print(f"--frames-dir khong ton tai hoac khong phai thu muc: {args.frames_dir}", file=sys.stderr)
+        return 2
+    out_dir = Path(args.output_dir) if args.output_dir else manifest.parent / "video"
+    try:
+        report = rend.render(manifest, out_dir, script_only=args.script_only, skip_approval=args.bo_qua_duyet,
+                             runner=runner or subprocess.run, which=which or shutil.which,
+                             frames_dir=args.frames_dir, hud_overlay=args.hud_overlay)
+    except rend.ApprovalError as exc:
+        print(str(exc), file=sys.stderr)
+        return 3
+    except rend.RenderError as exc:
+        print(f"Loi render: {exc}", file=sys.stderr)
+        return 4
+    print(report["message"])
+    print(f"Script: {report['script']}")
+    for w in report["warnings"]:
+        print(f"Luu y: {w}", file=sys.stderr)
+    if report["status"] == "rendered":
+        print(f"Ghep: {report['concat']['mode']}" + ("".join(f"\n  - {r}" for r in report["concat"]["reasons"])))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

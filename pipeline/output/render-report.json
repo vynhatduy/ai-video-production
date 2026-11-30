@@ -1,0 +1,113 @@
+{
+  "executor_version": "1.0.0",
+  "mode": "dry-run",
+  "model": "kling",
+  "manifest_path": "pipeline/output/sequence-manifest.json",
+  "sequence_id": "SCENE_001",
+  "overall_status": "PASS",
+  "total_duration_sec": 6.2,
+  "total_frames": 149,
+  "total_request_bytes": 18273,
+  "estimated_total_processing_sec": 223.5,
+  "estimate": {
+    "seconds_per_frame": 1.5,
+    "basis": "placeholder: no vendor timing data exists in this repo; seconds-per-frame is a planning placeholder (kling 1.5 s/frame, wan 2.0 s/frame by default), not a measured value. Override with --seconds-per-frame once real timings are known.",
+    "confidence": "low"
+  },
+  "shots": [
+    {
+      "shot_id": "SCENE_001_SHOT_001",
+      "order": 1,
+      "status": "dry_run_ok",
+      "request_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-001.kling-request.json",
+      "request_bytes": 4447,
+      "payload_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-001.render-payload.json",
+      "duration_sec": 1.8,
+      "fps": 24,
+      "frame_count": 43,
+      "estimated_processing_sec": 64.5,
+      "validation_errors": [],
+      "job_id": null,
+      "api_status": null,
+      "poll_error": null
+    },
+    {
+      "shot_id": "SCENE_001_SHOT_002",
+      "order": 2,
+      "status": "dry_run_ok",
+      "request_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-002.kling-request.json",
+      "request_bytes": 7711,
+      "payload_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-002.render-payload.json",
+      "duration_sec": 2.4,
+      "fps": 24,
+      "frame_count": 58,
+      "estimated_processing_sec": 87.0,
+      "validation_errors": [],
+      "job_id": null,
+      "api_status": null,
+      "poll_error": null
+    },
+    {
+      "shot_id": "SCENE_001_SHOT_003",
+      "order": 3,
+      "status": "dry_run_ok",
+      "request_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-003.kling-request.json",
+      "request_bytes": 6115,
+      "payload_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-003.render-payload.json",
+      "duration_sec": 2.0,
+      "fps": 24,
+      "frame_count": 48,
+      "estimated_processing_sec": 72.0,
+      "validation_errors": [],
+      "job_id": null,
+      "api_status": null,
+      "poll_error": null
+    }
+  ],
+  "continuity": [
+    {
+      "from_shot_id": "SCENE_001_SHOT_001",
+      "to_shot_id": "SCENE_001_SHOT_002",
+      "source_frame_index": 42,
+      "source_timestamp_sec": 1.75,
+      "reference_available": false,
+      "reason": "no rendered frame file exists yet: the executor runs before any shot is rendered, so the previous shot's last frame can only be attached after that shot has rendered.",
+      "model_support": {
+        "reference_image_supported": "unverified",
+        "reference_image_field": null,
+        "evidence": "No image/reference field exists in the repo's Kling request format: format_kling_request emits only model/shot_id/duration_sec/fps/frame_count/scene_prompt/camera_control/segments/negative_prompt/global_scene_lock; a repo-wide search for reference_image/image_to_video/first_frame finds no model-API image field.",
+        "fallback": "Prompt-only continuity: the next shot's phase-1 prompt already carries initial_state_cue (the previous shot's end-state summary, inherited via handoff) under the same global_scene_lock; do not invent an image field."
+      }
+    },
+    {
+      "from_shot_id": "SCENE_001_SHOT_002",
+      "to_shot_id": "SCENE_001_SHOT_003",
+      "source_frame_index": 57,
+      "source_timestamp_sec": 2.375,
+      "reference_available": false,
+      "reason": "no rendered frame file exists yet: the executor runs before any shot is rendered, so the previous shot's last frame can only be attached after that shot has rendered.",
+      "model_support": {
+        "reference_image_supported": "unverified",
+        "reference_image_field": null,
+        "evidence": "No image/reference field exists in the repo's Kling request format: format_kling_request emits only model/shot_id/duration_sec/fps/frame_count/scene_prompt/camera_control/segments/negative_prompt/global_scene_lock; a repo-wide search for reference_image/image_to_video/first_frame finds no model-API image field.",
+        "fallback": "Prompt-only continuity: the next shot's phase-1 prompt already carries initial_state_cue (the previous shot's end-state summary, inherited via handoff) under the same global_scene_lock; do not invent an image field."
+      }
+    }
+  ],
+  "capability_notes": {
+    "kling": {
+      "reference_image_supported": "unverified",
+      "reference_image_field": null,
+      "evidence": "No image/reference field exists in the repo's Kling request format: format_kling_request emits only model/shot_id/duration_sec/fps/frame_count/scene_prompt/camera_control/segments/negative_prompt/global_scene_lock; a repo-wide search for reference_image/image_to_video/first_frame finds no model-API image field.",
+      "fallback": "Prompt-only continuity: the next shot's phase-1 prompt already carries initial_state_cue (the previous shot's end-state summary, inherited via handoff) under the same global_scene_lock; do not invent an image field."
+    },
+    "wan": {
+      "reference_image_supported": "unverified",
+      "reference_image_field": null,
+      "evidence": "No image/reference field exists in the repo's Wan request format: format_wan_controlnet_request emits a per-frame 'frames' conditioning array (root trajectory, prop angles, contacts) -- trajectory data, not an image input; a repo-wide search for reference_image/image_to_video/first_frame finds no model-API image field.",
+      "fallback": "Trajectory continuity only: the next shot's Wan request frames[0] already encodes the handoff start pose (root position/orientation, prop angles, contacts); no image field is sent."
+    }
+  },
+  "errors": [],
+  "generated_at": "2026-11-30T04:43:52.933464+00:00"
+}
