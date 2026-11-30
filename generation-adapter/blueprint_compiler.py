@@ -15,7 +15,12 @@ Wan / ControlNet-Video) with exactly four top-level sections:
   prepended to its prompt, so the shot's starting state is explicit.
 - ``spatial_control_tracks``: per-keyframe ``root.position`` /
   orientation, contact points and prop angles as motion/pose
-  trajectory signals.
+  trajectory signals. Prop angle keyframes pin the [start, end]
+  window of the motion event that moves the prop (see
+  ``_build_spatial_control_tracks``); between keyframes the driver
+  interpolates linearly, which is the documented approximation for
+  the blueprint's declared (but analytically undefined) speed
+  profiles such as ``bell_curve``.
 - ``physics_negative_constraints``: prohibitions derived from the
   blueprint's physics (no hand-through-handle while gripping, no foot
   sliding while planted, no door slamming shut, ...).
@@ -227,19 +232,41 @@ def _build_spatial_control_tracks(blueprint: dict) -> dict:
         for p in poses
     ]
 
-    # Prop angle tracks: start at initial_angle_deg, apply each motion's
-    # delta_angle_deg at that motion's end_time_sec, end at final_angle.
+    # Prop angle tracks: a motion's delta_angle_deg applies ONLY over
+    # that motion's [start_time_sec, end_time_sec] -- the motion
+    # timeline is the authoritative motion data (the contact points
+    # agree: e.g. Shot 02's hand stays at the handle rest position
+    # until t=1.35, when the door_movement motion starts). Each
+    # affecting event therefore contributes TWO keyframes: one at its
+    # start (angle still at its pre-event value) and one at its end
+    # (angle + delta). Before the first window the track holds the
+    # initial angle; after the last window it holds the final angle.
+    # A prop no event touches keeps a single keyframe at its initial
+    # angle for the whole shot. This mirrors
+    # physics_auditor._prop_angle_track, so the compiler track and
+    # the auditor's reference track now agree.
+    #
+    # Interpolation WITHIN a window is LINEAR (the Wan driver's
+    # documented contract: linear between keyframes). The blueprint
+    # declares speed profiles (bell_curve for the Shot 02 door and
+    # handle motions, decelerating for the Shot 03 inertia swing)
+    # but defines no analytic curve for them -- only magnitude /
+    # peak / angular velocity -- so no bell-shaped sampling can be
+    # derived from the blueprint and none is fabricated. Linear
+    # between the exact window endpoints is the documented
+    # approximation; the endpoints themselves are exact.
     prop_tracks: dict[str, list[dict]] = {}
     env_props = {
         p["object_id"]: p
         for p in blueprint["metadata"]["environment_state"].get("props", [])
     }
-    deltas: dict[str, list[tuple[float, float]]] = {}
+    deltas: dict[str, list[tuple[float, float, float]]] = {}
     for event in blueprint["motion_timeline"]:
         for affected in event.get("affected_objects", []):
             if affected.get("delta_angle_deg") is not None:
                 deltas.setdefault(affected["object_id"], []).append(
-                    (event["end_time_sec"], affected["delta_angle_deg"])
+                    (event["start_time_sec"], event["end_time_sec"],
+                     affected["delta_angle_deg"])
                 )
     for object_id, prop in env_props.items():
         angle = prop.get("initial_angle_deg", 0)
@@ -248,7 +275,14 @@ def _build_spatial_control_tracks(blueprint: dict) -> dict:
             "frame": 0,
             "angle_deg": angle,
         }]
-        for end_time, delta in sorted(deltas.get(object_id, [])):
+        for start_time, end_time, delta in sorted(
+                deltas.get(object_id, [])):
+            if start_time > keyframes[-1]["timestamp_sec"]:
+                keyframes.append({
+                    "timestamp_sec": start_time,
+                    "frame": round(start_time * fps),
+                    "angle_deg": angle,
+                })
             angle = round(angle + delta, 4)
             keyframes.append({
                 "timestamp_sec": end_time,

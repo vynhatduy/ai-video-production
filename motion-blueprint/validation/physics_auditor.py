@@ -60,11 +60,10 @@ Three rules:
    ``delta_angle_deg`` applied over its motion's [start_time,
    end_time], final angle) must stay inside ``[min_limit,
    max_limit]`` declared in ``physics_constraints.object_kinematics``.
-   NOTE: the angle track here is built from the motion timeline,
-   NOT from ``blueprint_compiler``'s track (which stamps the delta
-   at the motion's end time and interpolates from t=0 -- see
-   ``_prop_angle_track``). Real data: door [0, 105] deg
-   (0 -> 75 -> 85), handle [-45, 0] deg (0 -> -40).
+   NOTE: the angle track here is built from the motion timeline --
+   the same window keyframes ``blueprint_compiler`` now emits (see
+   ``_prop_angle_track``); the two tracks agree. Real data: door
+   [0, 105] deg (0 -> 75 -> 85), handle [-45, 0] deg (0 -> -40).
 
 Known limits (documented, not silently worked around):
 - The blueprints carry NO prop dimensions (no door height/width, no
@@ -81,8 +80,9 @@ Known limits (documented, not silently worked around):
   is an artefact of the coarse keyframing, not physical evidence.
   Root velocity (which the poses carry as instantaneous fields) IS
   checked at handoffs.
-- Shot 01 declares no ``object_kinematics`` at all, so Rule 3 can
-  only warn ("limits unchecked") there, never pass silently.
+- Shot 01 declares ``object_kinematics`` for PROP_DOOR_01 (same
+  revolute hinge as Shots 02/03; the door is statically locked at
+  0 deg in this shot), so Rule 3 checks its limits like the others.
 
 Usage:
     python3 physics_auditor.py shot-002-open-door.blueprint.json
@@ -166,9 +166,9 @@ def _prop_angle_track(blueprint: dict, object_id: str) -> list | None:
     A motion's ``delta_angle_deg`` applies over THAT motion's
     [start_time_sec, end_time_sec] -- the door only turns while the
     door_movement motion runs (Shot 02: 1.35-2.4s), not from t=0.
-    This deliberately differs from ``blueprint_compiler``'s track,
-    which stamps the delta at the motion's end time only and linearly
-    interpolates from t=0 (implying the door drifts open before the
+    ``blueprint_compiler`` emits the same window keyframes (it used
+    to stamp the delta at the motion's end time only and linearly
+    interpolate from t=0, implying the door drifts open before the
     character even touches it -- contradicted by the contact points,
     which stay at the handle rest position until t=1.35). The motion
     timeline is the authoritative motion data, so the auditor uses it.
