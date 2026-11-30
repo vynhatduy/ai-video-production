@@ -43,6 +43,12 @@ Nguon so lieu:
   ``motion-library/README.md``). Field ``provisional`` chi ton tai o cap
   template, KHONG bao gio duoc dua vao blueprint (schema cam
   additionalProperties).
+- Prop tinh (Phase 3, Buoc 1): build_blueprint tu khai
+  ``object_kinematics`` cho moi prop cua shot — joint "fixed"
+  [0, 0] cho prop tinh (ghe/ban/coc), giu nguyen revolute cho cua /
+  tay nam; props luon co initial/final_angle_deg = 0 de Rule 3 cua
+  auditor kiem duoc (0 warning). mass_kg prop tinh la GIA DINH CHUA
+  DO (xem ``_STATIC_PROP_MASS_KG`` / ``_static_kinematics``).
 
 Quy uoc toa do: world, Y-up, met; yaw=0 di +Z, vector huong di =
 (sin yaw, 0, cos yaw); root y giu 0.0 (root la hinh chieu pelvis).
@@ -136,6 +142,16 @@ _FALLBACK_CONSTANTS = {
     "hand_max_slip_m": 0.005,
     "hand_friction": 0.75,
 }
+
+# Khoi luong prop TINH (GIA DINH CHUA DO — xem _static_kinematics).
+# Khong co so do khoi luong nao trong repo (ke ca prop-bible.md); cac
+# gia tri nay chi de thoa schema (mass_kg > 0), KHONG phai so do.
+_STATIC_PROP_MASS_KG = {
+    "PROP_CHAIR_01": 8.0,
+    "PROP_TABLE_01": 15.0,
+    "PROP_COFFEE_CUP_01": 0.3,
+}
+_STATIC_PROP_MASS_DEFAULT_KG = 1.0
 
 
 class TemplateError(ValueError):
@@ -422,6 +438,37 @@ def _secondary_motion() -> list:
         {"element": "hair", "stiffness": 0.25, "drag": 0.35,
          "follow_through_delay_sec": 0.1},
     ]
+
+
+def _static_kinematics(object_id: str, pivot_point: dict) -> dict:
+    """Khai joint cho mot prop TINH trong shot: khong xoay, khong dich.
+
+    joint_type "fixed", gioi han [0, 0] — goc prop giu 0 do trong suot
+    shot. Prop phai co initial/final_angle_deg = 0 trong metadata
+    props thi Rule 3 cua auditor moi kiem duoc (0 warning). Truc Y
+    (0, 1, 0) chi la truc quy uoc cho joint co dinh; min/max = 0/0
+    khang dinh vat khong quay quanh truc do.
+
+    CANH BAO mass_kg: KHONG co so do khoi luong nao trong repo (ke ca
+    prop-bible.md). Gia tri trong ``_STATIC_PROP_MASS_KG`` (ghe 8.0,
+    ban 15.0, coc 0.3 kg) va mac dinh 1.0 kg cho vat la deu la GIA
+    DINH hop ly de thoa schema (mass_kg > 0), KHONG phai so do — can
+    do / cap nhat truoc khi dung cho render chinh thuc.
+
+    Gioi han ngu nghia: joint fixed chi noi vat khong xoay trong shot
+    nay; no khong mo hinh quy dao vat sau khi duoc cam (vi du coc sau
+    grip): blueprint khong co position timeline cho prop.
+    """
+    return {
+        "object_id": object_id,
+        "joint_type": "fixed",
+        "axis": {"x": 0.0, "y": 1.0, "z": 0.0},
+        "pivot_point": dict(pivot_point),
+        "min_limit": 0,
+        "max_limit": 0,
+        "mass_kg": _STATIC_PROP_MASS_KG.get(
+            object_id, _STATIC_PROP_MASS_DEFAULT_KG),
+    }
 
 
 def _make_pose(pose_id: str, character_id: str, timestamp: float,
@@ -711,9 +758,22 @@ def _compute_walk(params: dict, tag: str, character_id: str,
              "initial_angle_deg": 0, "final_angle_deg": 0},
         ]
     else:
+        # Vat dich tinh (khong phai cua): khai joint co dinh [0, 0] cho
+        # target + goc 0/0 trong props de Rule 3 kiem duoc (0 warning).
+        # Pivot = diem dung truoc vat (end root): walk_segment khong
+        # nhan position cua target nen khong the lay dung vi tri khao
+        # sat cua prop; joint fixed chi khang dinh vat khong xoay
+        # trong shot nay (pivot cua joint fixed khong duoc auditor /
+        # compiler dung — chi pivot cua PROP_DOOR_01 revolute moi co
+        # nghia). Vi tri that cua prop nam o props cua scene (merge
+        # o composer), khong phai o day.
+        end_root = root_at(distance)
+        physics["object_kinematics"] = [
+            _static_kinematics(target_label, end_root)]
         props = [{"object_id": target_label,
                   "initial_state": "unchanged",
-                  "final_state": "unchanged"}]
+                  "final_state": "unchanged",
+                  "initial_angle_deg": 0, "final_angle_deg": 0}]
     return {"props": props, "pose_timeline": poses,
             "motion_timeline": [motion_approach, motion_recovery],
             "physics_constraints": physics, "duration_sec": _r4(duration)}
@@ -722,7 +782,29 @@ def _compute_walk(params: dict, tag: str, character_id: str,
 # ------------------------------------------------------------ sit_to_stand
 def _compute_sit(params: dict, tag: str, character_id: str,
                  environment_id: str, template: dict) -> dict:
-    """PROVISIONAL - CHUA DO: xem ghi chu o template sit_to_stand."""
+    """Dung len tu ghe: 3 phase lean_forward -> lift_off -> stabilize.
+
+    PROVISIONAL - CHUA DO: xem ghi chu o template sit_to_stand.
+    Cach chia phase (quy uoc, KHONG phai so do): tong 1.2 s chia deu
+    3 phase x 0.4 s; torso chi dung hang so hien co (ngoi 10 do ->
+    RISING 18 do -> dung 0 do; pose LIFTING giu 18 do vi than van
+    nghieng khi nhac khoi ghe); cao do vai/khuyu/tay cua 2 pose giua
+    deu lay dung bo RISING hien co (1.30/1.00/0.80); toc do 0.3/0.5
+    m/s tai dung cho ca 3 phase (lean_forward + lift_off dung hang
+    weight_transfer, stabilize dung hang preparation). Chan giu
+    nguyen, root y luon 0.0. Ghe khai joint co dinh [0, 0] (xem
+    ``_static_kinematics``); mass_kg ghe la GIA DINH chua do.
+
+    Anh xa ten phase sang enum cua schema (motion-event.schema.json
+    KHONG co lean_forward/lift_off/stabilize; pose.schema.json KHONG
+    co posture "rising"): lean_forward -> action_phase
+    "weight_transfer", lift_off -> "preparation", stabilize ->
+    "recovery"; pose LIFTING dung posture "leaning_forward". Ten
+    phase day du van nam trong motion_id (MOT_Sxx_01_LEAN_FORWARD /
+    _02_LIFT_OFF / _03_STABILIZE) va semantic. Muon dung ten phase
+    goc lam action_phase thi phai mo rong enum cua schema (ngoai
+    pham vi buoc nay).
+    """
     const = _constants(template)
     if "chair_position" not in params:
         raise TemplateError("sit_to_stand: thieu 'chair_position' (bat buoc)")
@@ -740,7 +822,7 @@ def _compute_sit(params: dict, tag: str, character_id: str,
         stand_z = chair_pos["z"] + float(const["stand_forward_m"])
     stand_z = _require_number(stand_z, "stand_target_z")
     chair_x, chair_z = chair_pos["x"], chair_pos["z"]
-    half = duration / 2.0
+    third = duration / 3.0
     lateral = float(const["foot_lateral_m"])
     floor_id = f"{environment_id}_FLOOR"
     # Chan giu nguyen vi tri trong suot qua trinh (khoi diem chua do).
@@ -749,17 +831,24 @@ def _compute_sit(params: dict, tag: str, character_id: str,
     seg_speed = abs(stand_z - chair_z) / duration if duration else 0.0
     # (root_z, torso_pitch, shoulder_y, elbow_y, hand_y, posture,
     #  weight, root_vel_z, summary)
+    # 4 pose / 3 phase: SITTING -> LEANING -> LIFTING -> STANDING.
+    # Root dich deu ve truoc (moi phase 1/3 quang duong); 2 pose giua
+    # deu nghieng 18 do + dung bo cao do RISING hien co.
+    third_z = (stand_z - chair_z) / 3.0
     stages = [
         (chair_z, float(const["sit_torso_pitch_deg"]), 1.15, 0.85, 0.70,
          "sitting", (0.5, 0.5), 0.0,
          "Seated on the chair; torso upright, feet planted, weight shared."),
-        ((chair_z + stand_z) / 2.0, float(const["rise_torso_pitch_deg"]),
+        (chair_z + third_z, float(const["rise_torso_pitch_deg"]),
          1.30, 1.00, 0.80, "leaning_forward", (0.4, 0.6), seg_speed,
-         "Rising: torso leans forward ~18 deg to shift weight over feet."),
+         "Leaning forward: torso pitches ~18 deg to shift weight over feet."),
+        (chair_z + 2 * third_z, float(const["rise_torso_pitch_deg"]),
+         1.30, 1.00, 0.80, "leaning_forward", (0.4, 0.6), seg_speed,
+         "Lifting off: torso still leaned ~18 deg while rising off the chair."),
         (stand_z, 0, 1.42, 1.12, 0.86, "standing", (0.5, 0.5), 0.0,
          "Standing upright in front of the chair; weight evenly distributed."),
     ]
-    suffixes = ("00_SITTING", "01_RISING", "02_STANDING")
+    suffixes = ("00_SITTING", "01_LEANING", "02_LIFTING", "03_STANDING")
     poses: list[dict] = []
     for idx, (root_z, torso_pitch, sh_y, el_y, hand_y, posture, weight,
               vel_z, summary) in enumerate(stages):
@@ -769,13 +858,13 @@ def _compute_sit(params: dict, tag: str, character_id: str,
             "right_shoulder": {
                 "position": {"x": _r4(chair_x + 0.21), "y": _r4(sh_y),
                              "z": _r4(root_z)},
-                "rotation": _euler(-5 if idx < 2 else 5, 0, -8),
+                "rotation": _euler(-5 if idx < 3 else 5, 0, -8),
                 "state": "relaxed"},
             "right_elbow": {
                 "position": {"x": _r4(chair_x + 0.25), "y": _r4(el_y),
                              "z": _r4(root_z + 0.02)},
-                "rotation": _euler(35 if idx < 2 else 12, 0, 0),
-                "state": "flexed" if idx < 2 else "relaxed"},
+                "rotation": _euler(35 if idx < 3 else 12, 0, 0),
+                "state": "flexed" if idx < 3 else "relaxed"},
             "right_hand": {
                 "position": {"x": _r4(chair_x + 0.28), "y": _r4(hand_y),
                              "z": _r4(root_z - 0.02)},
@@ -800,19 +889,19 @@ def _compute_sit(params: dict, tag: str, character_id: str,
         ]
         poses.append(_make_pose(
             f"POSE_{tag}_{suffixes[idx]}", character_id,
-            0.0 if idx == 0 else (half if idx == 1 else duration),
+            _r4(idx * third) if idx < 3 else duration,
             root, 0, _vec3(0.0, 0.0, vel_z),
-            posture, torso_pitch, 0, -2 if idx == 1 else 0, 0,
+            posture, torso_pitch, 0, -2 if idx in (1, 2) else 0, 0,
             weight[0], weight[1], joints, contacts, chair_id,
-            "neutral" if idx < 2 else "focused_neutral", summary))
-    motion_transfer = {
-        "motion_id": f"MOT_{tag}_01_WEIGHT_TRANSFER",
+            "neutral" if idx < 3 else "focused_neutral", summary))
+    motion_lean = {
+        "motion_id": f"MOT_{tag}_01_LEAN_FORWARD",
         "actor_id": character_id,
         "action_name": "sit_to_stand",
-        "action_phase": "weight_transfer",
+        "action_phase": "weight_transfer",  # phase lean_forward
         "sequence_index": 0,
         "start_time_sec": 0.0,
-        "end_time_sec": _r4(half),
+        "end_time_sec": _r4(third),
         "start_pose_id": poses[0]["pose_id"],
         "end_pose_id": poses[1]["pose_id"],
         "movement_direction": {"vector": {"x": 0.0, "y": 0.0, "z": 1.0},
@@ -825,25 +914,45 @@ def _compute_sit(params: dict, tag: str, character_id: str,
         "transition_condition": {"type": "pose_reached",
                                  "target_ref": poses[1]["pose_id"]},
     }
-    motion_stand = {
-        "motion_id": f"MOT_{tag}_02_RISE_TO_STAND",
+    motion_lift = {
+        "motion_id": f"MOT_{tag}_02_LIFT_OFF",
         "actor_id": character_id,
         "action_name": "sit_to_stand",
-        "action_phase": "preparation",
+        "action_phase": "preparation",  # phase lift_off
         "sequence_index": 1,
-        "start_time_sec": _r4(half),
-        "end_time_sec": _r4(duration),
+        "start_time_sec": _r4(third),
+        "end_time_sec": _r4(2 * third),
         "start_pose_id": poses[1]["pose_id"],
         "end_pose_id": poses[2]["pose_id"],
+        "movement_direction": {"vector": {"x": 0.0, "y": 0.0, "z": 1.0},
+                               "semantic": "lift_off_chair_and_rise"},
+        "curve": {"type": "ease_in_out"},
+        "speed": {"profile": "bell_curve",
+                  "magnitude_mps": _r4(const["weight_transfer_speed_mps"]),
+                  "peak_mps": _r4(const["weight_transfer_peak_mps"])},
+        "depends_on": [motion_lean["motion_id"]],
+        "transition_condition": {"type": "pose_reached",
+                                 "target_ref": poses[2]["pose_id"]},
+    }
+    motion_stabilize = {
+        "motion_id": f"MOT_{tag}_03_STABILIZE",
+        "actor_id": character_id,
+        "action_name": "sit_to_stand",
+        "action_phase": "recovery",  # phase stabilize
+        "sequence_index": 2,
+        "start_time_sec": _r4(2 * third),
+        "end_time_sec": _r4(duration),
+        "start_pose_id": poses[2]["pose_id"],
+        "end_pose_id": poses[3]["pose_id"],
         "movement_direction": {"vector": {"x": 0.0, "y": 0.0, "z": 1.0},
                                "semantic": "rise_to_standing_and_settle"},
         "curve": {"type": "ease_out"},
         "speed": {"profile": "decelerating",
                   "magnitude_mps": _r4(const["preparation_speed_mps"]),
                   "peak_mps": _r4(const["preparation_peak_mps"])},
-        "depends_on": [motion_transfer["motion_id"]],
+        "depends_on": [motion_lift["motion_id"]],
         "transition_condition": {"type": "pose_reached",
-                                 "target_ref": poses[2]["pose_id"]},
+                                 "target_ref": poses[3]["pose_id"]},
     }
     physics = {
         "physics_level": const["physics_level"],
@@ -871,12 +980,16 @@ def _compute_sit(params: dict, tag: str, character_id: str,
         "momentum_conservation": _momentum(const),
         "secondary_motion": _secondary_motion(),
     }
+    # Ghe tinh trong shot: joint co dinh [0, 0] tai dung chair_position
+    # + goc 0/0 trong props de Rule 3 kiem duoc (0 warning).
+    physics["object_kinematics"] = [_static_kinematics(chair_id, chair_pos)]
     props = [{"object_id": chair_id,
               "initial_state": "occupied",
               "final_state": "vacant",
+              "initial_angle_deg": 0, "final_angle_deg": 0,
               "position": dict(chair_pos)}]
     return {"props": props, "pose_timeline": poses,
-            "motion_timeline": [motion_transfer, motion_stand],
+            "motion_timeline": [motion_lean, motion_lift, motion_stabilize],
             "physics_constraints": physics, "duration_sec": _r4(duration)}
 
 
@@ -1126,6 +1239,7 @@ def _compute_reach(params: dict, tag: str, character_id: str,
         "object_id": target_id,
         "initial_state": state_before,
         "final_state": state_after,
+        "initial_angle_deg": 0, "final_angle_deg": 0,
         "position": dict(target_pos),
     }]
     if is_handle:
@@ -1197,8 +1311,14 @@ def _compute_reach(params: dict, tag: str, character_id: str,
         "momentum_conservation": _momentum(const),
         "secondary_motion": _secondary_motion(),
     }
-    if kinematics:
-        physics["object_kinematics"] = kinematics
+    if not is_handle:
+        # Vat dich tinh (khong phai tay nam): khai joint co dinh [0, 0]
+        # tai dung target_position + goc 0/0 trong props de Rule 3 kiem
+        # duoc (0 warning). Sau grip van giu fixed [0, 0]: blueprint
+        # khong co position timeline cho prop va khong co delta_angle_deg
+        # cho vat — quy dao tay sau grip KHONG duoc mo hinh o day.
+        kinematics = [_static_kinematics(target_id, target_pos)]
+    physics["object_kinematics"] = kinematics
     return {"props": props, "pose_timeline": poses,
             "motion_timeline": [motion_approach, motion_contact, motion_grip],
             "physics_constraints": physics, "duration_sec": _r4(duration)}

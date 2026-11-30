@@ -273,18 +273,35 @@ class SitToStandTests(unittest.TestCase):
             chair_position={"x": 0.0, "y": 0.45, "z": 0.0},
             chair_id="PROP_CHAIR_01", stand_target_z=0.35)
         poses = bp["pose_timeline"]
-        self.assertEqual(len(poses), 3)
+        self.assertEqual(len(poses), 4)
         self.assertEqual([p["body"]["posture"] for p in poses],
-                         ["sitting", "leaning_forward", "standing"])
-        self.assertEqual([p["timestamp_sec"] for p in poses], [0.0, 0.6, 1.2])
+                         ["sitting", "leaning_forward", "leaning_forward",
+                          "standing"])
+        self.assertEqual([p["timestamp_sec"] for p in poses],
+                         [0.0, 0.4, 0.8, 1.2])
         self.assertAlmostEqual(bp["metadata"]["duration_sec"], 1.2)
+        # Torso: chi dung hang so hien co (ngoi 10 -> RISING 18 -> 0).
+        self.assertEqual(
+            [p["body"]["torso_orientation"]["pitch"] for p in poses],
+            [10, 18, 18, 0])
         motions = bp["motion_timeline"]
-        self.assertEqual(len(motions), 2)
+        self.assertEqual(len(motions), 3)
+        # Ten phase lean_forward/lift_off/stabilize nam trong motion_id;
+        # action_phase lay gia tri enum gan nhat (schema khong co 3 ten
+        # do): weight_transfer / preparation / recovery.
+        self.assertEqual([m["motion_id"] for m in motions],
+                         ["MOT_S04_01_LEAN_FORWARD", "MOT_S04_02_LIFT_OFF",
+                          "MOT_S04_03_STABILIZE"])
         self.assertEqual([m["action_phase"] for m in motions],
-                         ["weight_transfer", "preparation"])
+                         ["weight_transfer", "preparation", "recovery"])
+        self.assertEqual(
+            [(m["start_time_sec"], m["end_time_sec"]) for m in motions],
+            [(0.0, 0.4), (0.4, 0.8), (0.8, 1.2)])
         self.assertEqual(motions[0]["speed"]["magnitude_mps"], 0.3)
         self.assertEqual(motions[0]["speed"]["peak_mps"], 0.5)
         self.assertEqual(motions[1]["speed"]["magnitude_mps"], 0.3)
+        self.assertEqual(motions[1]["speed"]["peak_mps"], 0.5)
+        self.assertEqual(motions[2]["speed"]["magnitude_mps"], 0.3)
         self.assertEqual(
             bp["physics_constraints"]["physics_level"], "M2")
         self.assertEqual(
@@ -293,9 +310,9 @@ class SitToStandTests(unittest.TestCase):
         # Lean contact: active khi ngoi, false sau khi dung.
         lean = [c for p in poses for c in p["contacts"]
                 if c["contact_type"] == "lean"]
-        self.assertEqual(len(lean), 3)
+        self.assertEqual(len(lean), 4)
         self.assertEqual([c["active"] for c in lean],
-                         [True, False, False])
+                         [True, False, False, False])
         self.assertTrue(all(c["target_object_id"] == "PROP_CHAIR_01"
                             for c in lean))
         # 'provisional' chi o template, KHONG duoc lot vao blueprint.
@@ -455,6 +472,145 @@ class BlueprintTests(unittest.TestCase):
             with self.subTest(shot=bp["metadata"]["shot_id"],
                               poses=len(bp["pose_timeline"])):
                 _assert_clean(self, bp)
+
+
+class StaticKinematicsTests(unittest.TestCase):
+    """Phase 3 Buoc 1: build_blueprint tu khai object_kinematics cho
+    moi prop cua shot (tinh [0, 0] cho ghe/ban/coc; giu nguyen logic
+    cu cho cua/tay nam) + props co initial/final_angle_deg = 0, de
+    audit Rule 3 het warning. mass_kg prop tinh la GIA DINH chua do.
+    """
+
+    def _warnings_of(self, audit):
+        return [v for v in audit.get("violations", [])
+                if v.get("severity") == "warning"]
+
+    def _assert_audit_zero_warnings(self, bp):
+        errors = validate_mod.validate_instance(bp, SCHEMA_DIR)
+        self.assertEqual(errors, [], f"schema errors: {errors}")
+        audit = auditor_mod.audit_blueprint(bp)
+        self.assertEqual(
+            _errors_of(audit), [],
+            f"audit errors: {json.dumps(audit, indent=1)}")
+        self.assertTrue(audit["passed"])
+        self.assertEqual(
+            self._warnings_of(audit), [],
+            f"audit warnings: {json.dumps(audit, indent=1)}")
+
+    def test_walk_static_target_fixed_kinematics(self):
+        bp = loader.build_walk_segment(
+            shot_id="SCENE_001_SHOT_004", distance_m=2.9,
+            start_x=0.0, start_z=0.0, yaw_deg=0.0,
+            target_label="PROP_TABLE_01")
+        kinematics = bp["physics_constraints"]["object_kinematics"]
+        self.assertEqual(len(kinematics), 1)
+        entry = kinematics[0]
+        self.assertEqual(entry["object_id"], "PROP_TABLE_01")
+        self.assertEqual(entry["joint_type"], "fixed")
+        self.assertEqual(entry["axis"], {"x": 0.0, "y": 1.0, "z": 0.0})
+        # Pivot = diem dung truoc vat (loader khong nhan position cua
+        # target trong walk_segment); khong phai vi tri khao sat cua ban.
+        self.assertEqual(entry["pivot_point"],
+                         {"x": 0.0, "y": 0.0, "z": 2.9})
+        self.assertEqual((entry["min_limit"], entry["max_limit"]), (0, 0))
+        self.assertEqual(entry["mass_kg"], 15.0)
+        prop = bp["metadata"]["environment_state"]["props"][0]
+        self.assertEqual(prop["object_id"], "PROP_TABLE_01")
+        self.assertEqual(prop["initial_angle_deg"], 0)
+        self.assertEqual(prop["final_angle_deg"], 0)
+        self._assert_audit_zero_warnings(bp)
+
+    def test_walk_door_kinematics_unchanged(self):
+        bp = loader.build_walk_segment(
+            shot_id="SCENE_001_SHOT_001", distance_m=1.35,
+            start_x=0.0, start_z=-0.35, yaw_deg=0.0)
+        kinematics = bp["physics_constraints"]["object_kinematics"]
+        self.assertEqual(len(kinematics), 1)
+        entry = kinematics[0]
+        self.assertEqual(entry["object_id"], "PROP_DOOR_01")
+        self.assertEqual(entry["joint_type"], "revolute")
+        self.assertEqual((entry["min_limit"], entry["max_limit"]),
+                         (0, 105))
+        self.assertEqual(entry["mass_kg"], 22.0)
+        self._assert_audit_zero_warnings(bp)
+
+    def test_sit_chair_fixed_kinematics(self):
+        bp = loader.build_sit_to_stand(
+            shot_id="SCENE_001_SHOT_004",
+            chair_position={"x": 0.0, "y": 0.45, "z": -0.61},
+            chair_id="PROP_CHAIR_01")
+        kinematics = bp["physics_constraints"]["object_kinematics"]
+        self.assertEqual(len(kinematics), 1)
+        entry = kinematics[0]
+        self.assertEqual(entry["object_id"], "PROP_CHAIR_01")
+        self.assertEqual(entry["joint_type"], "fixed")
+        self.assertEqual(entry["axis"], {"x": 0.0, "y": 1.0, "z": 0.0})
+        self.assertEqual(entry["pivot_point"],
+                         {"x": 0.0, "y": 0.45, "z": -0.61})
+        self.assertEqual((entry["min_limit"], entry["max_limit"]), (0, 0))
+        self.assertEqual(entry["mass_kg"], 8.0)
+        prop = bp["metadata"]["environment_state"]["props"][0]
+        self.assertEqual(prop["initial_angle_deg"], 0)
+        self.assertEqual(prop["final_angle_deg"], 0)
+        self.assertEqual(prop["initial_state"], "occupied")
+        self.assertEqual(prop["final_state"], "vacant")
+        self._assert_audit_zero_warnings(bp)
+
+    def test_reach_static_target_fixed_kinematics(self):
+        bp = loader.build_reach_and_grasp(
+            shot_id="SCENE_001_SHOT_004",
+            target_object_id="PROP_COFFEE_CUP_01",
+            target_position={"x": 0.35, "y": 0.98, "z": 3.2},
+            target_state_before="on_table",
+            target_state_after="held_in_hand")
+        kinematics = bp["physics_constraints"]["object_kinematics"]
+        self.assertEqual(len(kinematics), 1)
+        entry = kinematics[0]
+        self.assertEqual(entry["object_id"], "PROP_COFFEE_CUP_01")
+        self.assertEqual(entry["joint_type"], "fixed")
+        self.assertEqual(entry["pivot_point"],
+                         {"x": 0.35, "y": 0.98, "z": 3.2})
+        self.assertEqual((entry["min_limit"], entry["max_limit"]), (0, 0))
+        self.assertEqual(entry["mass_kg"], 0.3)
+        prop = bp["metadata"]["environment_state"]["props"][0]
+        self.assertEqual(prop["initial_angle_deg"], 0)
+        self.assertEqual(prop["final_angle_deg"], 0)
+        # Sau grip van giu fixed [0, 0]: blueprint khong co position
+        # timeline cho prop / delta_angle_deg cho coc.
+        self.assertNotIn("delta_angle_deg",
+                         json.dumps(bp["motion_timeline"]))
+        self._assert_audit_zero_warnings(bp)
+
+    def test_reach_unknown_static_target_default_mass(self):
+        bp = loader.build_reach_and_grasp(
+            shot_id="SCENE_001_SHOT_004",
+            target_object_id="PROP_MUG_01",
+            target_position={"x": 0.5, "y": 1.0, "z": 1.2},
+            target_state_before="on_table",
+            target_state_after="in_hand")
+        entry = bp["physics_constraints"]["object_kinematics"][0]
+        self.assertEqual(entry["joint_type"], "fixed")
+        self.assertEqual(entry["mass_kg"], 1.0)
+        self._assert_audit_zero_warnings(bp)
+
+    def test_reach_handle_kinematics_unchanged(self):
+        bp = loader.build_reach_and_grasp(
+            shot_id="SCENE_001_SHOT_004",
+            target_object_id="PROP_DOOR_HANDLE_01",
+            target_position={"x": 0.35, "y": 1.02, "z": 1.56},
+            target_state_before="neutral_horizontal",
+            target_state_after="depressed_unlatched")
+        by_id = {k["object_id"]: k for k in
+                 bp["physics_constraints"]["object_kinematics"]}
+        self.assertEqual(set(by_id), {"PROP_DOOR_HANDLE_01", "PROP_DOOR_01"})
+        handle = by_id["PROP_DOOR_HANDLE_01"]
+        self.assertEqual(handle["joint_type"], "revolute")
+        self.assertEqual((handle["min_limit"], handle["max_limit"]),
+                         (-45, 0))
+        self.assertEqual(handle["mass_kg"], 0.4)
+        self.assertEqual(handle["latch_release_angle_deg"], -35)
+        self.assertEqual(by_id["PROP_DOOR_01"]["mass_kg"], 22.0)
+        self._assert_audit_zero_warnings(bp)
 
 
 if __name__ == "__main__":

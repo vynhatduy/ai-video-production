@@ -26,12 +26,12 @@
         "physics": {
           "status": "PASS",
           "errors": 0,
-          "warnings": 1,
+          "warnings": 0,
           "metrics": {
             "checked_prop_contacts": 1,
             "max_contact_distance_m": 0.0,
             "max_delta_v_per_frame_mps": 0.2917,
-            "max_implied_accel_mps2": 0.4862,
+            "max_implied_accel_mps2": 0.7293,
             "max_linear_accel_limit_mps2": 4.5,
             "contact_tolerance_m": 0.1,
             "max_delta_v_per_frame_limit_mps": 2.5
@@ -59,7 +59,7 @@
         "physics": {
           "status": "PASS",
           "errors": 0,
-          "warnings": 1,
+          "warnings": 0,
           "metrics": {
             "checked_prop_contacts": 0,
             "max_contact_distance_m": null,
@@ -92,7 +92,7 @@
         "physics": {
           "status": "PASS",
           "errors": 0,
-          "warnings": 1,
+          "warnings": 0,
           "metrics": {
             "checked_prop_contacts": 2,
             "max_contact_distance_m": 0.0,
@@ -119,7 +119,9 @@
         "warnings": 0,
         "delta_v_mps": 0.0,
         "position_delta_m": 0.0,
-        "prop_angle_deltas_deg": {}
+        "prop_angle_deltas_deg": {
+          "PROP_CHAIR_01": 0.0
+        }
       }
     },
     {
@@ -146,5 +148,5 @@
   "total_frames": 138,
   "shot_count": 3,
   "overall_status": "PASS",
-  "generated_at": "2026-11-30T07:12:38.880076+00:00"
+  "generated_at": "2026-11-30T08:07:19.869919+00:00"
 }

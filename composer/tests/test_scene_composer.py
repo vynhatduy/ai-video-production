@@ -161,12 +161,11 @@ class ExampleSceneTests(unittest.TestCase):
                 _errors_of(audit), [],
                 f"audit errors: {json.dumps(audit, indent=1)}")
             self.assertTrue(audit["passed"])
-            # Chi con warning Rule 3: khong co object_kinematics nao
-            # (template chi khai kinematics cho cua/tay nam; ghe/ban/coc
-            # la prop cung khong co joint limit de kiem tra).
+            # Phase 3: build_blueprint tu khai object_kinematics cho moi
+            # prop (tinh [0,0] cho ghe/ban/coc, khoang hop le cho cua/tay
+            # nam) nen audit dat 0 warning.
             warnings = _warnings_of(audit)
-            self.assertEqual(len(warnings), 1)
-            self.assertIn("No object_kinematics", warnings[0]["message"])
+            self.assertEqual(warnings, [], f"audit warnings: {warnings}")
 
 
 class ScriptErrorTests(unittest.TestCase):

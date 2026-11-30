@@ -14,25 +14,36 @@
   "segments": [
     {
       "sequence_index": 0,
-      "motion_id": "MOT_S01_01_WEIGHT_TRANSFER",
+      "motion_id": "MOT_S01_01_LEAN_FORWARD",
       "action_name": "sit_to_stand",
       "action_phase": "weight_transfer",
       "start_time_sec": 0.0,
-      "end_time_sec": 0.6,
+      "end_time_sec": 0.4,
       "start_frame": 0,
-      "end_frame": 14,
-      "prompt": "Initial state: Seated on the chair; torso upright, feet planted, weight shared. sit to stand — weight_transfer phase (0.00s–0.60s): shift weight forward over feet. Posture changes from sitting to leaning_forward; root moves from (0.00, 0.00, -0.61) to (0.00, 0.00, -0.43). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile bell_curve (0.3 m/s, peak 0.5 m/s). Rising: torso leans forward ~18 deg to shift weight over feet."
+      "end_frame": 10,
+      "prompt": "Initial state: Seated on the chair; torso upright, feet planted, weight shared. sit to stand — weight_transfer phase (0.00s–0.40s): shift weight forward over feet. Posture changes from sitting to leaning_forward; root moves from (0.00, 0.00, -0.61) to (0.00, 0.00, -0.49). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile bell_curve (0.3 m/s, peak 0.5 m/s). Leaning forward: torso pitches ~18 deg to shift weight over feet."
     },
     {
       "sequence_index": 1,
-      "motion_id": "MOT_S01_02_RISE_TO_STAND",
+      "motion_id": "MOT_S01_02_LIFT_OFF",
       "action_name": "sit_to_stand",
       "action_phase": "preparation",
-      "start_time_sec": 0.6,
+      "start_time_sec": 0.4,
+      "end_time_sec": 0.8,
+      "start_frame": 10,
+      "end_frame": 19,
+      "prompt": "sit to stand — preparation phase (0.40s–0.80s): lift off chair and rise. Posture changes from leaning_forward to leaning_forward; root moves from (0.00, 0.00, -0.49) to (0.00, 0.00, -0.38). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile bell_curve (0.3 m/s, peak 0.5 m/s). Lifting off: torso still leaned ~18 deg while rising off the chair."
+    },
+    {
+      "sequence_index": 2,
+      "motion_id": "MOT_S01_03_STABILIZE",
+      "action_name": "sit_to_stand",
+      "action_phase": "recovery",
+      "start_time_sec": 0.8,
       "end_time_sec": 1.2,
-      "start_frame": 14,
+      "start_frame": 19,
       "end_frame": 28,
-      "prompt": "sit to stand — preparation phase (0.60s–1.20s): rise to standing and settle. Posture changes from leaning_forward to standing; root moves from (0.00, 0.00, -0.43) to (0.00, 0.00, -0.26). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile decelerating (0.3 m/s, peak 0.5 m/s). Standing upright in front of the chair; weight evenly distributed."
+      "prompt": "sit to stand — recovery phase (0.80s–1.20s): rise to standing and settle. Posture changes from leaning_forward to standing; root moves from (0.00, 0.00, -0.38) to (0.00, 0.00, -0.26). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_01_FLOOR. Speed profile decelerating (0.3 m/s, peak 0.5 m/s). Standing upright in front of the chair; weight evenly distributed."
     }
   ],
   "negative_prompt": "No foot sliding: the left_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). No foot sliding: the right_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). Do not let any body part interpenetrate the environment or props: keep the torso clear of the door (minimum clearance 0.05 m) and never show limbs passing through solid surfaces. Do not teleport the character: the root must follow the root_trajectory continuously, with no jumps between keyframes.",

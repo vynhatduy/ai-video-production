@@ -22,13 +22,13 @@
           "object_id": "PROP_COFFEE_CUP_01",
           "initial_state": "on_table",
           "final_state": "held_in_hand",
+          "initial_angle_deg": 0,
+          "final_angle_deg": 0,
           "position": {
             "x": 0.35,
             "y": 0.98,
             "z": 3.2
-          },
-          "initial_angle_deg": 0,
-          "final_angle_deg": 0
+          }
         },
         {
           "object_id": "PROP_TABLE_01",
@@ -845,6 +845,25 @@
         "stiffness": 0.25,
         "drag": 0.35,
         "follow_through_delay_sec": 0.1
+      }
+    ],
+    "object_kinematics": [
+      {
+        "object_id": "PROP_COFFEE_CUP_01",
+        "joint_type": "fixed",
+        "axis": {
+          "x": 0.0,
+          "y": 1.0,
+          "z": 0.0
+        },
+        "pivot_point": {
+          "x": 0.35,
+          "y": 0.98,
+          "z": 3.2
+        },
+        "min_limit": 0,
+        "max_limit": 0,
+        "mass_kg": 0.3
       }
     ]
   },
