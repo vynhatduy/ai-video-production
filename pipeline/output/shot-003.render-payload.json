@@ -1,0 +1,444 @@
+{
+  "global_scene_lock": {
+    "shot_id": "SCENE_001_SHOT_003",
+    "scene_id": "SCENE_001",
+    "source_blueprint_id": "MB_SCENE_001_SHOT_003",
+    "schema_version": "1.1.0",
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "role": "primary",
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "lighting_preset": "indoor_neutral_daylight",
+    "time_of_day": "morning",
+    "props": {
+      "PROP_DOOR_01": {
+        "object_id": "PROP_DOOR_01",
+        "initial_state": "open",
+        "final_state": "open",
+        "initial_angle_deg": 75,
+        "final_angle_deg": 85,
+        "position": {
+          "x": -0.45,
+          "y": 0.0,
+          "z": 1.6
+        }
+      },
+      "PROP_DOOR_HANDLE_01": {
+        "object_id": "PROP_DOOR_HANDLE_01",
+        "initial_state": "depressed_unlatched",
+        "final_state": "depressed_unlatched",
+        "initial_angle_deg": -40,
+        "final_angle_deg": -40,
+        "position": {
+          "x": 0.35,
+          "y": 1.02,
+          "z": 1.56
+        }
+      }
+    },
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "eye_level",
+      "movement": "tracking",
+      "lens_mm": 35
+    },
+    "continuity_type": "continuous",
+    "duration_sec": 2.0,
+    "fps": 24,
+    "target_models": [
+      "kling",
+      "runway",
+      "wan",
+      "controlnet-video"
+    ]
+  },
+  "temporal_phase_prompts": [
+    {
+      "motion_id": "MOT_S03_01_STEP_THROUGH_THRESHOLD",
+      "action_name": "step_through_door",
+      "action_phase": "swing",
+      "sequence_index": 0,
+      "start_time_sec": 0.0,
+      "end_time_sec": 1.0,
+      "start_frame": 0,
+      "end_frame": 24,
+      "start_pose_id": "POSE_S03_00_START",
+      "end_pose_id": "POSE_S03_02_STEP_LANDED",
+      "prompt": "Initial state: Door pushed open to 75 degrees; left foot steps forward to threshold with forward momentum ready for Shot 03. step through door — swing phase (0.00s–1.00s): step through threshold right foot forward. Posture changes from stepping_through to stepping_through; root moves from (0.04, 0.00, 1.28) to (0.04, 0.00, 2.00). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_hand in push contact with PROP_DOOR_HANDLE_01 (grip_strength 0.6). Speed profile bell_curve (0.72 m/s, peak 1.1 m/s). Right foot planted inside the room past the threshold; weight transferred onto the right foot, hand still on the handle.",
+      "initial_state_cue": "Door pushed open to 75 degrees; left foot steps forward to threshold with forward momentum ready for Shot 03."
+    },
+    {
+      "motion_id": "MOT_S03_02_CONTACT_RELEASE",
+      "action_name": "step_through_door",
+      "action_phase": "release",
+      "sequence_index": 1,
+      "start_time_sec": 1.0,
+      "end_time_sec": 1.4,
+      "start_frame": 24,
+      "end_frame": 34,
+      "start_pose_id": "POSE_S03_02_STEP_LANDED",
+      "end_pose_id": "POSE_S03_03_RELEASED",
+      "prompt": "step through door — release phase (1.00s–1.40s): contact release right hand off handle to natural walk. Posture changes from stepping_through to walking; root moves from (0.04, 0.00, 2.00) to (0.04, 0.00, 2.08). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile decelerating (1.7 m/s, peak 2.2 m/s). Right hand released from the handle (grip 0.0) and returned to a natural walking position beside the body."
+    },
+    {
+      "motion_id": "MOT_S03_03_DOOR_INERTIA_SWING",
+      "action_name": "step_through_door",
+      "action_phase": "follow_through",
+      "sequence_index": 2,
+      "start_time_sec": 1.4,
+      "end_time_sec": 2.0,
+      "start_frame": 34,
+      "end_frame": 48,
+      "start_pose_id": "POSE_S03_03_RELEASED",
+      "end_pose_id": "POSE_S03_04_END",
+      "prompt": "step through door — follow_through phase (1.40s–2.00s): door inertia swing 75 to 85 deg decelerating. Posture changes from walking to walking; root moves from (0.04, 0.00, 2.08) to (0.04, 0.00, 2.15). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile decelerating (0.12 m/s, peak 0.2 m/s, angular velocity 16.7 deg/s). PROP_DOOR_01 changes from open to open (rotates by 10 degrees). Left foot stepped forward inside the room; door swung to 85 deg on inertia and settled; character walking clear of the doorway."
+    }
+  ],
+  "spatial_control_tracks": {
+    "root_trajectory": [
+      {
+        "timestamp_sec": 0.0,
+        "frame": 0,
+        "position": {
+          "x": 0.04,
+          "y": 0.0,
+          "z": 1.28
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": -6,
+          "roll": 0
+        }
+      },
+      {
+        "timestamp_sec": 0.5,
+        "frame": 12,
+        "position": {
+          "x": 0.04,
+          "y": 0.0,
+          "z": 1.55
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": -3,
+          "roll": 0
+        }
+      },
+      {
+        "timestamp_sec": 1.0,
+        "frame": 24,
+        "position": {
+          "x": 0.04,
+          "y": 0.0,
+          "z": 2.0
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": -2,
+          "roll": 0
+        }
+      },
+      {
+        "timestamp_sec": 1.4,
+        "frame": 34,
+        "position": {
+          "x": 0.04,
+          "y": 0.0,
+          "z": 2.08
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        }
+      },
+      {
+        "timestamp_sec": 2.0,
+        "frame": 48,
+        "position": {
+          "x": 0.04,
+          "y": 0.0,
+          "z": 2.15
+        },
+        "orientation": {
+          "pitch": 0,
+          "yaw": 0,
+          "roll": 0
+        }
+      }
+    ],
+    "prop_angle_tracks": {
+      "PROP_DOOR_01": [
+        {
+          "timestamp_sec": 0.0,
+          "frame": 0,
+          "angle_deg": 75
+        },
+        {
+          "timestamp_sec": 2.0,
+          "frame": 48,
+          "angle_deg": 85
+        }
+      ],
+      "PROP_DOOR_HANDLE_01": [
+        {
+          "timestamp_sec": 0.0,
+          "frame": 0,
+          "angle_deg": -40
+        }
+      ]
+    },
+    "contact_tracks": {
+      "CNT_S03_LFOOT_FLOOR": [
+        {
+          "timestamp_sec": 0.0,
+          "frame": 0,
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.12,
+            "y": 0.0,
+            "z": 1.38
+          },
+          "active": true
+        },
+        {
+          "timestamp_sec": 0.5,
+          "frame": 12,
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.12,
+            "y": 0.0,
+            "z": 1.38
+          },
+          "active": true
+        },
+        {
+          "timestamp_sec": 1.0,
+          "frame": 24,
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.12,
+            "y": 0.0,
+            "z": 1.38
+          },
+          "active": true
+        },
+        {
+          "timestamp_sec": 1.4,
+          "frame": 34,
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.12,
+            "y": 0.0,
+            "z": 1.38
+          },
+          "active": true
+        },
+        {
+          "timestamp_sec": 2.0,
+          "frame": 48,
+          "body_part": "left_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": -0.12,
+            "y": 0.0,
+            "z": 2.25
+          },
+          "active": true
+        }
+      ],
+      "CNT_S03_RFOOT_FLOOR": [
+        {
+          "timestamp_sec": 0.0,
+          "frame": 0,
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 1.08
+          },
+          "active": true
+        },
+        {
+          "timestamp_sec": 0.5,
+          "frame": 12,
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.12,
+            "z": 1.7
+          },
+          "active": false
+        },
+        {
+          "timestamp_sec": 1.0,
+          "frame": 24,
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.05
+          },
+          "active": true
+        },
+        {
+          "timestamp_sec": 1.4,
+          "frame": 34,
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.05
+          },
+          "active": true
+        },
+        {
+          "timestamp_sec": 2.0,
+          "frame": 48,
+          "body_part": "right_foot",
+          "target_object_id": "ENV_OFFICE_HALLWAY_FLOOR",
+          "contact_type": "ground_support",
+          "contact_point": {
+            "x": 0.14,
+            "y": 0.0,
+            "z": 2.05
+          },
+          "active": true
+        }
+      ],
+      "CNT_S03_RHAND_HANDLE": [
+        {
+          "timestamp_sec": 0.0,
+          "frame": 0,
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "push",
+          "contact_point": {
+            "x": -0.24,
+            "y": 0.98,
+            "z": 2.37
+          },
+          "active": true,
+          "grip_strength": 0.6
+        },
+        {
+          "timestamp_sec": 0.5,
+          "frame": 12,
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "push",
+          "contact_point": {
+            "x": -0.24,
+            "y": 0.98,
+            "z": 2.37
+          },
+          "active": true,
+          "grip_strength": 0.6
+        },
+        {
+          "timestamp_sec": 1.0,
+          "frame": 24,
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "push",
+          "contact_point": {
+            "x": -0.24,
+            "y": 0.98,
+            "z": 2.37
+          },
+          "active": true,
+          "grip_strength": 0.6
+        },
+        {
+          "timestamp_sec": 1.4,
+          "frame": 34,
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "push",
+          "contact_point": {
+            "x": 0.28,
+            "y": 0.9,
+            "z": 1.95
+          },
+          "active": false,
+          "grip_strength": 0.0
+        },
+        {
+          "timestamp_sec": 2.0,
+          "frame": 48,
+          "body_part": "right_hand",
+          "target_object_id": "PROP_DOOR_HANDLE_01",
+          "contact_type": "push",
+          "contact_point": {
+            "x": 0.28,
+            "y": 0.88,
+            "z": 2.2
+          },
+          "active": false,
+          "grip_strength": 0.0
+        }
+      ]
+    }
+  },
+  "physics_negative_constraints": [
+    {
+      "constraint": "Do not let the right_hand pass through or penetrate PROP_DOOR_HANDLE_01: while the grip is active the hand must stay visibly in contact with the handle surface, never clipping through it or floating detached from it (grip_strength 0.6).",
+      "reason": "Contact is active with a locked grip; penetration or detachment would break the hand-handle interaction established by the blueprint.",
+      "source": "CNT_S03_RHAND_HANDLE"
+    },
+    {
+      "constraint": "No foot sliding: the left_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m).",
+      "reason": "Planted feet anchor the character's balance; sliding feet would break the no-slip contact constraint and the weight-transfer continuity.",
+      "source": "CNT_S03_LFOOT_FLOOR"
+    },
+    {
+      "constraint": "No foot sliding: the right_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m).",
+      "reason": "Planted feet anchor the character's balance; sliding feet would break the no-slip contact constraint and the weight-transfer continuity.",
+      "source": "CNT_S03_RFOOT_FLOOR"
+    },
+    {
+      "constraint": "Do not let PROP_DOOR_01 slam shut or close on its own: the door must only rotate on its hinge within [0, 105] degrees, following the keyframed angle track from 75 to 85 degrees, and must never swing back, snap closed, or detach from its hinge.",
+      "reason": "The door is hinge-constrained with inertia and damping; an unmotivated slam would violate momentum conservation and the door's kinematic limits.",
+      "source": "PROP_DOOR_01"
+    },
+    {
+      "constraint": "Do not let PROP_DOOR_HANDLE_01 snap back on its own: the lever must only rotate on its hinge within [-45, 0] degrees, following the keyframed angle track from -40 to -40 degrees, and must never spring back past its rest position or detach.",
+      "reason": "The door is hinge-constrained with inertia and damping; an unmotivated slam would violate momentum conservation and the door's kinematic limits.",
+      "source": "PROP_DOOR_HANDLE_01"
+    },
+    {
+      "constraint": "Do not let any body part interpenetrate the environment or props: keep the torso clear of the door (minimum clearance 0.05 m) and never show limbs passing through solid surfaces.",
+      "reason": "The blueprint requires prevent_interpenetration and body_self_collision for the whole shot.",
+      "source": "physics_constraints.collisions"
+    },
+    {
+      "constraint": "Do not teleport the character: the root must follow the root_trajectory continuously, with no jumps between keyframes.",
+      "reason": "Momentum conservation requires velocity continuity across phases (preserve_velocity_across_phases).",
+      "source": "physics_constraints.momentum_conservation"
+    }
+  ]
+}
