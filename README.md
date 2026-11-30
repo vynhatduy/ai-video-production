@@ -32,6 +32,14 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Multi-Shot Sequence Orchestrator: `pipeline/orchestrate_sequence.py` — chạy toàn chuỗi Shot 01→02→03 (validate schema, audit vật lý, sinh handoff khớp strict 100%, biên dịch payload, xuất request Kling/Wan) và ghi `pipeline/output/sequence-manifest.json` (tổng 6,2 s, 149 frame, SEQUENCE PASS).
 - Toàn suite 114 test pass; VERSION 1.2.0. Push CHƯA xong — user push thủ công từ terminal (xem `TASK.md`).
 
+## Phase 2 — đã xong (v1.4.0, 2026-11-30, chưa push)
+
+- Motion Library (`motion-library/`): 3 template tham số hóa — `walk_segment` (M2, tách từ Shot 01), `sit_to_stand` (M2, **PROVISIONAL — CHƯA ĐO**, chỉ dùng cho prototype), `reach_and_grasp` (M3, tay phải, tách từ 3 phase đầu Shot 02) — + `library_loader.py` (stdlib only: `list_templates` / `load_template` / `render_template` / `build_blueprint`); 24 test.
+- Scene Composer (`composer/`): `compose_scene(script_path, output_dir=None, model="both")` ghép nhiều template thành một scene liên tục qua handoff — suy params start từ handoff, delta-shift cứng ≤ 0.05 m / 5° (vượt thì `ComposerError`), ghi đè `pose[0]` bằng handoff start pose để khớp strict 100%. Ví dụ `composer/examples/office-coffee-break.script.json` (SCENE_002: ngồi dậy 1.2 s → đi 2.9 m → cầm cốc; tổng 5.75 s / 138 frame): COMPOSE PASS, validate 0 lỗi, audit 0 error, 2 handoff `strict_match=true`, Δv = 0.0 m/s; output mẫu trong `composer/output/SCENE_002/`.
+- Renderer Real AI Frames + HUD: `render-ffmpeg --frames-dir <dir>/shot-001/frame_0000.png...` ghép frame thật (kiểm tra đủ/thiếu frame theo `tl.frames_for()`; thiếu frame giữa → lỗi liệt kê đúng file, fail-fast trước ffmpeg) và `--hud-overlay none|static|dynamic` (static = drawtext, dynamic = composite Pillow). 19 test.
+- Unified CLI thêm subcommand thứ 10 `compose` (xem mục dưới). Toàn suite 316 test (315 pass + 1 skip), exit 0.
+- Lưu ý mở: audit chuỗi mẫu còn 1 warning/shot (Rule 3: ghế/bàn/cốc không có `object_kinematics`); `sit_to_stand` chưa đo, chỉ dùng cho prototype.
+
 ## Dựng video cục bộ: xem trước rồi mới render (FFmpeg, không gọi API cloud)
 
 ```bash
@@ -50,9 +58,9 @@ bash pipeline/output/render_local_ffmpeg.sh   # script độc lập, chạy đư
 - Nối chuỗi dùng `-c copy` khi các shot cùng codec/độ phân giải/fps/pix_fmt (kiểm bằng ffprobe), lệch thì tự nén lại và ghi vào `render-report.json`. Không có ffmpeg: chỉ xuất frame + script.
 - Adapter cloud (Wan/Kling) vẫn còn trong repo, chỉ dùng khi yêu cầu rõ. File sinh ra trong `pipeline/output/` không commit.
 
-## Unified CLI: một `cli.py`, 9 subcommand (v1.3.0)
+## Unified CLI: một `cli.py`, 10 subcommand (v1.4.0)
 
-Cloud pipeline + dựng cục bộ FFmpeg chung một entry point (gộp từ CLI 6 lệnh cloud vòng 4 và CLI 3 lệnh local Preview-Before-Render; giữ nguyên hành vi cả 2 bên). Các lệnh dưới đây đều đã chạy thử thật:
+Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer chung một entry point (gộp từ CLI 6 lệnh cloud vòng 4 và CLI 3 lệnh local Preview-Before-Render, thêm `compose` ở Phase 2; giữ nguyên hành vi các lệnh cũ). Các lệnh dưới đây đều đã chạy thử thật:
 
 ```bash
 # Cloud: validate / audit / handoff / compile / sequence / render
@@ -66,21 +74,28 @@ Cloud pipeline + dựng cục bộ FFmpeg chung một entry point (gộp từ CL
 .venv/bin/python cli.py preview pipeline/output/sequence-manifest.json -o pipeline/output/sequence-preview.html
 .venv/bin/python cli.py approve pipeline/output/sequence-manifest.json
 .venv/bin/python cli.py render-ffmpeg pipeline/output/sequence-manifest.json --output-dir pipeline/output/video [--script-only] [--bo-qua-duyet]
+# Scene Composer: ghep scene-script thanh blueprint chain + manifest (mac dinh: composer/output/<scene_id>)
+.venv/bin/python cli.py compose composer/examples/office-coffee-break.script.json
+.venv/bin/python cli.py compose composer/examples/office-coffee-break.script.json --models kling --output-dir /tmp/coffee-kling
 ```
 
 - `handoff` dùng `--target-id` (alias `--next-shot-id` tương thích `handoff_transformer.main`); `--bootstrap` ghi thêm bootstrap blueprint. Handoff sinh ra byte-identical file ví dụ đã commit.
 - `render` mặc định dry-run (không gọi mạng); `--live` mới gửi thật (cần `*_API_KEY` + `*_API_BASE_URL`).
-- Exit code: 0 ok; 1 lỗi nghiệp vụ (schema-invalid, audit có error, sequence FAIL, render request thiếu/report FAIL); 2 lỗi dùng/thiếu file/JSON hỏng/model sai/thiếu flag; 3 chỉ render-ffmpeg chưa duyệt; 4 chỉ render-ffmpeg lỗi render. Xem `python3 cli.py --help`.
+- `compose` không có `--dry-run`; `--models kling wan` (mặc định cả hai = `both`) passthrough sang `compose_scene`; `--output-dir` mặc định `composer/output/<scene_id>` lấy từ script. Lệnh mẫu đầu tiên chạy thật: COMPOSE PASS — 3 shot, 138 frame, 5.75 s → `composer/output/SCENE_002/`.
+- Exit code: 0 ok; 1 lỗi nghiệp vụ (schema-invalid, audit có error, sequence FAIL, render request thiếu/report FAIL, compose hình học/handoff FAIL); 2 lỗi dùng/thiếu file/JSON hỏng/model sai/thiếu flag/compose script lỗi (thiếu field, template không tồn tại, shot_id sai pattern); 3 chỉ render-ffmpeg chưa duyệt; 4 chỉ render-ffmpeg lỗi render. Xem `python3 cli.py --help`.
 
 ## Cách chạy validation / test
 
 ```bash
-# Toàn bộ test theo từng suite (thư mục có gạch ngang nên discover -t . không dùng được):
+# Toàn bộ test theo từng suite (thư mục có gạch ngang nên discover -t . không dùng được; đủ 8 thư mục):
+.venv/bin/python -m unittest discover -s tests -t tests
 .venv/bin/python -m unittest discover -s continuity-engine/tests -t continuity-engine/tests
+.venv/bin/python -m unittest discover -s motion-blueprint/validation/tests -t motion-blueprint/validation/tests
 .venv/bin/python -m unittest discover -s generation-adapter/tests -t generation-adapter/tests
 .venv/bin/python -m unittest discover -s generation-adapter/drivers/tests -t generation-adapter/drivers/tests
-.venv/bin/python -m unittest discover -s motion-blueprint/validation/tests -t motion-blueprint/validation/tests
 .venv/bin/python -m unittest discover -s pipeline/tests -t pipeline/tests
+.venv/bin/python -m unittest discover -s motion-library/tests -t motion-library/tests
+.venv/bin/python -m unittest discover -s composer/tests -t composer/tests
 # Validate / audit / orchestrate một chuỗi:
 .venv/bin/python motion-blueprint/validation/validate_blueprint.py motion-blueprint/examples/shot-002-open-door.blueprint.json
 .venv/bin/python motion-blueprint/validation/physics_auditor.py motion-blueprint/examples/shot-001-walk-approach.blueprint.json motion-blueprint/examples/shot-002-open-door.blueprint.json motion-blueprint/examples/shot-003-step-through.blueprint.json

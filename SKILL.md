@@ -963,3 +963,127 @@ Every important action must have:
 
 Motion Blueprint must become the shared source of truth
 for motion planning, shot generation and continuity validation.
+---
+
+## 17. Phase 2 — Motion Library + Scene Composer + Real AI Frames
+
+### 17.1 Motion Library
+
+Thư viện các đoạn chuyển động tái sử dụng (`motion-library/`). Mỗi
+template là một đoạn chuyển động dạng JSON với placeholder `{{tên}}`;
+loader render template thành fragment rồi bọc thành blueprint đầy đủ,
+đúng schema Motion Blueprint v1.1.0.
+
+| Template | Nguồn | Physics | Tham số chính |
+| --- | --- | --- | --- |
+| `walk_segment` | Tách từ Shot 01 | M2 | `distance_m`, `start_x`, `start_z`, `yaw_deg`, `target_label` |
+| `sit_to_stand` | Mới (xem PROVISIONAL) | M2 | `chair_position`, `chair_id`, `duration_sec` (mặc định 1.2) |
+| `reach_and_grasp` | Tách từ 3 phase đầu Shot 02 | M3 | `target_object_id`, `target_position`, `target_state_before/after`, `hand` |
+
+Walk: `n_steps = max(1, round(distance_m / 0.58))`,
+`duration = n_steps * 0.6 + 0.6`; sinh `START + (n-1) MID_STEP +
+LAST_STEP + ARRIVED` và 2 motion (`approach` bell 0.95/1.1 +
+`recovery` decel 0.32/0.65). Reach: chỉ tay phải, 0.95 s.
+
+Loader API (`motion-library/library_loader.py`, stdlib only, chỉ trả
+dict, không ghi file): `list_templates()`, `load_template(name)`
+(thô, còn `{{...}}`), `render_template(name, params)` (fragment đã
+render), `build_blueprint(template_name, params, shot_id, ...)`.
+Placeholder chỉ dùng `{{tên}}` (regex stdlib, không dùng `$`), chỉ ở
+vị trí value. `render_template` raise `TemplateError` khi còn
+`{{...}}` chưa resolve (thiếu tham số) hoặc có tham số thừa. Loader
+chỉ kiểm tra: ID đúng pattern, timestamp đơn điệu tăng, pose ref tồn
+tại. Validate schema đầy đủ và audit vật lý là việc của caller.
+Validation block của blueprint sinh ra: `pending` + 5 rules `true` +
+`human_review_required: true`. `physics_level` nằm trong
+`physics_constraints.physics_level` (M2 walk/sit, M3 reach), không ở
+metadata. Quy ước tọa độ: world, Y-up, mét; `yaw=0` đi +Z.
+
+⚠️ `sit_to_stand` — PROVISIONAL, CHƯA ĐO: không có dữ liệu đo
+ngồi–đứng nào trong Shot 01–03. Mọi hằng số (torso nghiêng ~15–20°
+khi `RISING`, lấy 18°; `max_torso_lean_deg` nới 18° → 25°; chân giữ
+nguyên; tay/cao độ vai 1.15 → 1.30 → 1.42 m là ước lượng; tổng 1.2 s)
+là khởi điểm chưa đo, chỉ dùng cho prototype. Cần đo lại (góc nghiêng
+torso, tốc độ nâng, vị trí chân/tay, thời gian) trước khi dùng cho
+render chính thức. `chair_position` phải là điểm tiếp xúc ghế
+(`y` ≈ cao độ mặt ghế, ví dụ 0.45), vì contact lean torso→ghế phải
+nằm trong 0.10 m của vị trí này theo Rule 1 của physics auditor.
+
+### 17.2 Scene Composer
+
+Scene Composer (`composer/scene_composer.py`) ghép nhiều template
+thành một scene liên tục. Input là `scene-script.json` (xem
+`composer/examples/office-coffee-break.script.json`): `scene_id`
+(`SCENE_<nnn>`), `scene_name`, `environment_id`, `fps` (24/25/30/60),
+`character_id`, `asset_version`, `continuity_type`, `camera` và
+`props` cấp scene, rồi danh sách `shots` (`shot_id` tăng dần,
+`template`, `params`, `camera` riêng từng shot). API:
+`compose_scene(script_path, output_dir=None, model="both") -> dict`
+(manifest như `orchestrate()`); raise `ComposerError` khi script sai
+hoặc hai shot không nối được; `OrchestrationError` của orchestrator
+truyền thẳng (manifest FAIL vẫn ghi ra `output_dir`).
+
+Nối liên tục theo đúng 3 lớp, theo thứ tự này (pose START template là
+tuyệt đối theo params, không tương đối theo shot trước, nên chỉ suy
+params không đủ):
+
+1. Suy params từ handoff trước khi gọi `build_blueprint`: walk lấy
+   `start_x/start_z/yaw_deg` từ root handoff (ghi đè script — start
+   thuộc về trạng thái nối tiếp, không phải ý định tác giả); reach
+   giữ `target_position` cố định theo script; sit giữ `chair_position`
+   cố định theo script.
+2. Dịch chuyển delta (chỉ sai số dư): nếu root START template vẫn
+   lệch root handoff ≤ 0.05 m ngang và ≤ 5° yaw (ngưỡng
+   `HANDOFF_POSITION_TOLERANCE_M` của auditor), dịch cứng toàn bộ
+   pose (root, joints, contact), props, kinematics pivot và vector
+   hướng motion. Lệch lớn hơn thì raise `ComposerError` (hình học
+   script sai — sửa quãng đường walk / vị trí ghế / vị trí cốc) thay
+   vì âm thầm dời vật cố định. Riêng `sit_to_stand` không được dịch.
+3. Ghi đè `pose[0]` bằng handoff start pose (lấy qua skeleton của
+   `bootstrap_next_blueprint`, chỉ lấy `pose_timeline[0]`), đồng thời
+   sửa mọi motion trỏ tới `pose_id` cũ; sau bước này `verify_handoff`
+   strict (full-dict equality) phải đúng.
+
+Props: shot 1 nhận props scene (template thắng nếu trùng object);
+shot sau nhận props từ handoff (final -> initial); vị trí prop mâu
+thuẫn > 0.05 m thì raise. Camera: template → scene → shot (ghi đè
+từng lớp). Ví dụ office-coffee-break (SCENE_002): ghế
+(0.0, 0.45, -0.61) → đứng dậy 1.2 s → đi 2.9 m → cầm cốc
+(0.35, 0.98, 3.2); tổng 5.75 s / 138 frame; COMPOSE PASS, validate
+0 lỗi, audit 0 error, 2 handoff `strict_match=true`, Δv = 0.0 m/s.
+Audit còn 1 warning/shot (Rule 3: ghế/bàn/cốc không có
+`object_kinematics`); warning không làm fail.
+
+### 17.3 Real AI Frames + HUD overlay
+
+`render-ffmpeg --frames-dir <dir>` ghép frame thật thay vì frame
+animatic. Layout: `<dir>/shot-001/frame_0000.png`, ...
+`verify_frames_dir()` tính lại số frame kỳ vọng bằng
+`tl.frames_for()` (không tin `frame_count` trong manifest): thiếu
+frame giữa → `RenderError` liệt kê đúng file; thiếu thư mục shot /
+frame 0 byte → `RenderError`; thừa frame chỉ warning. Kiểm tra
+fail-fast trước khi gọi ffmpeg (không encode frame thiếu). Script
+`.sh` sinh ra trỏ vào `--frames-dir`.
+
+`--hud-overlay none|static|dynamic`: `static` = filter drawtext
+(DejaVuSans, `%{n}`, shot id) — thiếu drawtext thì warning + fallback
+`none`, render tiếp tục; `dynamic` = composite Pillow từng frame;
+giá trị khác → `RenderError`. CLI: `--frames-dir` không tồn tại →
+exit 2; thiếu frame → exit 4; ok `--script-only` → exit 0.
+
+### 17.4 CLI compose + Preview-Before-Render
+
+`python3 cli.py compose <scene-script.json> [--models kling wan]
+[--output-dir composer/output/<scene_id>]` — subcommand thứ 10 của
+Unified CLI. `--output-dir` mặc định `composer/output/<scene_id>` lấy
+từ script (không đè scene khác); `--models` passthrough sang
+`compose_scene(model="both"|"kling"|"wan")`; KHÔNG có `--dry-run`.
+Exit code: 0 ok; 1 lỗi nghiệp vụ (hình học/delta-shift/handoff/
+strict_match, `OrchestrationError`, manifest FAIL); 2 lỗi dùng
+(thiếu file, JSON hỏng, thiếu field, template không tồn tại, shot_id
+sai pattern); không dùng 3/4. `ComposerError` gom cả hai loại nên CLI
+phân biệt bằng nội dung thông báo (xem `_compose_error_code`).
+
+Quy tắc Preview-Before-Render (mục 13) vẫn giữ: manifest do compose
+sinh ra phải qua `preview` (HTML) + `approve` rồi mới `render-ffmpeg`;
+`--bo-qua-duyet` là ngoại lệ và in cảnh báo.
