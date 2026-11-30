@@ -306,5 +306,36 @@ class DecideConcatTests(unittest.TestCase):
         self.assertEqual(mode, "copy")
 
 
+class ChmodPermissionTests(Base):
+    """TDD RED: chmod tren file khong thuoc ve user hien tai (chu moma,
+    shell chay quyen muse) gay PermissionError — render khong duoc fail
+    vi loi nay, chi ghi warning (script van ghi duoc nho ACL)."""
+
+    def test_chmod_permission_error_does_not_fail_render(self):
+        from unittest import mock
+
+        rend.approve(self.manifest)
+        with mock.patch("os.chmod", side_effect=PermissionError(1, "Operation not permitted")):
+            report = rend.render(self.manifest, self.out, runner=FakeFfmpeg(), which=which_both)
+        self.assertEqual(report["status"], "rendered")
+        self.assertTrue((self.dir / "render_local_ffmpeg.sh").is_file())
+        self.assertTrue(any("chmod" in w.lower() for w in report["warnings"]))
+
+    def test_chmod_permission_error_warns_in_script_only_mode(self):
+        from unittest import mock
+
+        with mock.patch("os.chmod", side_effect=PermissionError(1, "Operation not permitted")):
+            report = rend.render(self.manifest, self.out, script_only=True, runner=FakeFfmpeg(), which=which_both)
+        self.assertEqual(report["status"], "script_only")
+        self.assertTrue((self.dir / "render_local_ffmpeg.sh").is_file())
+        self.assertTrue(any("chmod" in w.lower() for w in report["warnings"]))
+
+    def test_chmod_success_adds_no_chmod_warning(self):
+        rend.approve(self.manifest)
+        report = rend.render(self.manifest, self.out, runner=FakeFfmpeg(), which=which_both)
+        self.assertEqual(report["status"], "rendered")
+        self.assertFalse(any("chmod" in w.lower() for w in report["warnings"]))
+
+
 if __name__ == "__main__":
     unittest.main()
