@@ -1,0 +1,99 @@
+{
+  "model": "kling",
+  "shot_id": "SCENE_001_SHOT_001",
+  "duration_sec": 1.8,
+  "fps": 24,
+  "frame_count": 43,
+  "scene_prompt": "Character CHAR_PROTAGONIST_01 (asset v1.0.0) in ENV_OFFICE_HALLWAY_01, lighting indoor_neutral_daylight, morning.",
+  "camera_control": {
+    "shot_size": "medium_shot",
+    "angle": "eye_level",
+    "movement": "tracking",
+    "lens_mm": 35
+  },
+  "segments": [
+    {
+      "sequence_index": 0,
+      "motion_id": "MOT_S01_01_WALK_APPROACH",
+      "action_name": "walk_approach",
+      "action_phase": "approach",
+      "start_time_sec": 0.0,
+      "end_time_sec": 1.2,
+      "start_frame": 0,
+      "end_frame": 29,
+      "prompt": "walk approach — approach phase (0.00s–1.20s): forward walk down hallway towards door. Posture changes from walking to walking; root moves from (0.00, 0.00, -0.35) to (0.00, 0.00, 0.81). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.1 m/s). Last full step: left foot planted, right foot reaching toward the door; decelerating."
+    },
+    {
+      "sequence_index": 1,
+      "motion_id": "MOT_S01_02_DECELERATE_STOP",
+      "action_name": "walk_approach",
+      "action_phase": "recovery",
+      "start_time_sec": 1.2,
+      "end_time_sec": 1.8,
+      "start_frame": 29,
+      "end_frame": 43,
+      "prompt": "walk approach — recovery phase (1.20s–1.80s): decelerate final step and stop before door. Posture changes from walking to standing; root moves from (0.00, 0.00, 0.81) to (0.00, 0.00, 1.00). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile decelerating (0.32 m/s, peak 0.65 m/s). Standing square in front of closed door, looking toward the lever handle."
+    }
+  ],
+  "negative_prompt": "No foot sliding: the left_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). No foot sliding: the right_foot must stay planted at its ground contact point while ground_support is active; do not let the foot slip or slide across the floor (max slip 0.01 m). Do not let any body part interpenetrate the environment or props: keep the torso clear of the door (minimum clearance 0.05 m) and never show limbs passing through solid surfaces. Do not teleport the character: the root must follow the root_trajectory continuously, with no jumps between keyframes.",
+  "global_scene_lock": {
+    "shot_id": "SCENE_001_SHOT_001",
+    "scene_id": "SCENE_001",
+    "source_blueprint_id": "MB_SCENE_001_SHOT_001",
+    "schema_version": "1.1.0",
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "role": "primary",
+    "characters": [
+      {
+        "character_id": "CHAR_PROTAGONIST_01",
+        "asset_version": "v1.0.0",
+        "role": "primary"
+      }
+    ],
+    "environment_id": "ENV_OFFICE_HALLWAY_01",
+    "lighting_preset": "indoor_neutral_daylight",
+    "time_of_day": "morning",
+    "props": {
+      "PROP_DOOR_01": {
+        "object_id": "PROP_DOOR_01",
+        "initial_state": "closed_latched",
+        "final_state": "closed_latched",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": -0.45,
+          "y": 0.0,
+          "z": 1.6
+        }
+      },
+      "PROP_DOOR_HANDLE_01": {
+        "object_id": "PROP_DOOR_HANDLE_01",
+        "initial_state": "neutral_horizontal",
+        "final_state": "neutral_horizontal",
+        "initial_angle_deg": 0,
+        "final_angle_deg": 0,
+        "position": {
+          "x": 0.35,
+          "y": 1.02,
+          "z": 1.56
+        }
+      }
+    },
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "eye_level",
+      "movement": "tracking",
+      "lens_mm": 35
+    },
+    "continuity_type": "continuous",
+    "duration_sec": 1.8,
+    "fps": 24,
+    "target_models": [
+      "kling",
+      "runway",
+      "wan",
+      "controlnet-video"
+    ]
+  }
+}

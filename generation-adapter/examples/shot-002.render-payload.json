@@ -69,7 +69,7 @@
       "end_time_sec": 0.5,
       "start_frame": 0,
       "end_frame": 12,
-      "start_pose_id": "POSE_S02_00_READY",
+      "start_pose_id": "POSE_S02_00_START",
       "end_pose_id": "POSE_S02_01_APPROACH",
       "prompt": "open door — hand_approach phase (0.00s–0.50s): forward upward towards handle. Posture changes from standing to reaching; root moves from (0.00, 0.00, 1.00) to (0.02, 0.00, 1.04). Contacts at end of phase: left_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR; right_foot in ground_support contact with ENV_OFFICE_HALLWAY_FLOOR. Speed profile bell_curve (0.95 m/s, peak 1.35 m/s). Right arm extended forward with open pre-grip hand 8cm from door handle."
     },
