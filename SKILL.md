@@ -562,6 +562,9 @@ Each project should produce:
 10. Never claim unsupported physical realism or temporal consistency.
 11. Prefer targeted regeneration over unnecessary full-project regeneration.
 12. Keep all production assets and prompts organized and versioned.
+13. **Preview-Before-Render:** every video build from a Motion Blueprint / Sequence Manifest MUST first produce the HTML preview (`*.preview.html`, e.g. `pipeline/output/sequence-preview.html` via `python3 cli.py preview <sequence-manifest.json>`) and render only after the user approved it (`python3 cli.py approve <sequence-manifest.json>` writes `preview-approved.json` bound to the sha256 of the manifest; a changed manifest needs a new approval). `--bo-qua-duyet` is an exception and prints a warning.
+14. **Local FFmpeg Pipeline:** always ship a local render script (`render_local_ffmpeg.sh`, relative paths, `set -euo pipefail`) next to the preview, so the render runs on the user's own machine with FFmpeg and never depends on a third-party API (`python3 cli.py render-ffmpeg <sequence-manifest.json> --output-dir pipeline/output/video [--script-only]`).
+15. **Cloud adapters are opt-in:** the Wan / Kling / other cloud adapters stay in the repo but are NOT called in the default flow; use them only when the user explicitly asks.
 
 ---
 
@@ -585,7 +588,7 @@ STEP 7: Divide the video into individual shots.
 
 STEP 8: Generate keyframes and shot references.
 
-STEP 9: Generate each shot.
+STEP 9: Preview the whole sequence as HTML (`sequence-preview.html`), get user approval, then render each shot locally with FFmpeg (rules 13-14); call a cloud model only if the user explicitly asks (rule 15).
 
 STEP 10: Validate continuity and quality.
 

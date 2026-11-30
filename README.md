@@ -32,6 +32,24 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Multi-Shot Sequence Orchestrator: `pipeline/orchestrate_sequence.py` — chạy toàn chuỗi Shot 01→02→03 (validate schema, audit vật lý, sinh handoff khớp strict 100%, biên dịch payload, xuất request Kling/Wan) và ghi `pipeline/output/sequence-manifest.json` (tổng 6,2 s, 149 frame, SEQUENCE PASS).
 - Toàn suite 114 test pass; VERSION 1.2.0. Push CHƯA xong — user push thủ công từ terminal (xem `TASK.md`).
 
+## Dựng video cục bộ: xem trước rồi mới render (FFmpeg, không gọi API cloud)
+
+```bash
+# 1) Sinh trang xem trước cả chuỗi shot (HTML tự chứa, không CDN) rồi mở bằng trình duyệt để kiểm
+.venv/bin/python cli.py preview pipeline/output/sequence-manifest.json -o pipeline/output/sequence-preview.html
+# 2) Duyệt (ghi preview-approved.json khớp sha256 manifest; manifest đổi thì phải duyệt lại)
+.venv/bin/python cli.py approve pipeline/output/sequence-manifest.json
+# 3) Render cục bộ bằng FFmpeg (shot-001.mp4 ... + final-sequence.mp4) hoặc chỉ xuất frame + script
+.venv/bin/python cli.py render-ffmpeg pipeline/output/sequence-manifest.json --output-dir pipeline/output/video [--script-only] [--bo-qua-duyet]
+bash pipeline/output/render_local_ffmpeg.sh   # script độc lập, chạy được trên máy khác có ffmpeg
+```
+
+- `sequence-preview.html`: thanh tua + Play/Pause, vạch Handoff, mặt bằng 2D (nhân vật, yaw, góc cửa, góc tay nắm, điểm chạm theo `active`), initial_state_cue / prompt phase / physics_negative_constraints, trạng thái kiểm định (FAIL hiện banner đỏ), ô lệnh FFmpeg có nút Chép.
+- Mọi số liệu (số shot, thời lượng, fps, độ phân giải, góc, điểm chạm) đọc từ manifest + render-payload; mặc định 1280x720 @ 24 fps chỉ khi manifest không ghi.
+- Số frame mỗi shot = `round(thời lượng × fps)` (nửa lên). Lấy mẫu nửa mở: frame `k` của shot lấy tại `t = k/fps`, frame đầu shot sau chính là trạng thái handoff nên chỉ tính một lần (mẫu 43 + 58 + 48 = 149 frame = `total_frames`). Nội suy tuyến tính giữa keyframe; điểm chạm `active` là hàm bậc thang.
+- Nối chuỗi dùng `-c copy` khi các shot cùng codec/độ phân giải/fps/pix_fmt (kiểm bằng ffprobe), lệch thì tự nén lại và ghi vào `render-report.json`. Không có ffmpeg: chỉ xuất frame + script.
+- Adapter cloud (Wan/Kling) vẫn còn trong repo, chỉ dùng khi yêu cầu rõ. File sinh ra trong `pipeline/output/` không commit.
+
 ## Cách chạy validation / test
 
 ```bash
