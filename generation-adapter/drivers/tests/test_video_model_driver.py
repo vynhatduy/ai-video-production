@@ -218,28 +218,61 @@ class TestWanControlNetRequest(unittest.TestCase):
                 )
 
     def test_linear_interpolation_midpoints(self):
-        # Shot 02 door: keyframes (0s, 0deg) -> (2.4s, 75deg).
-        # Frame 29 at t=29/24: 75 * (29/24) / 2.4 = 37.760417.
+        # Prop angles follow the motion window that moves the prop:
+        # before the window the angle holds its initial value, inside
+        # the window it interpolates linearly, after it holds final.
+        # Shot 02 door moves only in MOT_S02_05 [1.35s, 2.4s], 0->75.
+        # Frames 28/29 (t=1.1667s/1.2083s) are BEFORE the window: 0.0.
         req02 = driver.format_wan_controlnet_request(PAYLOADS["002"])
+        self.assertEqual(
+            req02["frames"][28]["prop_angles_deg"]["PROP_DOOR_01"], 0.0)
+        self.assertEqual(
+            req02["frames"][29]["prop_angles_deg"]["PROP_DOOR_01"], 0.0)
+        # Frame 41 (t=41/24) is INSIDE the window:
+        # 75 * ((41/24 - 1.35) / 1.05) = 25.595238.
         self.assertAlmostEqual(
-            req02["frames"][29]["prop_angles_deg"]["PROP_DOOR_01"],
-            75 * (29 / 24) / 2.4, places=4)
+            req02["frames"][41]["prop_angles_deg"]["PROP_DOOR_01"],
+            75 * ((41 / 24 - 1.35) / 1.05), places=4)
+        # Frame 57 (t=2.375s) is the last frame, still inside:
+        # 75 * ((57/24 - 1.35) / 1.05) = 73.214286 -- it never
+        # reaches the 2.4s end keyframe (75).
+        self.assertAlmostEqual(
+            req02["frames"][57]["prop_angles_deg"]["PROP_DOOR_01"],
+            75 * ((57 / 24 - 1.35) / 1.05), places=4)
         # Shot 02 root z: (1.35s, 1.06) -> (2.4s, 1.28); frame 41
         # at t=41/24: 1.06 + ((41/24 - 1.35) / 1.05) * 0.22.
         self.assertAlmostEqual(
             req02["frames"][41]["root"]["position"]["z"],
             1.06 + ((41 / 24 - 1.35) / 1.05) * 0.22, places=4)
-        # Shot 02 handle: (0s, 0) -> (1.35s, -40); frame 16 at
-        # t=16/24: -40 * (16/24) / 1.35 = -19.753086.
-        self.assertAlmostEqual(
+        # Shot 02 handle moves only in MOT_S02_04 [0.95s, 1.35s],
+        # 0->-40. Frame 16 (t=16/24) is BEFORE the window: 0.0.
+        self.assertEqual(
             req02["frames"][16]["prop_angles_deg"]["PROP_DOOR_HANDLE_01"],
-            -40 * (16 / 24) / 1.35, places=4)
-        # Shot 03 door: (0s, 75) -> (2.0s, 85); frame 24 at t=1.0
-        # is the exact midpoint: 80.0.
-        req03 = driver.format_wan_controlnet_request(PAYLOADS["003"])
+            0.0)
+        # Frame 28 (t=28/24) is INSIDE the window:
+        # -40 * ((28/24 - 0.95) / 0.4) = -21.666667.
         self.assertAlmostEqual(
-            req03["frames"][24]["prop_angles_deg"]["PROP_DOOR_01"],
-            80.0, places=4)
+            req02["frames"][28]["prop_angles_deg"]["PROP_DOOR_HANDLE_01"],
+            -40 * ((28 / 24 - 0.95) / 0.4), places=4)
+        # Frame 33 (t=1.375s) is AFTER the window: holds -40.
+        self.assertEqual(
+            req02["frames"][33]["prop_angles_deg"]["PROP_DOOR_HANDLE_01"],
+            -40)
+        # Shot 03 door moves only in MOT_S03_03 [1.4s, 2.0s], 75->85.
+        # Frame 24 (t=1.0s) is BEFORE the window: holds 75.0.
+        req03 = driver.format_wan_controlnet_request(PAYLOADS["003"])
+        self.assertEqual(
+            req03["frames"][24]["prop_angles_deg"]["PROP_DOOR_01"], 75.0)
+        # Frame 36 (t=1.5s) is INSIDE the window:
+        # 75 + 10 * ((36/24 - 1.4) / 0.6) = 76.666667.
+        self.assertAlmostEqual(
+            req03["frames"][36]["prop_angles_deg"]["PROP_DOOR_01"],
+            75 + 10 * ((36 / 24 - 1.4) / 0.6), places=4)
+        # Frame 47 (t=47/24) is the last frame, still inside:
+        # 75 + 10 * ((47/24 - 1.4) / 0.6) = 84.305556.
+        self.assertAlmostEqual(
+            req03["frames"][47]["prop_angles_deg"]["PROP_DOOR_01"],
+            75 + 10 * ((47 / 24 - 1.4) / 0.6), places=4)
         # Shot 01 root z: (0s, -0.35) -> (0.6s, 0.3); frame 7 at
         # t=7/24: -0.35 + ((7/24) / 0.6) * 0.65.
         req01 = driver.format_wan_controlnet_request(PAYLOADS["001"])
@@ -258,12 +291,17 @@ class TestWanControlNetRequest(unittest.TestCase):
                 self.assertAlmostEqual(
                     last["root"]["position"][axis],
                     root_last["position"][axis], delta=0.05)
+            # Prop angles: the last frame sits 1/24s before the end
+            # keyframe, so it may lag the final angle by the travel
+            # in that last frame. Worst case is the Shot 02 door:
+            # 75 deg over 1.05s means 75 * (1/24) / 1.05 = 1.79 deg
+            # short of 75 at frame 57. delta=2.0 covers it.
             for object_id, track in payload["spatial_control_tracks"][
                 "prop_angle_tracks"
             ].items():
                 self.assertAlmostEqual(
                     last["prop_angles_deg"][object_id],
-                    track[-1]["angle_deg"], delta=1.0)
+                    track[-1]["angle_deg"], delta=2.0)
 
     def test_prop_angle_holds_after_last_keyframe(self):
         # Shot 02 handle ends at t=1.35 (-40deg); later frames hold it.

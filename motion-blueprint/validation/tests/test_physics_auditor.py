@@ -129,14 +129,16 @@ class TestRealShotsPass(unittest.TestCase):
                 self.assertLess(
                     result["metrics"]["max_implied_accel_mps2"], 4.5)
 
-    def test_shot01_without_kinematics_warns_but_passes(self):
+    def test_shot01_door_kinematics_checked_without_warnings(self):
+        # Shot 01 declares object_kinematics for PROP_DOOR_01 (same
+        # revolute hinge as Shots 02/03; the door is statically locked
+        # at 0 deg in this shot), so Rule 3 can check its limits and
+        # the shot audits with 0 errors and 0 warnings.
         result = auditor.audit_blueprint(load_blueprint("001"))
         self.assertTrue(result["passed"])
         self.assertEqual(result["errors"], 0)
-        self.assertGreaterEqual(result["warnings"], 1)
-        self.assertTrue(any(
-            v["rule"] == "mechanical_limits"
-            for v in result["violations"]))
+        self.assertEqual(result["warnings"], 0)
+        self.assertEqual(result["violations"], [])
 
     def test_handoff_transitions_pass_with_zero_velocity_jump(self):
         for source, target in (("001", "002"), ("002", "003")):

@@ -21,7 +21,9 @@ import tempfile
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+SHOT01 = REPO / "motion-blueprint/examples/shot-001-walk-approach.blueprint.json"
 SHOT02 = REPO / "motion-blueprint/examples/shot-002-open-door.blueprint.json"
+SHOT03 = REPO / "motion-blueprint/examples/shot-003-step-through.blueprint.json"
 
 
 def load_module(name, rel_path):
@@ -35,8 +37,18 @@ blueprint_compiler = load_module(
     "blueprint_compiler", "generation-adapter/blueprint_compiler.py")
 
 
+def load_shot01():
+    with open(SHOT01) as f:
+        return json.load(f)
+
+
 def load_shot02():
     with open(SHOT02) as f:
+        return json.load(f)
+
+
+def load_shot03():
+    with open(SHOT03) as f:
         return json.load(f)
 
 
@@ -172,6 +184,85 @@ class TestCompileBlueprint(unittest.TestCase):
         handle_track = find_track(
             tracks["contact_tracks"], "CNT_S02_RHAND_HANDLE")
         self.assertEqual(grip_of(handle_track), 0.6)
+
+    def test_prop_angle_tracks_follow_motion_windows(self):
+        # A prop's delta applies ONLY over the motion event that moves
+        # it ([start_time_sec, end_time_sec]): before the window the
+        # track holds the initial angle, inside it the driver linearly
+        # interpolates between the window keyframes, after it the track
+        # holds the final angle. A prop no event touches stays at its
+        # initial angle for the whole shot.
+        # Shot 02: door moves in MOT_S02_05 [1.35, 2.4] 0->75;
+        # handle moves in MOT_S02_04 [0.95, 1.35] 0->-40.
+        tracks02 = blueprint_compiler.compile_blueprint(
+            load_shot02())["spatial_control_tracks"]["prop_angle_tracks"]
+        self.assertEqual(
+            [(point_time(k), angle_of(k))
+             for k in find_track(tracks02, "PROP_DOOR_01")],
+            [(0.0, 0), (1.35, 0), (2.4, 75)])
+        self.assertEqual(
+            [(point_time(k), angle_of(k))
+             for k in find_track(tracks02, "PROP_DOOR_HANDLE_01")],
+            [(0.0, 0), (0.95, 0), (1.35, -40)])
+        # Shot 03: door moves in MOT_S03_03 [1.4, 2.0] 75->85;
+        # handle is untouched (single keyframe, holds -40).
+        tracks03 = blueprint_compiler.compile_blueprint(
+            load_shot03())["spatial_control_tracks"]["prop_angle_tracks"]
+        self.assertEqual(
+            [(point_time(k), angle_of(k))
+             for k in find_track(tracks03, "PROP_DOOR_01")],
+            [(0.0, 75), (1.4, 75), (2.0, 85)])
+        self.assertEqual(
+            [(point_time(k), angle_of(k))
+             for k in find_track(tracks03, "PROP_DOOR_HANDLE_01")],
+            [(0.0, -40)])
+        # Shot 01: no event touches any prop; both tracks are a
+        # single keyframe holding the initial angle (0 deg).
+        tracks01 = blueprint_compiler.compile_blueprint(
+            load_shot01())["spatial_control_tracks"]["prop_angle_tracks"]
+        for object_id in ("PROP_DOOR_01", "PROP_DOOR_HANDLE_01"):
+            self.assertEqual(
+                [(point_time(k), angle_of(k))
+                 for k in find_track(tracks01, object_id)],
+                [(0.0, 0)])
+
+    def test_prop_angle_track_accumulates_sequential_events(self):
+        # Two events move the same prop in sequence; each delta
+        # applies over its own window and the angles accumulate.
+        # A final_angle beyond the last event end adds a tail
+        # keyframe at duration_sec.
+        blueprint = {
+            "metadata": {
+                "duration_sec": 2.5, "fps": 24,
+                "environment_state": {"props": [
+                    {"object_id": "PROP_DOOR_01",
+                     "initial_angle_deg": 0, "final_angle_deg": 55},
+                ]},
+            },
+            "pose_timeline": [
+                {"timestamp_sec": 0.0,
+                 "root": {"position": {"x": 0, "y": 0, "z": 0},
+                          "orientation": {"pitch": 0, "yaw": 0,
+                                          "roll": 0}},
+                 "contacts": []},
+            ],
+            "motion_timeline": [
+                {"start_time_sec": 0.5, "end_time_sec": 1.0,
+                 "affected_objects": [
+                     {"object_id": "PROP_DOOR_01",
+                      "delta_angle_deg": 30}]},
+                {"start_time_sec": 1.5, "end_time_sec": 2.0,
+                 "affected_objects": [
+                     {"object_id": "PROP_DOOR_01",
+                      "delta_angle_deg": 20}]},
+            ],
+        }
+        track = blueprint_compiler._build_spatial_control_tracks(
+            blueprint)["prop_angle_tracks"]["PROP_DOOR_01"]
+        self.assertEqual(
+            [(point_time(k), angle_of(k)) for k in track],
+            [(0.0, 0), (0.5, 0), (1.0, 30),
+             (1.5, 30), (2.0, 50), (2.5, 55)])
 
     def test_physics_negative_constraints(self):
         constraints = blueprint_compiler.compile_blueprint(
