@@ -49,6 +49,22 @@
 #### Changed
 - VERSION 1.2.0 → 1.2.1 (bug fix, không thêm tính năng).
 
+### Vòng 4 — Bước 2+3 (một phần): Render Executor xong, Unified CLI bị chặn (2026-11-30, chưa release, VERSION 1.2.2)
+
+#### Added
+- Render Executor: `pipeline/render_executor.py` (921 dòng, 33 test) — nhận `pipeline/output/sequence-manifest.json` + model (kling/wan): `--dry-run` (mặc định khi chưa có key, không gọi mạng) kiểm tra từng request, cộng tổng frame/dung lượng trajectory payload, ước tính thời lượng xử lý, mô phỏng gửi tuần tự từng shot; Live Client Interface `BaseVideoModelClient` + `KlingAPIClient`/`WanAPIClient` dùng `urllib.request` chuẩn, đọc cấu hình duy nhất từ env (`KLING_API_KEY`, `KLING_API_BASE_URL`, `WAN_API_KEY`, `WAN_API_BASE_URL`, cộng `*_API_ENDPOINT_PATH` tùy chọn), thiếu key/base URL → `ConfigurationError` (exit 2). Dry-run thật trên manifest hiện có: Kling PASS (149 frame, 6,2s, 18.273 byte, ước tính 223,5s), Wan PASS (149 frame, 212.446 byte, ước tính 298,0s); mẫu `pipeline/output/render-report.json` (Kling). Continuity: mỗi shot sau nhận `continuity_reference` trỏ frame cuối shot trước (Shot 01 → 42 @ t=1,75s, Shot 02 → 57 @ t=2,375s), `reference_available: false` (chưa có frame render nào).
+- Unified CLI (test TDD, CHƯA có implementation): `tests/test_cli.py` (263 dòng, 29 test) khóa thiết kế 6 subcommand (`validate`, `audit`, `handoff`, `compile`, `sequence`, `render`) + chữ ký hàm thật của 6 module đã đọc bằng AST (kể cả `handoff_transformer` cần `--next-shot-id` + `--output`, `--continuity-type` mặc định `continuous`, `--gap-sec` mặc định `0.0`; `orchestrate` nhận model là 1 chuỗi `kling|wan|both`). Test hiện ĐỎ đúng kỳ vọng (13 pass ngẫu nhiên, 13 fail, 2 error, 1 skip) vì `cli.py` chưa được viết.
+
+#### Fixed
+- Không có fix thêm ở bước này; toàn suite trong phạm vi vòng 4: 149 test pass (28 continuity + 15 compiler + 36 driver + 25 validation + 12 pipeline + 33 executor), cộng 11 test html-preview của workstream render local cũng pass (tổng 160 khi chạy gộp); cả 3 blueprint validate 0 lỗi; auditor 3 shot + 2 handoff 0 error, 0 warning.
+
+#### Chưa xong — Unified CLI bị chặn bởi trùng tên file `cli.py`
+- Workstream song song Preview-Before-Render + Local FFmpeg (đã hạ cánh trên cùng branch: `cli.py` với `preview`/`approve`/`render-ffmpeg`, `pipeline/sequence_timeline.py`, `pipeline/ffmpeg_local_renderer.py`, `generation-adapter/html_preview_generator.py`, commit `53883a2`/`d75f99d`) đã tạo `cli.py` ở thư mục gốc lúc 11:39 ngày 2026-11-30, trong lúc subagent CLI đang làm việc. Ghi đè sẽ phá workstream đó nên đã dừng đúng lúc, không đụng file lạ nào. Cần user/coordinator quyết 1 trong 3 phương án: (a) đổi tên CLI vòng 4 thành `avp.py` (khuyến nghị — chỉ sửa 1 dòng trong `tests/test_cli.py`, rồi viết CLI + README + chạy thử 6 lệnh ngay); (b) gộp thành một CLI duy nhất 9 subcommand sau khi workstream render local ổn định; (c) giữ `cli.py` cho vòng 4, đổi tên CLI render local (cần workstream kia đồng ý).
+- Lưu ý capability chưa xác minh (ghi trong `render-report.json`, không bịa): không model nào có field ảnh trong repo (`reference_image`/`image_to_video`/`first_frame` grep không có) nên cả Kling/Wan đều ghi `reference_image_supported: "unverified"`; fallback đã xác minh: Kling dùng prompt-only continuity (`initial_state_cue` ở phase 1), Wan dùng `frames[0]` mã hóa start pose từ handoff. Endpoint mặc định `/v1/videos/generations`, wire shape POST body và hệ số ước tính (Kling 1,5 s/frame, Wan 2,0 s/frame, `confidence: low`) đều là placeholder, cần tài liệu API vendor để chốt trước live run thật.
+
+#### Changed
+- VERSION 1.2.1 → 1.2.2 (tích hợp một phần vòng 4: executor xong, CLI chưa xong; 1.3.0 dành cho khi Unified CLI hạ cánh).
+
 ### Changed
 - Môi trường dev: venv `.venv` (Python 3.12) + `jsonschema` 4.26.0.
 
