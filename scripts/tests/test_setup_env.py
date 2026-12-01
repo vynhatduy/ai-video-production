@@ -394,7 +394,9 @@ class UninstallTest(unittest.TestCase):
                            run_cmd=runner, input_fn=make_input(["n"]),
                            out=io.StringIO())
             self.assertEqual(code, 0)
-            self.assertEqual(runner.calls, [])
+            # Chi co cac lenh quet (scan) tu main(), khong co lenh go nao
+            self.assertFalse([c for c in runner.calls
+                              if "uninstall" in c])
             self.assertTrue((root / ".venv").exists())
             self.assertTrue((root / ".install-manifest.json").exists())
 
