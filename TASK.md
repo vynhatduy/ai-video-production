@@ -250,5 +250,15 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - Toàn suite 405 test (404 pass + 1 skip), tăng từ 355 (+50 test mới: conditioning 8, profile/export/preflight 34, CLI 8), exit 0. KHÔNG PUSH: user push thủ công từ terminal.
 
 ### Lưu ý mở (Phase 4, không chặn)
-- Wiring ControlNet là giả định chưa kiểm chứng (xem Bước 2); lần chạy thật đầu tiên trên ComfyUI cần kiểm tra tên node/field/model và cách nối ảnh control.
+- [Đã sửa ở Patch v1.6.1, xem dưới] Wiring ControlNet từng là giả định chưa kiểm chứng (xem Bước 2); lần chạy thật đầu tiên trên ComfyUI vẫn cần kiểm tra gắn Advanced vào Wan I2V có chạy đúng không (Wan chuẩn dùng Fun Control / VACE).
 - Lưu ý mở cũ còn nguyên: `--timeout` của `render` chưa nối vào client live; `--live` chưa từng chạy thật; test `render` ghi đè `pipeline/output/render-report.json` mỗi lần chạy suite (khôi phục bằng `git checkout` trước commit); frame AI thật chưa kiểm chứng (chỉ PNG giả Pillow 320×180); frame kích thước lẻ sẽ lỗi ffmpeg exit 4, chưa có bước chuẩn hóa kích thước.
+
+## Patch v1.6.1 — ControlNet wiring fix (2026-12-01, chưa push)
+
+- Kiểm chứng định nghĩa node thật từ nguồn công khai (docs.comfy.org `ControlNetApplyAdvanced`, release v0.2.3, source `nodes.py`, comfy.icu `LoadImage`): `ControlNetApply` cũ deprecated → `ControlNetApplyAdvanced`; `image` phải là link `["14",0]` từ node `LoadImage` mới (id 14); không có core node nào nạp pattern `cond_%04d.png` → giữ giới hạn chỉ dùng frame đầu, ghi rõ giới hạn.
+- Sửa `comfyui_exporter.py` (`build_workflow` + docstring + ASSUMPTIONS + bundle README + pose-sequence assumption): node 13 Advanced, node 14 LoadImage `cond_0000.png`, KSampler positive `["13",0]` / negative `["13",1]`; bundle README dặn copy `cond_0000.png` vào `ComfyUI/input/`.
+- TDD đỏ → xanh: test ControlNet cũ FAIL (`13 != 14`) rồi pass sau sửa; toàn suite 405 test (404 pass + 1 skip), exit 0.
+- Chạy thử tay: `export-comfyui --profile` ControlNet bật exit 0 (workflow 14 node); pre-flight `--check` exit 1 chỉ vì ComfyUI server chưa bật (file check pass).
+- Làm thẳng trên GitHub (branch `muse/comfyui-controlnet-fix`, push qua API) vì gateway moma-dev trả HTTP 502 ngày 2026-12-01; test chạy trên bản clone để kiểm chứng. KHÔNG PUSH lên main — user push thủ công từ terminal.
+- SKILL.md §19.2, README.md (mục Phase 4 + Patch v1.6.1), CHANGELOG.md (mục Patch v1.6.1), TASK.md (mục này), VERSION 1.6.0 → 1.6.1.
+- Còn lại: verify gắn Advanced vào Wan I2V trên ComfyUI thật sau khi merge (bắt buộc).

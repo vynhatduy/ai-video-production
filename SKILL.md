@@ -1261,17 +1261,22 @@ profile > default. Resolution: shot → manifest → payload > profile >
 — không bịa hàm hash `character_id`); `"incremental"` = seed =
 `seed_base + index`, index 0-based theo thứ tự shot trong manifest.
 
-Khi `enable_controlnet=true`, workflow thêm đúng 2 node: node 12
+Khi `enable_controlnet=true`, workflow thêm đúng 3 node: node 12
 `ControlNetLoader` (`controlnet_name` từ profile) + node 13
-`ControlNetApply` (`conditioning=["8",0]`, `control_net=["12",0]`,
-`image="conditioning/<shot_id>/cond_0000.png"`); `KSampler.positive`
-chuyển sang `["13",0]`, negative giữ `["8",1]`. ⚠️ Wiring này là
-GIẢ ĐỊNH chưa kiểm chứng trên ComfyUI thật: `ControlNetApply.image`
-đang là chuỗi đường dẫn (ComfyUI chuẩn đòi image là link từ một node
-`LoadImage`, có thể cần thêm node id 14); chỉ frame cond đầu tiên được
-nối vào workflow (cả chuỗi `cond_%04d.png` đã có trong bundle để nối
-tay); tên node `ControlNetApply` (thay vì `ControlNetApplyAdvanced`)
-và các field `strength/start_percent/end_percent` cũng là giả định.
+`ControlNetApplyAdvanced` (`positive=["8",0]`, `negative=["8",1]`,
+`control_net=["12",0]`, `image=["14",0]`, `strength` 1,0,
+`start_percent` 0,0, `end_percent` 1,0) + node 14 `LoadImage`
+(`image="cond_0000.png"` — tên file trong `ComfyUI/input/`, chỉ
+frame cond đầu tiên). `KSampler.positive` chuyển sang `["13",0]`,
+negative sang `["13",1]`. ✅ Định nghĩa node ĐÃ KIỂM CHỨNG từ
+nguồn công khai: docs chính thức ComfyUI
+(`ControlNetApplyAdvanced`), release v0.2.3 (`ControlNetApply` cũ
+deprecated), source `nodes.py`. ⚠️ Còn lại: chỉ frame cond đầu
+được nối (không có core node nào nạp pattern `cond_%04d.png`); gắn
+`ControlNetApplyAdvanced` vào Wan I2V có chạy đúng trên ComfyUI
+thật hay không VẪN CHƯA KIỂM CHỨNG (Wan chuẩn dùng Fun Control /
+VACE) — bắt buộc verify trên ComfyUI thật sau khi merge. Input
+`vae` của Advanced là optional nên không đưa vào workflow.
 
 ### 19.3 Pre-flight Check (`run_comfyui_batch.py --check`)
 

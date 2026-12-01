@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### Patch v1.6.1 — ControlNet wiring fix (2026-12-01, VERSION 1.6.1)
+
+#### Fixed
+- Wiring ControlNet sửa theo định nghĩa node thật đã kiểm chứng từ nguồn công khai: docs chính thức ComfyUI (`ControlNetApplyAdvanced`), release v0.2.3 (`ControlNetApply` cũ deprecated, chỉ nhận 1 conditioning, không có start/end percent), source `nodes.py` (`ControlNetApplyAdvanced.INPUT_TYPES`: positive/negative/control_net/image/strength/start_percent/end_percent; `LoadImage.image` là COMBO tên file trong `input/`). Node 13 `ControlNetApply` → `ControlNetApplyAdvanced` (positive `["8",0]`, negative `["8",1]`, `control_net=["12",0]`, `image=["14",0]`, strength 1.0, start 0.0, end 1.0); thêm node 14 `LoadImage` (`image="cond_0000.png"`); `KSampler.positive` → `["13",0]`, negative → `["13",1]` (trước đây negative giữ `["8",1]`). Workflow khi bật ControlNet: 13 → 14 node. Input `vae` của Advanced là optional (chỉ cần cho latent-space ControlNet) nên không đưa vào workflow.
+- Bundle README khi bật ControlNet ghi rõ: copy `cond_0000.png` vào thư mục `input/` của ComfyUI trước khi chạy; chỉ frame cond đầu được nối (không có core node nào nạp pattern `cond_%04d.png` — các phương án thật đều cần custom node hoặc đổi sang Wan Fun Control, ngoài phạm vi patch).
+- Test `test_controlnet_adds_exactly_two_nodes_and_rewires_positive` → `test_controlnet_adds_three_nodes_and_rewires_both` (khóa 14 node, node 13 Advanced, node 14 LoadImage, KSampler `["13",0]`/`["13",1]`); 2 test tắt ControlNet thêm assert vắng `ControlNetApplyAdvanced`. Chạy thử tay: `export-comfyui --profile` với ControlNet bật exit 0 (workflow 14 node đúng như trên); pre-flight `--check` trên bundle mới exit 1 chỉ vì ComfyUI server chưa bật (file check pass). Toàn suite 405 test (404 pass + 1 skip), exit 0.
+
+#### Lưu ý mở (không chặn)
+- Gắn `ControlNetApplyAdvanced` vào Wan I2V có chạy đúng trên ComfyUI thật hay không VẪN CHƯA KIỂM CHỨNG (Wan chuẩn dùng Fun Control / VACE / WanVideoWrapper) — bắt buộc verify trên ComfyUI thật sau khi merge. Làm thẳng trên GitHub do gateway moma-dev trả HTTP 502 (2026-12-01); test chạy trên bản clone để kiểm chứng, không qua máy dev.
+
 ### Phase 4 — ComfyUI Profile + Conditioning Renderer + Pre-flight Check (2026-11-30, VERSION 1.6.0)
 
 #### Added
@@ -14,7 +24,7 @@
 - Toàn suite 405 test (404 pass + 1 skip), tăng từ 355 (+50 test mới: conditioning 8, profile/export/preflight 34, CLI 8), exit 0.
 
 #### Lưu ý mở (không chặn)
-- Wiring ControlNet là GIẢ ĐỊNH chưa kiểm chứng trên ComfyUI thật: `ControlNetApply.image` đang là chuỗi đường dẫn (ComfyUI chuẩn đòi image là link từ một node `LoadImage`, có thể cần thêm node id 14); chỉ frame cond đầu tiên được nối vào workflow (cả chuỗi `cond_%04d.png` đã có trong bundle để nối tay); tên node `ControlNetApply` (thay vì `ControlNetApplyAdvanced`) và các field `strength/start_percent/end_percent` cũng là giả định.
+- [Đã sửa ở Patch v1.6.1, xem trên] Wiring ControlNet từng là GIẢ ĐỊNH chưa kiểm chứng trên ComfyUI thật: `ControlNetApply.image` đang là chuỗi đường dẫn (ComfyUI chuẩn đòi image là link từ một node `LoadImage`, có thể cần thêm node id 14); chỉ frame cond đầu tiên được nối vào workflow (cả chuỗi `cond_%04d.png` đã có trong bundle để nối tay); tên node `ControlNetApply` (thay vì `ControlNetApplyAdvanced`) và các field `strength/start_percent/end_percent` cũng là giả định.
 - Nhãn `provisional: true` của `sit_to_stand` GIỮ NGUYÊN (mọi hằng số sinh cơ học vẫn chưa đo).
 - Lưu ý mở cũ còn nguyên: `--timeout` của `render` chưa nối vào client live; `--live` chưa từng chạy thật; test `render` ghi đè `pipeline/output/render-report.json` mỗi lần chạy suite (khôi phục bằng `git checkout` trước commit); frame AI thật chưa kiểm chứng (chỉ PNG giả Pillow 320×180); frame kích thước lẻ sẽ lỗi ffmpeg exit 4, chưa có bước chuẩn hóa kích thước.
 

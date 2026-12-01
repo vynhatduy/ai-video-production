@@ -923,6 +923,7 @@ class TestProfileExport(StubRendererMixin, ExporterTestBase):
             by_type.setdefault(node["class_type"], []).append(node)
         self.assertNotIn("ControlNetLoader", by_type)
         self.assertNotIn("ControlNetApply", by_type)
+        self.assertNotIn("ControlNetApplyAdvanced", by_type)
         sampler = by_type["KSampler"][0]["inputs"]
         self.assertEqual(
             (sampler["seed"], sampler["steps"], sampler["cfg"],
@@ -943,30 +944,42 @@ class TestProfileExport(StubRendererMixin, ExporterTestBase):
         types = {node["class_type"] for node in workflow.values()}
         self.assertNotIn("ControlNetLoader", types)
         self.assertNotIn("ControlNetApply", types)
+        self.assertNotIn("ControlNetApplyAdvanced", types)
         self.assertEqual(
             workflow["4"]["inputs"]["image"],
             "SCENE_001_SHOT_001_reference.png",
         )
         self.assertEqual(workflow["9"]["inputs"]["positive"], ["8", 0])
 
-    def test_controlnet_adds_exactly_two_nodes_and_rewires_positive(self):
+    def test_controlnet_adds_three_nodes_and_rewires_both(self):
         self.export_real(profile=_controlnet_profile())
         for shot_id in SHOTS:
             with self.subTest(shot=shot_id):
                 workflow = self.workflow(shot_id)
-                self.assertEqual(len(workflow), 13)
+                self.assertEqual(len(workflow), 14)
                 self.assertEqual(workflow["12"]["class_type"], "ControlNetLoader")
                 self.assertEqual(
                     workflow["12"]["inputs"]["controlnet_name"],
                     "custom-control.safetensors",
                 )
-                self.assertEqual(workflow["13"]["class_type"], "ControlNetApply")
-                apply_inputs = workflow["13"]["inputs"]
-                self.assertEqual(apply_inputs["conditioning"], ["8", 0])
-                self.assertEqual(apply_inputs["control_net"], ["12", 0])
+                # Node 13: ControlNetApply CU da deprecated (ComfyUI
+                # v0.2.3) -> ControlNetApplyAdvanced: nhan ca positive
+                # va negative, image la LINK tu node LoadImage (14),
+                # khong phai chuoi duong dan.
                 self.assertEqual(
-                    apply_inputs["image"],
-                    f"conditioning/{shot_id}/cond_0000.png",
+                    workflow["13"]["class_type"], "ControlNetApplyAdvanced"
+                )
+                apply_inputs = workflow["13"]["inputs"]
+                self.assertEqual(apply_inputs["positive"], ["8", 0])
+                self.assertEqual(apply_inputs["negative"], ["8", 1])
+                self.assertEqual(apply_inputs["control_net"], ["12", 0])
+                self.assertEqual(apply_inputs["image"], ["14", 0])
+                self.assertEqual(apply_inputs["strength"], 1.0)
+                self.assertEqual(apply_inputs["start_percent"], 0.0)
+                self.assertEqual(apply_inputs["end_percent"], 1.0)
+                self.assertEqual(workflow["14"]["class_type"], "LoadImage")
+                self.assertEqual(
+                    workflow["14"]["inputs"]["image"], "cond_0000.png"
                 )
                 sampler = [
                     node
@@ -974,7 +987,7 @@ class TestProfileExport(StubRendererMixin, ExporterTestBase):
                     if node["class_type"] == "KSampler"
                 ][0]["inputs"]
                 self.assertEqual(sampler["positive"], ["13", 0])
-                self.assertEqual(sampler["negative"], ["8", 1])
+                self.assertEqual(sampler["negative"], ["13", 1])
                 self.assertEqual(sampler["seed"], 3)
 
     def test_seed_mode_fixed_same_seed_every_shot(self):
