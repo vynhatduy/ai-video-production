@@ -1376,3 +1376,51 @@ mock lệnh hệ thống bằng `FakeRunner` (bảng `(tuple cmd) →
 FakeCompleted`), inject `input_fn` ghi lại prompt cho luồng y/n.
 Chạy: `.venv/bin/python -m unittest discover -s scripts/tests -t
 scripts/tests`. Toàn suite 431 test (430 pass + 1 skip), exit 0.
+
+## 21. Patch v1.7.1 — Phát hiện hệ điều hành (OS detection)
+
+### 21.1 Phát hiện OS (`detect_os`)
+`platform.system()` → `linux` / `macos` / `windows` / `unknown` (hệ lạ);
+trên Linux đọc thêm `/etc/os-release` (`NAME`, `ID`, `VERSION_ID`) để
+lấy distro + version; kèm kiến trúc `platform.machine()`. Trả dict
+`{"system", "os", "distro", "distro_id", "distro_version", "machine",
+"display"}` — vd `Linux (Ubuntu 22.04, x86_64)`, `macOS (arm64)`,
+`Windows (AMD64)`. Hàm nhận tham số `system` / `machine` /
+`os_release_text` để test/giả lập; file `/etc/os-release` chỉ đọc khi
+là Linux (macOS/Windows không đọc file này).
+
+### 21.2 Hành vi theo OS
+- Đường dẫn python của `.venv` (`venv_python_path`): Linux/macOS
+  `.venv/bin/python`, Windows `.venv/Scripts/python.exe`. `_venv_python`
+  và `ensure_venv` đều dùng hàm này (không hard-code `/`).
+- Torch: CUDA (`cu121`) chỉ hợp lệ trên Linux/Windows có GPU NVIDIA;
+  macOS không có wheel CUDA nên `select_profile` luôn ép variant `cpu`
+  (kể cả `--force-gpu`) và ghi `note` giải thích. `detect_hardware`
+  bỏ qua probe `nvidia-smi` / `rocm-smi` trên macOS, đi thẳng MPS.
+- Gợi ý cài ffmpeg khi `--scan` thấy thiếu (`ffmpeg_install_hint`):
+  Debian/Ubuntu `sudo apt install ffmpeg`, Fedora `sudo dnf install
+  ffmpeg`, Arch `sudo pacman -S ffmpeg`, openSUSE `sudo zypper install
+  ffmpeg`, macOS `brew install ffmpeg`, Windows `winget install ffmpeg`,
+  trường hợp khác gợi ý chung theo trình quản lý gói của OS.
+- Wrapper Windows mới: `install.bat` / `uninstall.bat`
+  (`python scripts\setup_env.py --install|--uninstall %*`); Unix vẫn
+  dùng `install.sh` / `uninstall.sh` (`chmod +x` chỉ có ý nghĩa trên Unix).
+
+### 21.3 Cờ `--os` và manifest
+- `--os <linux|macos|windows>` (hoặc `--os=<...>`): giả lập OS khác
+  để test; mặc định tự phát hiện. Giá trị lạ → in lỗi + exit 2.
+  `main()` truyền `os_info` xuyên suốt `scan` → `select_profile` →
+  `ensure_venv` → `install_packages` / `do_uninstall` (quét lại sau gỡ).
+- `.install-manifest.json` ghi thêm trường `os` (`linux` / `macos` /
+  `windows`) lúc cài; file này đã thêm vào `.gitignore` (nhật ký riêng
+  từng máy, không commit).
+
+### 21.4 Test
+21 test mới trong `scripts/tests/test_setup_env.py` (tổng 47 test):
+`OsDetectionTest` (Ubuntu 22.04, không có os-release, macOS, Windows,
+hệ lạ), `VenvPathTest`, `FfmpegHintTest` (apt/dnf/brew/winget),
+`OsProfileTest` (macOS ép CPU dù `--force-gpu`, MPS → CPU, Linux/
+Windows GPU giữ cu121, macOS bỏ qua probe GPU), `OsScanTest` (report
+có `os`, dòng OS + gợi ý ffmpeg, `--os` ghi đè/sai, manifest ghi `os`).
+TDD đỏ → xanh (RED: 18 lỗi `AttributeError: detect_os` + 2 fail;
+GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
