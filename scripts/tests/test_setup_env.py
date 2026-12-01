@@ -427,3 +427,204 @@ class UninstallTest(unittest.TestCase):
                        out=io.StringIO())
         self.assertEqual(code, 2)
 
+
+class OsDetectionTest(unittest.TestCase):
+    UBUNTU_OS_RELEASE = (
+        'NAME="Ubuntu"\nVERSION="22.04.4 LTS (Jammy Jellyfish)"\n'
+        'ID=ubuntu\nID_LIKE=debian\nVERSION_ID="22.04"\n'
+    )
+
+    def test_linux_ubuntu_parses_distro_and_version(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Linux", machine="x86_64",
+                            os_release_text=self.UBUNTU_OS_RELEASE)
+        self.assertEqual(info["os"], "linux")
+        self.assertEqual(info["distro"], "Ubuntu")
+        self.assertEqual(info["distro_id"], "ubuntu")
+        self.assertEqual(info["distro_version"], "22.04")
+        self.assertIn("Ubuntu 22.04", info["display"])
+        self.assertIn("x86_64", info["display"])
+
+    def test_linux_without_os_release_has_no_distro(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Linux", machine="x86_64",
+                            os_release_path="/khong-ton-tai/os-release")
+        self.assertEqual(info["os"], "linux")
+        self.assertIsNone(info["distro"])
+        self.assertEqual(info["display"], "Linux (x86_64)")
+
+    def test_macos_detection(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Darwin", machine="arm64")
+        self.assertEqual(info["os"], "macos")
+        self.assertIn("macOS", info["display"])
+        self.assertIn("arm64", info["display"])
+
+    def test_windows_detection(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Windows", machine="AMD64")
+        self.assertEqual(info["os"], "windows")
+        self.assertIn("Windows", info["display"])
+
+    def test_unknown_system_reported_as_unknown(self):
+        se = load_setup_env()
+        info = se.detect_os(system="FreeBSD", machine="x86_64")
+        self.assertEqual(info["os"], "unknown")
+        self.assertIn("FreeBSD", info["display"])
+
+
+class VenvPathTest(unittest.TestCase):
+    def test_linux_venv_python_is_bin_python(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Linux", machine="x86_64",
+                            os_release_text="")
+        path = se.venv_python_path(pathlib.Path("/proj"), info)
+        self.assertEqual(path.parts[-3:], (".venv", "bin", "python"))
+
+    def test_macos_venv_python_is_bin_python(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Darwin", machine="arm64")
+        path = se.venv_python_path(pathlib.Path("/proj"), info)
+        self.assertEqual(path.parts[-3:], (".venv", "bin", "python"))
+
+    def test_windows_venv_python_is_scripts_exe(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Windows", machine="AMD64")
+        path = se.venv_python_path(pathlib.Path("/proj"), info)
+        self.assertEqual(path.parts[-3:],
+                         (".venv", "Scripts", "python.exe"))
+
+
+class FfmpegHintTest(unittest.TestCase):
+    def test_ubuntu_hint_is_apt(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Linux", machine="x86_64",
+                            os_release_text='ID=ubuntu\n')
+        self.assertIn("apt install ffmpeg", se.ffmpeg_install_hint(info))
+
+    def test_fedora_hint_is_dnf(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Linux", machine="x86_64",
+                            os_release_text='ID=fedora\n')
+        self.assertIn("dnf install ffmpeg", se.ffmpeg_install_hint(info))
+
+    def test_macos_hint_is_brew(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Darwin", machine="arm64")
+        self.assertIn("brew install ffmpeg", se.ffmpeg_install_hint(info))
+
+    def test_windows_hint_is_winget(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Windows", machine="AMD64")
+        self.assertIn("winget install ffmpeg",
+                      se.ffmpeg_install_hint(info))
+
+
+class OsProfileTest(unittest.TestCase):
+    def test_macos_forces_cpu_even_with_force_gpu(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Darwin", machine="arm64")
+        profile = se.select_profile(
+            {"kind": "nvidia", "cuda_version": "12.2"},
+            force="gpu", os_info=info)
+        self.assertEqual(profile["variant"], "cpu")
+        self.assertEqual(profile["torch_index_url"],
+                         "https://download.pytorch.org/whl/cpu")
+        self.assertNotIn("cu121", profile["torch_index_url"])
+        self.assertIn("CUDA", profile.get("note") or "")
+
+    def test_macos_mps_hardware_selects_cpu(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Darwin", machine="arm64")
+        profile = se.select_profile({"kind": "mps", "cuda_version": None},
+                                    os_info=info)
+        self.assertEqual(profile["variant"], "cpu")
+        self.assertNotIn("cu121", profile["torch_index_url"])
+
+    def test_linux_gpu_keeps_cu121(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Linux", machine="x86_64",
+                            os_release_text="")
+        profile = se.select_profile(
+            {"kind": "nvidia", "cuda_version": "12.2"}, os_info=info)
+        self.assertEqual(profile["variant"], "gpu")
+        self.assertIn("cu121", profile["torch_index_url"])
+
+    def test_windows_gpu_keeps_cu121(self):
+        se = load_setup_env()
+        info = se.detect_os(system="Windows", machine="AMD64")
+        profile = se.select_profile(
+            {"kind": "nvidia", "cuda_version": "12.2"}, os_info=info)
+        self.assertEqual(profile["variant"], "gpu")
+        self.assertIn("cu121", profile["torch_index_url"])
+
+    def test_macos_hardware_skips_gpu_probes(self):
+        se = load_setup_env()
+        runner = FakeRunner()
+        hw = se.detect_hardware(run_cmd=runner,
+                                system="Darwin", machine="arm64")
+        self.assertEqual(hw["kind"], "mps")
+        self.assertEqual(runner.calls, [])
+
+
+class OsScanTest(unittest.TestCase):
+    def test_scan_report_includes_os_and_ffmpeg_hint(self):
+        se = load_setup_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            info = se.detect_os(
+                system="Linux", machine="x86_64",
+                os_release_text='NAME="Ubuntu"\nID=ubuntu\n'
+                                'VERSION_ID="22.04"\n')
+            runner = FakeRunner({
+                ("nvidia-smi",): FakeCompleted(1, "", "no gpu"),
+                ("python3", "--version"): FakeCompleted(
+                    0, "Python 3.12.3\n"),
+                ("pip", "--version"): FakeCompleted(0, "pip 24.0\n"),
+                ("git", "--version"): FakeCompleted(
+                    0, "git version 2.43.0\n"),
+                ("ffmpeg", "-version"): FakeCompleted(1, "", ""),
+                ("ffprobe", "-version"): FakeCompleted(1, "", ""),
+                ("python3", "-m", "pip", "list", "--format=json"):
+                    FakeCompleted(0, "[]"),
+            })
+            buf = io.StringIO()
+            report = se.scan(root, run_cmd=runner, out=buf, os_info=info)
+            self.assertEqual(report["os"]["os"], "linux")
+            self.assertEqual(report["os"]["distro"], "Ubuntu")
+            self.assertIn("He dieu hanh: Linux (Ubuntu 22.04, x86_64)",
+                          buf.getvalue())
+            self.assertIn("apt install ffmpeg", buf.getvalue())
+
+    def test_main_os_flag_overrides_detection(self):
+        se = load_setup_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            buf = io.StringIO()
+            code = se.main(["--scan", "--os", "windows"],
+                           project_root=root, run_cmd=FakeRunner(),
+                           input_fn=make_input([]), out=buf)
+            self.assertEqual(code, 0)
+            self.assertIn("He dieu hanh: Windows", buf.getvalue())
+
+    def test_main_os_flag_invalid_returns_usage_error(self):
+        se = load_setup_env()
+        code = se.main(["--scan", "--os", "plan9"],
+                       project_root=pathlib.Path("."),
+                       run_cmd=FakeRunner(), input_fn=make_input([]),
+                       out=io.StringIO())
+        self.assertEqual(code, 2)
+
+    def test_install_manifest_records_os(self):
+        se = load_setup_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = pathlib.Path(tmp) / ".install-manifest.json"
+            info = se.detect_os(system="Windows", machine="AMD64")
+            plan = [{"name": "jsonschema", "spec": "jsonschema>=4.20",
+                     "variant": "any", "status": "missing"}]
+            se.install_packages(plan, "python3", manifest,
+                                input_fn=make_input(["n"]),
+                                run_cmd=FakeRunner(), os_info=info)
+            data = json.loads(manifest.read_text())
+            self.assertEqual(data["os"], "windows")
+
