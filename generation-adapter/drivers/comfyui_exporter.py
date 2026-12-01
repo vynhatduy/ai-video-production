@@ -64,9 +64,15 @@ are repeated in the bundle README and the export summary:
   on a real ComfyUI install.
 - frames[] -> ControlNet conditioning: the pose_sequence.json is
   kept verbatim so it can be rendered into per-frame control
-  images and wired through ControlNetLoader / ControlNetApply.
-  That mapping is UNVERIFIED; ControlNet nodes are added ONLY when
-  enable_controlnet=true (see build_workflow).
+  images and wired through ControlNetLoader /
+  ControlNetApplyAdvanced (node 13) + LoadImage (node 14, image
+  "cond_0000.png" -- first cond frame only; the full cond_%04d.png
+  sequence is in the bundle but no core ComfyUI node loads a PNG
+  pattern, so it is NOT wired). That mapping is UNVERIFIED on a
+  real ComfyUI install; ControlNet nodes are added ONLY when
+  enable_controlnet=true (see build_workflow). Wan I2V +
+  ControlNetApplyAdvanced itself is also unverified -- native Wan
+  uses Fun Control / VACE instead.
 - KSampler.latent_image comes from EmptyLatentImage
   (batch_size=frame_count); WanImageToVideo only conditions the
   prompts with the reference image + VAE.
@@ -130,9 +136,10 @@ ASSUMPTIONS = [
     "Map frames[] thanh conditioning ControlNet: pose_sequence.json "
     "giu nguyen tung frame (root/prop_angles_deg/contacts) de render "
     "thanh anh control roi noi qua ControlNetLoader (12) / "
-    "ControlNetApply (13) khi enable_controlnet=true -- cach map va "
-    "cach noi nay CHUA KIEM CHUNG tren ComfyUI that; khi "
-    "enable_controlnet=false workflow KHONG co node ControlNet.",
+    "ControlNetApplyAdvanced (13) + LoadImage (14) khi "
+    "enable_controlnet=true -- cach map va cach noi nay CHUA KIEM "
+    "CHUNG tren ComfyUI that; khi enable_controlnet=false workflow "
+    "KHONG co node ControlNet.",
     "Latent vao KSampler lay tu EmptyLatentImage "
     "(batch_size=frame_count); WanImageToVideo chi dieu kien hoa "
     "prompt bang anh tham chieu + VAE -- cach noi nay la GIA DINH.",
@@ -140,12 +147,17 @@ ASSUMPTIONS = [
     "so voi thu muc output cua ComfyUI; run_comfyui_batch.py tu tao "
     "symlink shot-001/... de cli.py render-ffmpeg --frames-dir nhan "
     "dung layout (<frames-dir>/shot-001/frame_0000.png).",
-    "ControlNetApply (id 13) nhan image la CHUOI duong dan tuong doi "
-    "'conditioning/<shot_id>/cond_0000.png' (chi frame cond dau tien) "
-    "-- day la GIA DINH de giu workflow them dung 2 node; ComfyUI "
-    "chuan doi image la link tu mot node LoadImage, nen tren ComfyUI "
-    "that co the can them node LoadImage (id 14); ca chuoi "
-    "cond_%04d.png duoc sinh ra trong bundle de noi tay / preflight.",
+    "ControlNetApplyAdvanced (id 13) nhan image la LINK [\"14\", 0] tu "
+    "node LoadImage (id 14, image = \"cond_0000.png\" -- ten file trong "
+    "ComfyUI/input/, chi frame cond dau tien) -- DA KIEM CHUNG dinh "
+    "nghia node tu docs chinh thuc ComfyUI (ControlNetApplyAdvanced; "
+    "ControlNetApply cu da deprecated tu v0.2.3) va source nodes.py. "
+    "Ca chuoi cond_%04d.png duoc sinh ra trong bundle de noi tay / "
+    "preflight nhung KHONG duoc noi vao workflow (khong co core node "
+    "nao nap pattern PNG). Gan ControlNetApplyAdvanced vao Wan I2V "
+    "co chay dung tren ComfyUI that hay khong VAN CHUA KIEM CHUNG "
+    "(Wan chuan dung Fun Control / VACE) -- bat buoc verify tren "
+    "ComfyUI that sau khi merge.",
     "seed_mode 'fixed' dung cung seed_base cho moi shot (moi shot cung "
     "1 character_id nen 'fixed theo character_id' la cung hanh vi); "
     "'incremental' dung seed_base + index 0-based theo thu tu shot "
@@ -542,10 +554,13 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
         10 VAEDecode (samples from 9)
         11 SaveImage (filename_prefix frames/<shot_id>/frame_)
         12 ControlNetLoader (chi khi enable_controlnet=true)
-        13 ControlNetApply (chi khi enable_controlnet=true;
-          conditioning=["8", 0], control_net=["12", 0],
-          image="conditioning/<shot_id>/cond_0000.png" -- CHUOI duong
-          dan, GIA DINH; KSampler.positive chuyen sang ["13", 0])
+        13 ControlNetApplyAdvanced (chi khi enable_controlnet=true;
+          positive=["8", 0], negative=["8", 1], control_net=["12", 0],
+          image=["14", 0]; KSampler.positive chuyen sang ["13", 0],
+          negative sang ["13", 1])
+        14 LoadImage (chi khi enable_controlnet=true;
+          image="cond_0000.png" -- ten file trong ComfyUI/input/,
+          chi frame cond dau tien)
 
     Model / sampler / resolution lay tu explicit kwarg > profile >
     default (xem _resolve_value). Rieng seed: ham nay KHONG ap dung
@@ -670,32 +685,40 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
         },
     }
     if enable_controlnet:
-        # GIA DINH CHUA KIEM CHUNG tren ComfyUI that (xem module
-        # docstring): ControlNetApply nhan image la CHUOI duong dan
-        # tuong doi toi cond_0000.png (chi frame cond dau tien) thay
-        # vi link tu mot node LoadImage, de workflow chi them dung
-        # 2 node (12, 13). ComfyUI chuan doi image la link IMAGE
-        # (thuong qua LoadImage); tren ComfyUI that co the can them
-        # node LoadImage (id 14) tro toi cond_0000.png. Ca chuoi
-        # cond_%04d.png da co trong bundle de noi tay / preflight.
-        # KSampler.positive chuyen tu WanImageToVideo (8) sang
-        # ControlNetApply (13); negative giu nguyen ["8", 1].
+        # DA KIEM CHUNG dinh nghia node tu docs chinh thuc ComfyUI
+        # (ControlNetApplyAdvanced; ControlNetApply cu da deprecated
+        # tu v0.2.3, chi nhan 1 conditioning, khong co start/end
+        # percent): node 13 nhan ca positive ["8", 0] va negative
+        # ["8", 1], control_net ["12", 0], image la LINK ["14", 0]
+        # tu node LoadImage moi (id 14) tro toi cond_0000.png (chi
+        # frame cond dau tien; ca chuoi cond_%04d.png da co trong
+        # bundle nhung khong co core node nao nap pattern PNG nen
+        # khong noi vao workflow). Input vae cua Advanced la optional
+        # (chi can cho latent-space ControlNet) nen khong dua vao.
+        # KSampler.positive/negative chuyen tu WanImageToVideo (8)
+        # sang ControlNetApplyAdvanced (13).
         workflow["12"] = {
             "class_type": "ControlNetLoader",
             "inputs": {"controlnet_name": controlnet_name},
         }
         workflow["13"] = {
-            "class_type": "ControlNetApply",
+            "class_type": "ControlNetApplyAdvanced",
             "inputs": {
-                "conditioning": ["8", 0],
+                "positive": ["8", 0],
+                "negative": ["8", 1],
                 "control_net": ["12", 0],
-                "image": f"conditioning/{shot_id}/cond_0000.png",
+                "image": ["14", 0],
                 "strength": 1.0,
                 "start_percent": 0.0,
                 "end_percent": 1.0,
             },
         }
+        workflow["14"] = {
+            "class_type": "LoadImage",
+            "inputs": {"image": "cond_0000.png"},
+        }
         workflow["9"]["inputs"]["positive"] = ["13", 0]
+        workflow["9"]["inputs"]["negative"] = ["13", 1]
     return workflow
 
 
@@ -716,9 +739,9 @@ def build_pose_sequence(wan: dict,
         "controlnet_mapping_assumption": (
             "Cach map frames[] thanh conditioning ControlNet (render "
             "moi frame thanh anh control roi noi qua ControlNetLoader / "
-            "ControlNetApply) CHUA KIEM CHUNG tren ComfyUI that; "
-            "workflow chi them node ControlNet khi enable_controlnet=true "
-            "(xem build_workflow)."
+            "ControlNetApplyAdvanced + LoadImage) CHUA KIEM CHUNG tren "
+            "ComfyUI that; workflow chi them node ControlNet khi "
+            "enable_controlnet=true (xem build_workflow)."
         ),
         "frames": copy.deepcopy(wan["frames"]),
     }
@@ -775,10 +798,16 @@ def _bundle_readme(sequence_id: str, shots: list[dict],
             "## ControlNet",
             "",
             "Profile bat ControlNet: moi workflow them ControlNetLoader "
-            "(id 12) + ControlNetApply (id 13, image = "
-            "`conditioning/<shot_id>/cond_0000.png`, chi frame dau tien; "
-            "ca chuoi `cond_%04d.png` nam trong bundle). Cach noi nay la "
-            "GIA DINH chua kiem chung tren ComfyUI that.",
+            "(id 12) + ControlNetApplyAdvanced (id 13) + LoadImage "
+            "(id 14). Node 14 nap `cond_0000.png` (chi frame cond dau "
+            "tien) -- COPY file nay vao thu muc `input/` cua ComfyUI "
+            "truoc khi chay; ca chuoi `cond_%04d.png` nam trong bundle "
+            "nhung khong duoc noi vao workflow (khong co core node nao "
+            "nap pattern PNG). Dinh nghia node da kiem chung tu docs "
+            "chinh thuc ComfyUI (ControlNetApply cu deprecated tu "
+            "v0.2.3); gan vao Wan I2V co chay dung hay khong VAN CHUA "
+            "KIEM CHUNG tren ComfyUI that (Wan chuan dung Fun Control / "
+            "VACE).",
         ]
     if (isinstance(resolution, list) and len(resolution) == 2
             and all(isinstance(v, int) for v in resolution)):
