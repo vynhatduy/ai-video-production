@@ -64,8 +64,16 @@ SYSTEM_TOOLS = [
 
 
 def _run(cmd, **kwargs):
-    """Runner mac dinh: subprocess.run, tra CompletedProcess."""
-    return subprocess.run(cmd, capture_output=True, text=True, **kwargs)
+    """Runner mac dinh: subprocess.run, tra CompletedProcess.
+
+    Lennh khong ton tai (vd nvidia-smi tren may khong co GPU) se
+    tra returncode=1 thay vi nem FileNotFoundError.
+    """
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True,
+                              **kwargs)
+    except FileNotFoundError as exc:
+        return subprocess.CompletedProcess(cmd, 1, "", str(exc))
 
 
 def _venv_python(project_root):
@@ -254,7 +262,7 @@ def install_packages(plan, python_exe, manifest_path,
                             "status": "pre_existing",
                             "version": pkg.get("version")})
             continue
-        source = torch_index_url or "PyPI mac dinh"
+        source = "PyPI mac dinh"
         if pkg["name"] in TORCH_FAMILY and torch_index_url:
             source = torch_index_url
         print(f"Goi: {name} ({pkg.get('variant', 'any')}) "

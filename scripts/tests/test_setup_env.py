@@ -118,6 +118,13 @@ class ToolProbeTest(unittest.TestCase):
         self.assertFalse(tool["available"])
         self.assertIsNone(tool["version"])
 
+    def test_real_runner_missing_binary_returns_rc1_not_raise(self):
+        # Hoi quy: nvidia-smi khong ton tai tren may khong co GPU —
+        # _run that phai tra rc=1 chu khong nem FileNotFoundError.
+        se = load_setup_env()
+        result = se._run(["definitely-not-a-real-binary-xyz"])
+        self.assertEqual(result.returncode, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -227,13 +234,17 @@ class InstallTest(unittest.TestCase):
                 {"name": "Pillow", "spec": "Pillow>=10.0",
                  "variant": "any", "status": "missing"},
             ]
-            se.install_packages(plan, "python3", manifest,
-                                input_fn=input_fn, run_cmd=runner)
+            buf = io.StringIO()
+            with mock.patch("sys.stdout", buf):
+                se.install_packages(plan, "python3", manifest,
+                                    input_fn=input_fn, run_cmd=runner)
             # Moi goi hoi rieng 1 lan
             self.assertEqual(len(prompts), 2)
             self.assertIn("jsonschema", prompts[0])
             self.assertIn("Pillow", prompts[1])
-            # Chi goi y duoc cai
+            # Chi goi y duoc cai; goi khong phai torch in nguon PyPI
+            self.assertIn("PyPI", buf.getvalue())
+            self.assertNotIn("whl/", buf.getvalue())
             self.assertIn(("python3", "-m", "pip", "install",
                            "jsonschema>=4.20"), runner.calls)
             self.assertNotIn(("python3", "-m", "pip", "install",
