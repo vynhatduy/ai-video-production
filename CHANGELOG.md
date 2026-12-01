@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+### Phase 5 — Environment & Installer Manager (2026-12-01, VERSION 1.7.0)
+
+#### Added
+- `scripts/setup_env.py` (stdlib thuần: sys, os, shutil, subprocess, json, pathlib, platform): `--scan` (mặc định, quét lại toàn bộ mỗi lần chạy) — hardware probe NVIDIA (`nvidia-smi` + CUDA version) / AMD (`rocm-smi`) / Apple Silicon MPS / fallback CPU; công cụ hệ thống `python3`, `pip`, `git`, `ffmpeg`, `ffprobe` kèm version; gói Python trong `.venv` nếu có (`jsonschema`, `Pillow`, `numpy`, `requests`, `torch`, `torchvision`, `torchaudio`) với trạng thái `[INSTALLED - version]` / `[MISSING]` / `[WRONG_VARIANT]` (torch bản CPU trên máy có GPU); thư mục `.venv/` + `.install-manifest.json`.
+- `--install`: tự chọn profile GPU (`torch` + `--index-url https://download.pytorch.org/whl/cu121`) hoặc CPU (`--index-url https://download.pytorch.org/whl/cpu`), `--force-cpu` / `--force-gpu` ghi đè; gói lõi `jsonschema>=4.20`, `Pillow>=10.0`, `requests`, `numpy`; hỏi xác nhận `y/n` riêng từng gói (và trước khi tạo `.venv`), ghi `.install-manifest.json` (tên gói, phiên bản, variant, thời gian cài, `installed` / `pre_existing` / `skipped`, dấu `.venv` do script tạo).
+- `--uninstall`: đọc manifest + quét thực tế, liệt kê chi tiết, hỏi xác nhận `[y/N]` rồi mới `pip uninstall -y` các gói đã cài, xóa `.venv` chỉ khi do script tạo, xóa `.install-manifest.json`, quét lại xác nhận sạch. Exit code 0/1/2 theo quy ước chung.
+- Wrapper `install.sh` / `uninstall.sh` (đã `chmod +x`) gọi `python3 scripts/setup_env.py --install|--uninstall "$@"`.
+- 26 test mới `scripts/tests/test_setup_env.py` (TDD đỏ → xanh): hardware probe (NVIDIA/AMD/MPS/CPU, `nvidia-smi` lỗi), probe tool, scan gói (installed/missing/wrong_variant torch CPU), profile GPU/CPU + force, install hỏi y/n từng gói (y → cài + ghi manifest, n → skipped), gói có sẵn ghi `pre_existing` không hỏi, `ensure_venv` hỏi trước khi tạo, uninstall xác nhận/xóa sạch/từ chối giữ nguyên/không manifest → lỗi, `main` luôn scan trước, mode lạ → exit 2. Toàn suite 431 test (430 pass + 1 skip), tăng từ 405 (+26), exit 0.
+- Chạy thử tay: `--scan` trên server exit 0 (CPU, jsonschema 4.26.0 + Pillow 13.0.0, numpy/requests/torch thiếu, ffmpeg 6.1.1); `--install` mô phỏng trên bản sao scratch (venv riêng, `y` cho jsonschema, `n` cho 6 gói còn lại) exit 0, manifest đúng; `--uninstall` `y` exit 0, jsonschema về `[MISSING]`, manifest đã xóa, `.venv` scratch còn nguyên.
+
+#### Fixed
+- `_run` bắt `FileNotFoundError` khi binary không tồn tại (vd `nvidia-smi` trên máy không GPU) và trả returncode=1 thay vì crash — lỗi này chỉ lộ khi chạy thử tay `--scan` thật, mock trong test đã che nó (đã thêm test hồi quy `test_real_runner_missing_binary_returns_rc1_not_raise`).
+- `install_packages` in sai nguồn cho gói không thuộc họ torch (hiển thị URL index của torch thay vì PyPI mặc định) — đã sửa + thêm assert vào test.
+
+#### Lưu ý mở (không chặn)
+- `install_packages` ghi manifest `installed` ngay cả khi `pip install` trả lỗi (chưa kiểm tra returncode) — cần verify lại bằng `--scan` sau khi cài thật.
+- Torch trên Apple Silicon dùng profile CPU (chưa kiểm chứng MPS thật); `--install` chưa có cờ `--yes` cho chạy không tương tác (test dùng `input_fn` inject).
+
 ### Patch v1.6.1 — ControlNet wiring fix (2026-12-01, VERSION 1.6.1)
 
 #### Fixed

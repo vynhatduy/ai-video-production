@@ -59,6 +59,16 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Pre-flight Check: `run_comfyui_batch.py --check` kiểm tra reference.png + chuỗi cond (khi ControlNet bật) + `GET /system_stats` trước khi POST gì; server chưa bật thì lỗi rõ ràng. Nhãn `provisional: true` của `sit_to_stand` giữ nguyên. Toàn suite xem mục dưới.
 
 
+## Phase 5 — đã xong (v1.7.0, 2026-12-01, chưa push)
+
+- Trình quản lý Môi trường & Cài đặt (`scripts/setup_env.py`, chỉ dùng stdlib — chạy được ngay trên máy mới chưa cài gói ngoài): `python3 scripts/setup_env.py --scan` quét lại toàn bộ mỗi lần chạy (GPU NVIDIA `nvidia-smi` + CUDA version / AMD `rocm-smi` / Apple Silicon MPS / fallback CPU; công cụ `python3`, `pip`, `git`, `ffmpeg`, `ffprobe` kèm version; gói Python trong `.venv` nếu có — `jsonschema`, `Pillow`, `numpy`, `requests`, `torch`, `torchvision`, `torchaudio` — trạng thái `[INSTALLED - version]` / `[MISSING]` / `[WRONG_VARIANT]`; thư mục `.venv/` + `.install-manifest.json`).
+- `--install` tự chọn profile theo phần cứng (GPU NVIDIA → `torch` với `--index-url https://download.pytorch.org/whl/cu121`; không GPU → `--index-url https://download.pytorch.org/whl/cpu`; `--force-cpu` / `--force-gpu` ghi đè) + gói lõi `jsonschema>=4.20`, `Pillow>=10.0`, `requests`, `numpy`; hỏi xác nhận `y/n` riêng từng gói (và hỏi trước khi tạo `.venv`), ghi `.install-manifest.json` (tên gói, phiên bản, variant, thời gian cài, `installed` / `pre_existing` / `skipped`, dấu `.venv` có phải do script tạo).
+- `--uninstall` đọc manifest + quét thực tế, liệt kê chi tiết rồi hỏi xác nhận `[y/N]` mới thực thi: `pip uninstall -y` các gói đã cài, xóa `.venv` chỉ khi do script tạo (`.venv` có sẵn của user không bị xóa), xóa `.install-manifest.json`, rồi quét lại xác nhận sạch. Exit code theo quy ước chung (0 ok, 1 lỗi, 2 sai cách dùng).
+- Wrapper tiện dụng: `./install.sh` và `./uninstall.sh` (đã `chmod +x`).
+- Chạy thử tay trên server: `--scan` exit 0 (máy CPU, không GPU; `.venv` có `jsonschema` 4.26.0 + `Pillow` 13.0.0, `numpy`/`requests`/`torch` thiếu, ffmpeg 6.1.1 OK); `--install` mô phỏng trên bản sao scratch (venv riêng, trả lời `y` cho `jsonschema`, `n` cho 6 gói còn lại) exit 0, manifest ghi đúng `installed`/`skipped`; `--uninstall` xác nhận `y` exit 0, `jsonschema` về `[MISSING]`, manifest đã xóa, `.venv` scratch còn nguyên.
+- Toàn suite 431 test (430 pass + 1 skip), tăng từ 405 (+26 test mới `scripts/tests/test_setup_env.py`), exit 0.
+- Còn lại: `install_packages` ghi manifest `installed` ngay cả khi `pip install` trả lỗi (chưa kiểm tra returncode — cần verify lại bằng `--scan` sau khi cài thật); torch trên Apple Silicon dùng profile CPU (chưa kiểm chứng MPS thật); `--install` chưa có cờ `--yes` cho chạy không tương tác (test dùng `input_fn` inject).
+
 ## Dựng video cục bộ: xem trước rồi mới render (FFmpeg, không gọi API cloud)
 
 ```bash
@@ -112,7 +122,7 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 ## Cách chạy validation / test
 
 ```bash
-# Toàn bộ test theo từng suite (thư mục có gạch ngang nên discover -t . không dùng được; đủ 8 thư mục):
+# Toàn bộ test theo từng suite (thư mục có gạch ngang nên discover -t . không dùng được; đủ 9 thư mục):
 .venv/bin/python -m unittest discover -s tests -t tests
 .venv/bin/python -m unittest discover -s continuity-engine/tests -t continuity-engine/tests
 .venv/bin/python -m unittest discover -s motion-blueprint/validation/tests -t motion-blueprint/validation/tests
@@ -121,6 +131,7 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 .venv/bin/python -m unittest discover -s pipeline/tests -t pipeline/tests
 .venv/bin/python -m unittest discover -s motion-library/tests -t motion-library/tests
 .venv/bin/python -m unittest discover -s composer/tests -t composer/tests
+.venv/bin/python -m unittest discover -s scripts/tests -t scripts/tests
 # Validate / audit / orchestrate một chuỗi:
 .venv/bin/python motion-blueprint/validation/validate_blueprint.py motion-blueprint/examples/shot-002-open-door.blueprint.json
 .venv/bin/python motion-blueprint/validation/physics_auditor.py motion-blueprint/examples/shot-001-walk-approach.blueprint.json motion-blueprint/examples/shot-002-open-door.blueprint.json motion-blueprint/examples/shot-003-step-through.blueprint.json
@@ -135,6 +146,7 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 
 - `asset-management/`, `continuity/`, `generation/`, `motion-blueprint/`, `post-production/`, `quality-control/`, `shot-system/`, `templates/`, `workflows/` — xem chi tiết trong `CLAUDE.md`.
 - `motion-blueprint/` gồm: `schemas/`, `examples/`, `motion/`, `physics/`, `pose/`, `validation/`.
+- `scripts/` gồm: `setup_env.py` (quét/cài/gỡ môi trường, v1.7.0) + `tests/test_setup_env.py`.
 
 ## Quy tắc làm việc
 

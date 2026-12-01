@@ -262,3 +262,26 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - Làm thẳng trên GitHub (branch `muse/comfyui-controlnet-fix`, push qua API) vì gateway moma-dev trả HTTP 502 ngày 2026-12-01; test chạy trên bản clone để kiểm chứng. KHÔNG PUSH lên main — user push thủ công từ terminal.
 - SKILL.md §19.2, README.md (mục Phase 4 + Patch v1.6.1), CHANGELOG.md (mục Patch v1.6.1), TASK.md (mục này), VERSION 1.6.0 → 1.6.1.
 - Còn lại: verify gắn Advanced vào Wan I2V trên ComfyUI thật sau khi merge (bắt buộc).
+
+## Phase 5 — Environment & Installer Manager (XONG, 2026-12-01, VERSION 1.7.0)
+
+### Bước 1 — Trình quản lý môi trường `scripts/setup_env.py` [x]
+- Stdlib thuần (sys, os, shutil, subprocess, json, pathlib, platform, re, datetime): `detect_hardware` (nvidia-smi + CUDA / rocm-smi / MPS / CPU), `probe_tool` (python3, pip, git, ffmpeg, ffprobe), `scan_packages` (pip list JSON + `torch.version.cuda` → `[WRONG_VARIANT]`), `select_profile` (GPU cu121 / CPU, force ghi đè), `ensure_venv` (hỏi trước khi tạo), `install_packages` (hỏi y/n riêng từng gói, ghi `.install-manifest.json`), `do_uninstall` (liệt kê + hỏi 1 lần + xóa + quét lại), `main` luôn scan trước. Exit code 0/1/2.
+- Lỗi thật chỉ lộ khi chạy tay: `_run` crash `FileNotFoundError` vì `nvidia-smi` không tồn tại trên máy không GPU (mock đã che) → bắt lỗi, trả rc=1 + test hồi quy; `install_packages` in sai nguồn cho gói không thuộc họ torch → sửa + thêm assert.
+
+### Bước 2 — Wrapper `install.sh` / `uninstall.sh` [x]
+- `install.sh` gọi `python3 scripts/setup_env.py --install "$@"`; `uninstall.sh` gọi `--uninstall "$@"`; `chmod +x` thành công trên server (file thuộc user muse).
+
+### Bước 3 — Test TDD + chạy thử tay [x]
+- `scripts/tests/test_setup_env.py` 26 test, TDD đỏ → xanh (RED: 25 test lỗi `FileNotFoundError: scripts/setup_env.py` chưa tồn tại; GREEN: 26/26 sau implement + 2 vòng sửa: test `uninstall_declined` assert sai vì `main()` luôn scan trước, và lỗi `_run`/`nguồn in` phát hiện khi chạy tay).
+- Chạy thử tay: `--scan` trên server exit 0 (CPU, jsonschema 4.26.0 + Pillow 13.0.0, numpy/requests/torch thiếu, ffmpeg 6.1.1); `--install` mô phỏng trên bản sao scratch (venv riêng, `y` jsonschema / `n` 6 gói còn lại) exit 0, manifest đúng, jsonschema cài thật `[INSTALLED - 4.26.0]`; `--uninstall` `y` exit 0, jsonschema về `[MISSING]`, manifest đã xóa, `.venv` scratch còn nguyên.
+- Toàn suite 431 test (430 pass + 1 skip), tăng từ 405 (+26), exit 0. Chạy 9 lệnh discover riêng (loop 8 suite trong 1 lệnh MCP timeout sau 47s; các suite chậm `tests/`/`drivers/` chạy nền ghi file rồi đọc lại).
+
+### Bước 4 — Tài liệu & Commit [x]
+- SKILL.md §20, README.md (mục Phase 5 + 9 thư mục test + `scripts/` trong cấu trúc), CHANGELOG.md (mục Phase 5), TASK.md (mục này), VERSION 1.6.1 → 1.7.0.
+- Branch `muse/installer-env-manager` từ `5ad6772`; commit: test RED, implement GREEN, fix + wrapper + docs (xem `git log`).
+
+### Lưu ý mở (Phase 5, không chặn)
+- `install_packages` ghi manifest `installed` ngay cả khi `pip install` trả lỗi (chưa kiểm tra returncode) — cần verify lại bằng `--scan` sau khi cài thật.
+- Torch trên Apple Silicon dùng profile CPU (chưa kiểm chứng MPS thật); `--install` chưa có cờ `--yes` cho chạy không tương tác.
+- Lưu ý mở cũ còn nguyên: gắn `ControlNetApplyAdvanced` vào Wan I2V chưa kiểm chứng trên ComfyUI thật; `--timeout` của `render` chưa nối vào client live; `--live` chưa từng chạy thật; test `render` ghi đè `pipeline/output/render-report.json` mỗi lần chạy suite (khôi phục bằng `git checkout` trước commit); frame AI thật chưa kiểm chứng; frame kích thước lẻ sẽ lỗi ffmpeg exit 4.

@@ -1307,3 +1307,72 @@ profile ngay từ đầu (trước compose/preview) để lỗi thì dừng sớ
 ghi file dở; compose và preview không dùng profile. Nhãn
 `provisional: true` của `sit_to_stand` GIỮ NGUYÊN ở vòng này (mọi hằng
 số sinh cơ học vẫn chưa đo).
+
+## 20. Phase 5 — Environment & Installer Manager (v1.7.0)
+
+### 20.1 Quét môi trường (`scripts/setup_env.py --scan`)
+
+`main()` LUÔN chạy `scan()` trước, bất kể mode (`--scan` / `--install` /
+`--uninstall`). `scan(project_root, run_cmd=_run, out=None)` trả report
+dict `{"hardware", "tools", "packages", "local", "python_exe"}` và in
+báo cáo có header `=== SCAN ===`:
+
+- Hardware: `detect_hardware(run_cmd, system=None, machine=None)` —
+  `nvidia-smi` (parse `CUDA Version: X.Y` từ stdout) → `rocm-smi
+  --showdriverversion` → Darwin arm64 → MPS → fallback CPU.
+  `_run` bắt `FileNotFoundError` (binary không tồn tại) và trả
+  returncode=1 thay vì crash.
+- Tools: `probe_tool(name, version_args)` cho `python3`, `pip`, `git`,
+  `ffmpeg`, `ffprobe` — `[OK - <version>]` hoặc `[MISSING]`.
+- Packages: `scan_packages(python_exe, hardware_kind)` chạy
+  `<python> -m pip list --format=json`; torch kiểm tra thêm
+  `torch.version.cuda` khi có GPU NVIDIA — `None` → `[WRONG_VARIANT]`.
+  Python dùng để quét là `.venv/bin/python` nếu file đó tồn tại thật,
+  ngược lại `python3` (không quét bằng interpreter hệ thống khi `.venv`
+  đã có).
+- Local: `.venv/` có/không, `.install-manifest.json` có/không.
+
+### 20.2 Cài đặt (`--install`, `./install.sh`)
+
+`select_profile(hardware, force=None)` → `{"variant": "gpu"|"cpu",
+"torch_index_url", "packages"}`: GPU NVIDIA → cu121, còn lại → CPU
+(`--index-url https://download.pytorch.org/whl/cpu`); `--force-cpu` /
+`--force-gpu` ghi đè. Gói lõi: `jsonschema>=4.20`, `Pillow>=10.0`,
+`requests`, `numpy` (variant `any`, nguồn PyPI mặc định) + họ torch
+(`torch`, `torchvision`, `torchaudio`, variant theo profile, kèm
+`--index-url` khi cài).
+
+`ensure_venv(project_root, python_exe, input_fn, run_cmd)`: `.venv` đã
+có thì dùng luôn; chưa có thì hỏi `Tạo môi trường ảo .venv tại ...?
+[y/N]: ` — `y` mới chạy `python -m venv`, `n` thì dùng python hệ
+thống. `install_packages(plan, python_exe, manifest_path, input_fn,
+run_cmd, torch_index_url, venv_created_by_script)`: gói đã `installed`
+→ ghi `pre_existing`, không hỏi, không cài lại; gói `missing` /
+`wrong_variant` → in thông tin (tên, variant, spec, nguồn) rồi hỏi
+`Cài đặt gói <tên> (<variant>)? [y/N]: ` riêng từng gói — `y` thì
+`pip install` + ghi `installed`, `n`/Enter thì ghi `skipped`.
+`input_fn` inject được (mặc định `input`) để test luồng y/n không cần
+cờ bỏ qua hỏi. Manifest `.install-manifest.json` ở root repo:
+`created_by_script`, `venv_created_by_script`, `installed_at`,
+`packages[]` (`name`, `spec`, `variant`, `status`, `version`).
+
+### 20.3 Gỡ cài đặt (`--uninstall`, `./uninstall.sh`)
+
+`do_uninstall(project_root, input_fn, run_cmd, out)`: không có
+manifest → exit 1 (`Khong tim thay .install-manifest.json`). Có
+manifest → liệt kê (gói `installed`, `.venv` nếu do script tạo,
+manifest) rồi hỏi đúng 1 lần `Xoa tat ca cac muc tren? [y/N]: ` —
+`n` thì dừng, không xóa gì; `y` thì `pip uninstall -y` từng gói đã
+cài, `shutil.rmtree(.venv)` chỉ khi `venv_created_by_script` là true
+(`.venv` có sẵn của user KHÔNG bị xóa), xóa manifest, rồi chạy lại
+`scan()` để xác nhận sạch. Exit code: 0 ok, 1 lỗi nghiệp vụ, 2 sai
+cách dùng / tham số lạ.
+
+### 20.4 Test
+
+`scripts/tests/test_setup_env.py` (26 test, unittest thuần, nạp
+`setup_env.py` bằng `importlib` theo đường dẫn file như quy ước repo):
+mock lệnh hệ thống bằng `FakeRunner` (bảng `(tuple cmd) →
+FakeCompleted`), inject `input_fn` ghi lại prompt cho luồng y/n.
+Chạy: `.venv/bin/python -m unittest discover -s scripts/tests -t
+scripts/tests`. Toàn suite 431 test (430 pass + 1 skip), exit 0.
