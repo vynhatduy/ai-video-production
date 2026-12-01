@@ -16,8 +16,9 @@
         [--output-dir composer/output/<scene_id>]
     python3 cli.py export-comfyui <sequence-manifest.json>
         [--output-dir <thu muc manifest>/comfyui-bundle]
+        [--overwrite] [--profile <profile.json>]
     python3 cli.py run <scene-script.json>
-        [--output-dir composer/output/<scene_id>]
+        [--output-dir composer/output/<scene_id>] [--profile <profile.json>]
 
 Preview-Before-Render: ``render-ffmpeg`` only runs when ``preview-approved.json``
 (created by ``approve`` after the user looked at the HTML) matches the sha256 of
@@ -28,7 +29,7 @@ errors, sequence FAIL, render cloud request missing / report FAIL, compose
 geometry / handoff / orchestration FAIL, export-comfyui exporter FAIL);
 2 usage / missing file / broken JSON / wrong model / missing flag /
 compose script error (missing field, bad shot_id, unknown template) /
-export-comfyui chua co exporter; 3 render-ffmpeg not approved; 4
+export-comfyui chua co exporter / profile khong ton tai, sai schema; 3 render-ffmpeg not approved; 4
 render-ffmpeg render error. ``run`` chay compose -> preview HTML ->
 export-comfyui trong mot lenh (khong goi ComfyUI API, khong render-ffmpeg);
 exit code theo buoc loi dau tien.
@@ -160,10 +161,14 @@ def build_parser() -> argparse.ArgumentParser:
                     help="mac dinh: <thu muc manifest>/comfyui-bundle")
     ec.add_argument("--overwrite", action="store_true",
                     help="ghi de bundle da ton tai (mac dinh: bao loi neu thu muc dich khong rong)")
+    ec.add_argument("--profile", default=None,
+                    help="duong dan file .comfyui-profile.json (mac dinh: gia tri Phase 3)")
 
     rn = sub.add_parser("run", help="mot lenh: compose -> preview HTML -> export-comfyui (khong goi ComfyUI API, khong render-ffmpeg)")
     rn.add_argument("script", help="scene-script JSON (composer/examples/*.script.json)")
     rn.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
+    rn.add_argument("--profile", default=None,
+                    help="duong dan file .comfyui-profile.json cho buoc export-comfyui (mac dinh: gia tri Phase 3)")
     return parser
 
 
@@ -216,16 +221,49 @@ def _default_run_output_dir(script_data: dict) -> Path:
     return _default_compose_output_dir(script_data)
 
 
+def _resolve_cli_profile(profile_arg):
+    """Validate --profile truoc khi export.
+
+    Tra (profile_da_validate | None, loi | None): None -> (None, None)
+    (khong --profile: exporter dung gia tri mac dinh Phase 3); file
+    khong ton tai (FileNotFoundError) / sai schema, JSON hong
+    (ValueError) -> (None, thong bao) de caller in ERROR va tra exit 2,
+    khong traceback. Profile hop le tra ve dict da validate (exporter
+    nhan ca dict lan duong dan) de chac chan bundle dung dung profile
+    vua kiem tra.
+    """
+    if profile_arg is None:
+        return None, None
+    try:
+        prof_mod = _load("comfyui_profile",
+                         "generation-adapter/comfyui_profile.py")
+    except (OSError, ImportError, AttributeError) as exc:
+        return None, f"chua co comfyui_profile: {exc}"
+    try:
+        return prof_mod.load_profile(profile_arg), None
+    except FileNotFoundError as exc:
+        return None, str(exc)
+    except ValueError as exc:
+        return None, f"profile khong hop le: {exc}"
+
+
 def _export_comfyui(manifest: Path, out_dir: Path,
-                    overwrite: bool = False) -> tuple[int, dict | None]:
+                    overwrite: bool = False,
+                    profile=None) -> tuple[int, dict | None]:
     """Goi comfyui_exporter.export_comfyui_bundle (nap theo duong dan
     file, giong _load).
 
     Tra (exit_code, summary): 0 ok; 1 loi nghiep vu tu exporter
     (ValueError, vi du manifest/link khong hop le); 2 chua co exporter /
     exporter thieu ham / thieu file / JSON hong / thu muc dich da ton tai
-    ma khong --overwrite.
+    ma khong --overwrite / profile khong ton tai, sai schema. Profile
+    (None | duong dan) duoc validate truoc roi truyen xuong exporter
+    dang dict da validate; None thi exporter dung mac dinh Phase 3.
     """
+    resolved_profile, profile_err = _resolve_cli_profile(profile)
+    if profile_err is not None:
+        print(f"ERROR: {profile_err}", file=sys.stderr)
+        return 2, None
     try:
         exp = _load("comfyui_exporter",
                     "generation-adapter/drivers/comfyui_exporter.py")
@@ -238,7 +276,8 @@ def _export_comfyui(manifest: Path, out_dir: Path,
               file=sys.stderr)
         return 2, None
     try:
-        summary = export_fn(manifest, out_dir, overwrite=overwrite)
+        summary = export_fn(manifest, out_dir, overwrite=overwrite,
+                            profile=resolved_profile)
     except (OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2, None
@@ -439,7 +478,8 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         out_dir = (Path(args.output_dir) if args.output_dir
                    else _default_export_output_dir(manifest))
         code, summary = _export_comfyui(manifest, out_dir,
-                                        overwrite=args.overwrite)
+                                        overwrite=args.overwrite,
+                                        profile=args.profile)
         if code != 0:
             return code
         _print_export_ok(out_dir, summary)
@@ -466,6 +506,13 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             return 2
         out_dir = (Path(args.output_dir) if args.output_dir
                    else _default_run_output_dir(script_data))
+        # Profile chi dung o buoc export-comfyui, nhung validate ngay
+        # tu dau de profile loi thi dung truoc khi compose/preview ghi
+        # file (loi usage -> exit 2).
+        resolved_profile, profile_err = _resolve_cli_profile(args.profile)
+        if profile_err is not None:
+            print(f"ERROR: {profile_err}", file=sys.stderr)
+            return 2
         try:
             manifest = comp.compose_scene(src, out_dir, "both")
         except comp.ComposerError as exc:
@@ -501,7 +548,8 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         # blueprint/manifest va preview ghi de HTML).
         bundle_dir = out_dir / "comfyui-bundle"
         code, summary = _export_comfyui(manifest_path, bundle_dir,
-                                        overwrite=True)
+                                        overwrite=True,
+                                        profile=resolved_profile)
         if code != 0:
             return code
         _print_export_ok(bundle_dir, summary)

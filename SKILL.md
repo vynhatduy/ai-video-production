@@ -1195,3 +1195,184 @@ ngay; DỪNG ở export + preview, KHÔNG gọi ComfyUI API, KHÔNG gọi
 dùng (thiếu script, JSON hỏng, thiếu field). In bước tiếp theo cho
 người dùng: mở ComfyUI import bundle rồi chạy workflow từng shot, hoặc
 render cục bộ bằng `render-ffmpeg --bo-qua-duyet`.
+
+
+## 19. Phase 4 — ComfyUI Profile + Conditioning Renderer + Pre-flight Check (v1.6.0)
+
+### 19.1 Conditioning & Reference Frame Renderer
+
+`generation-adapter/conditioning_renderer.py` (stdlib + Pillow 13.0.0, font
+DejaVuSans nếu có, fallback font mặc định của Pillow):
+`render_conditioning(payload_path, wan_path, output_dir,
+resolution=(1280, 720)) -> dict` với các key `shot_id`, `reference_png`
+(đường dẫn tuyệt đối), `cond_frames` (đủ `frame_count`, theo thứ tự
+`frame_index`), `frame_count`, `resolution` dạng `[width, height]`.
+`frame_count` sai so với `len(frames)` → `ValueError` rõ ràng.
+
+- `conditioning/<shot_id>/<shot_id>_reference.png` (t=0.0): nền sáng
+  (245,245,240), mặt bằng top-down hành lang, root + mũi tên yaw, lá
+  cửa/tay nắm ở góc t=0, contact khởi điểm (active tô đậm, inactive mờ
+  40%), nhãn `shot_id` + timestamp + tọa độ root + góc prop. Node
+  `LoadImage` của workflow giờ trỏ file thật này, không còn placeholder.
+- `conditioning/<shot_id>/cond_%04d.png`: nền tối (16,16,20) tương phản
+  cao, root + yaw, quỹ đạo root tới frame hiện tại, lá cửa xoay theo góc
+  hiện tại, contact mã hóa theo màu.
+- Bảng màu (ghi trong docstring module, nhất quán mọi frame): root
+  trắng (255,255,255) + viền đen; right_hand đỏ (255,60,60); left_hand
+  cam (255,150,40); left_foot xanh lá (60,200,90); right_foot xanh dương
+  (70,120,255); body_part lạ → trắng; quỹ đạo prop / lá cửa / tay nắm
+  vàng (255,220,0); quỹ đạo root xám; contact inactive = màu gốc fade
+  40% về phía nền. Tay vẽ hình vuông, chân vẽ hình tròn.
+- Giả định hình học (ghi trong docstring): top-down, +x → phải màn hình,
+  +z → lên trên màn hình; yaw 0 hướng +z (về phía cửa); lá cửa dài 0,9 m;
+  bounds = min/max của root + contact + vị trí prop, cộng lề 0,6 m.
+  Wan-request KHÔNG có `joints` nên không vẽ khung xương — chỉ vẽ root
+  (điểm + mũi tên yaw) và các điểm contact suy ra từ `contact_point`.
+
+Exporter tự gọi renderer ở phase 2 (sau validate): bundle giờ có ảnh
+PNG thật trong `conditioning/<shot_id>/`; file renderer thiếu →
+`FileNotFoundError` rõ ràng, không lặng lẽ bỏ qua. `pose_sequence.json`
+giữ nguyên như Phase 3.
+
+### 19.2 ComfyUI Profile (`comfyui-profile.json`)
+
+`generation-adapter/comfyui_profile.py` (stdlib thuần):
+`DEFAULT_PROFILE`, `load_profile(path=None)` (None → default; file
+không tồn tại → `FileNotFoundError`; JSON lỗi/sai schema →
+`ValueError`), `validate_profile(profile)` (điền default, kiểm tra
+chặt), `seed_for_order(profile, order)`.
+
+File mẫu: `generation-adapter/examples/default.comfyui-profile.json`
+(khớp đúng giá trị Phase 3 nên output mặc định không đổi):
+`resolution` 1280×720, models `wan2.1_i2v_720p_14B_fp8_e4m3fn.safetensors`
+/ `umt5_xxl_fp8_e4m3fn_scaled.safetensors` / `wan_2.1_vae.safetensors`,
+`controlnet_name` null, sampler steps 20 / cfg 5.0 / euler / simple /
+denoise 1.0, `seed_mode` fixed, `seed_base` 0, `enable_controlnet` false.
+
+Quy tắc: resolution phải là số nguyên dương CHẴN (yuv420p) — lẻ thì
+`ValueError`; 3 tên model là key bắt buộc khi có section `models`;
+`enable_controlnet=true` mà thiếu `controlnet_name` → `ValueError`;
+key lạ → `ValueError`. Thứ tự ưu tiên khi export: explicit kwarg >
+profile > default. Resolution: shot → manifest → payload > profile >
+1280×720 (giữ nguyên hành vi cũ khi không đưa profile).
+
+`seed_mode`: `"fixed"` = seed = `seed_base` cho MỌI shot ("fixed theo
+`character_id`" là cùng hành vi này vì mọi shot cùng 1 `character_id`
+— không bịa hàm hash `character_id`); `"incremental"` = seed =
+`seed_base + index`, index 0-based theo thứ tự shot trong manifest.
+
+Khi `enable_controlnet=true`, workflow thêm đúng 3 node: node 12
+`ControlNetLoader` (`controlnet_name` từ profile) + node 13
+`ControlNetApplyAdvanced` (`positive=["8",0]`, `negative=["8",1]`,
+`control_net=["12",0]`, `image=["14",0]`, `strength` 1,0,
+`start_percent` 0,0, `end_percent` 1,0) + node 14 `LoadImage`
+(`image="cond_0000.png"` — tên file trong `ComfyUI/input/`, chỉ
+frame cond đầu tiên). `KSampler.positive` chuyển sang `["13",0]`,
+negative sang `["13",1]`. ✅ Định nghĩa node ĐÃ KIỂM CHỨNG từ
+nguồn công khai: docs chính thức ComfyUI
+(`ControlNetApplyAdvanced`), release v0.2.3 (`ControlNetApply` cũ
+deprecated), source `nodes.py`. ⚠️ Còn lại: chỉ frame cond đầu
+được nối (không có core node nào nạp pattern `cond_%04d.png`); gắn
+`ControlNetApplyAdvanced` vào Wan I2V có chạy đúng trên ComfyUI
+thật hay không VẪN CHƯA KIỂM CHỨNG (Wan chuẩn dùng Fun Control /
+VACE) — bắt buộc verify trên ComfyUI thật sau khi merge. Input
+`vae` của Advanced là optional nên không đưa vào workflow.
+
+### 19.3 Pre-flight Check (`run_comfyui_batch.py --check`)
+
+`preflight_check(bundle_dir, manifest_path, *, comfyui_url,
+require_controlnet=False) -> {"ok", "errors", "warnings"}`: (a)
+`<shot_id>_reference.png` tồn tại + size > 0 mỗi shot; (b) thiếu cond
+frame khi ControlNet bật thì liệt kê tối đa 10 file + tổng số; (c) GET
+`{comfyui_url}/system_stats` timeout 5s — server chưa bật thì error
+`"ComfyUI server chưa bật tại <url>"`. Flag `--check` của script sinh
+ra: chỉ chạy preflight, exit 0 (ok) / 1 (lỗi). Không `--check` thì
+preflight chạy trước mọi POST, fail thì dừng, không POST gì. Logic
+`render-ffmpeg` + duyệt `preview-approved.json` giữ nguyên (không
+bypass). ComfyUI không chạy trên server này (kiểm chứng curl
+`/system_stats` exit 7) — test preflight bằng mock HTTP, không gọi
+ComfyUI thật.
+
+### 19.4 CLI `--profile`
+
+```bash
+python3 cli.py export-comfyui <sequence-manifest.json> [--output-dir <dir>] [--overwrite] [--profile <path/to/profile.json>]
+python3 cli.py run <scene-script.json> [--output-dir <dir>] [--profile <path/to/profile.json>]
+```
+
+`--profile` không tồn tại → exit 2 (`khong tim thay profile`); profile
+sai schema/JSON hỏng → exit 2 (`profile khong hop le`); không
+`--profile` thì hành vi y hệt cũ (default profile). `run` validate
+profile ngay từ đầu (trước compose/preview) để lỗi thì dừng sớm, không
+ghi file dở; compose và preview không dùng profile. Nhãn
+`provisional: true` của `sit_to_stand` GIỮ NGUYÊN ở vòng này (mọi hằng
+số sinh cơ học vẫn chưa đo).
+
+## 20. Phase 5 — Environment & Installer Manager (v1.7.0)
+
+### 20.1 Quét môi trường (`scripts/setup_env.py --scan`)
+
+`main()` LUÔN chạy `scan()` trước, bất kể mode (`--scan` / `--install` /
+`--uninstall`). `scan(project_root, run_cmd=_run, out=None)` trả report
+dict `{"hardware", "tools", "packages", "local", "python_exe"}` và in
+báo cáo có header `=== SCAN ===`:
+
+- Hardware: `detect_hardware(run_cmd, system=None, machine=None)` —
+  `nvidia-smi` (parse `CUDA Version: X.Y` từ stdout) → `rocm-smi
+  --showdriverversion` → Darwin arm64 → MPS → fallback CPU.
+  `_run` bắt `FileNotFoundError` (binary không tồn tại) và trả
+  returncode=1 thay vì crash.
+- Tools: `probe_tool(name, version_args)` cho `python3`, `pip`, `git`,
+  `ffmpeg`, `ffprobe` — `[OK - <version>]` hoặc `[MISSING]`.
+- Packages: `scan_packages(python_exe, hardware_kind)` chạy
+  `<python> -m pip list --format=json`; torch kiểm tra thêm
+  `torch.version.cuda` khi có GPU NVIDIA — `None` → `[WRONG_VARIANT]`.
+  Python dùng để quét là `.venv/bin/python` nếu file đó tồn tại thật,
+  ngược lại `python3` (không quét bằng interpreter hệ thống khi `.venv`
+  đã có).
+- Local: `.venv/` có/không, `.install-manifest.json` có/không.
+
+### 20.2 Cài đặt (`--install`, `./install.sh`)
+
+`select_profile(hardware, force=None)` → `{"variant": "gpu"|"cpu",
+"torch_index_url", "packages"}`: GPU NVIDIA → cu121, còn lại → CPU
+(`--index-url https://download.pytorch.org/whl/cpu`); `--force-cpu` /
+`--force-gpu` ghi đè. Gói lõi: `jsonschema>=4.20`, `Pillow>=10.0`,
+`requests`, `numpy` (variant `any`, nguồn PyPI mặc định) + họ torch
+(`torch`, `torchvision`, `torchaudio`, variant theo profile, kèm
+`--index-url` khi cài).
+
+`ensure_venv(project_root, python_exe, input_fn, run_cmd)`: `.venv` đã
+có thì dùng luôn; chưa có thì hỏi `Tạo môi trường ảo .venv tại ...?
+[y/N]: ` — `y` mới chạy `python -m venv`, `n` thì dùng python hệ
+thống. `install_packages(plan, python_exe, manifest_path, input_fn,
+run_cmd, torch_index_url, venv_created_by_script)`: gói đã `installed`
+→ ghi `pre_existing`, không hỏi, không cài lại; gói `missing` /
+`wrong_variant` → in thông tin (tên, variant, spec, nguồn) rồi hỏi
+`Cài đặt gói <tên> (<variant>)? [y/N]: ` riêng từng gói — `y` thì
+`pip install` + ghi `installed`, `n`/Enter thì ghi `skipped`.
+`input_fn` inject được (mặc định `input`) để test luồng y/n không cần
+cờ bỏ qua hỏi. Manifest `.install-manifest.json` ở root repo:
+`created_by_script`, `venv_created_by_script`, `installed_at`,
+`packages[]` (`name`, `spec`, `variant`, `status`, `version`).
+
+### 20.3 Gỡ cài đặt (`--uninstall`, `./uninstall.sh`)
+
+`do_uninstall(project_root, input_fn, run_cmd, out)`: không có
+manifest → exit 1 (`Khong tim thay .install-manifest.json`). Có
+manifest → liệt kê (gói `installed`, `.venv` nếu do script tạo,
+manifest) rồi hỏi đúng 1 lần `Xoa tat ca cac muc tren? [y/N]: ` —
+`n` thì dừng, không xóa gì; `y` thì `pip uninstall -y` từng gói đã
+cài, `shutil.rmtree(.venv)` chỉ khi `venv_created_by_script` là true
+(`.venv` có sẵn của user KHÔNG bị xóa), xóa manifest, rồi chạy lại
+`scan()` để xác nhận sạch. Exit code: 0 ok, 1 lỗi nghiệp vụ, 2 sai
+cách dùng / tham số lạ.
+
+### 20.4 Test
+
+`scripts/tests/test_setup_env.py` (26 test, unittest thuần, nạp
+`setup_env.py` bằng `importlib` theo đường dẫn file như quy ước repo):
+mock lệnh hệ thống bằng `FakeRunner` (bảng `(tuple cmd) →
+FakeCompleted`), inject `input_fn` ghi lại prompt cho luồng y/n.
+Chạy: `.venv/bin/python -m unittest discover -s scripts/tests -t
+scripts/tests`. Toàn suite 431 test (430 pass + 1 skip), exit 0.

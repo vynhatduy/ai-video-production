@@ -10,6 +10,9 @@ local ComfyUI install can run:
 - ``conditioning/<shot_id>_pose_sequence.json`` -- the Wan request
   ``frames[]`` verbatim (root / prop_angles_deg / contacts), one
   entry per frame, for ControlNet conditioning.
+- ``conditioning/<shot_id>/`` -- reference image
+  (``<shot_id>_reference.png``) + per-frame cond images
+  (``cond_%04d.png``) rendered by conditioning_renderer.py (Phase 4).
 - ``frames/<shot_id>/`` -- empty SaveImage target dirs.
 - ``run_comfyui_batch.py`` -- submits each workflow to ComfyUI,
   waits for the frames, then calls ``cli.py render-ffmpeg``.
@@ -53,14 +56,23 @@ are repeated in the bundle README and the export summary:
   are placeholders; the user must match their installed files.
 - KSampler defaults: steps=20, cfg=5.0, sampler euler,
   scheduler simple, denoise=1.0, seed=0.
-- WanImageToVideo needs a start image, but the repo has NO
-  reference image (reference_image_supported: "unverified"), so the
-  workflow uses the placeholder ``<shot_id>_reference.png``.
+- WanImageToVideo needs a start image; the exporter renders a REAL
+  reference image with conditioning_renderer.render_conditioning
+  into ``conditioning/<shot_id>/<shot_id>_reference.png`` and node 4
+  (LoadImage) points at that file -- how the reference image is
+  rendered from pose frames belongs to the renderer and is UNVERIFIED
+  on a real ComfyUI install.
 - frames[] -> ControlNet conditioning: the pose_sequence.json is
   kept verbatim so it can be rendered into per-frame control
   images and wired through ControlNetLoader /
-  ControlNetApplyAdvanced. That mapping is UNVERIFIED and NO
-  ControlNet node is included in the exported workflow.
+  ControlNetApplyAdvanced (node 13) + LoadImage (node 14, image
+  "cond_0000.png" -- first cond frame only; the full cond_%04d.png
+  sequence is in the bundle but no core ComfyUI node loads a PNG
+  pattern, so it is NOT wired). That mapping is UNVERIFIED on a
+  real ComfyUI install; ControlNet nodes are added ONLY when
+  enable_controlnet=true (see build_workflow). Wan I2V +
+  ControlNetApplyAdvanced itself is also unverified -- native Wan
+  uses Fun Control / VACE instead.
 - KSampler.latent_image comes from EmptyLatentImage
   (batch_size=frame_count); WanImageToVideo only conditions the
   prompts with the reference image + VAE.
@@ -116,15 +128,18 @@ ASSUMPTIONS = [
     "trong ComfyUI.",
     "KSampler mac dinh steps=20, cfg=5.0, sampler euler, scheduler "
     "simple, denoise=1.0, seed=0 la GIA DINH, chua do tren ComfyUI that.",
-    "WanImageToVideo can anh bat dau (start_image); repo KHONG co "
-    "reference image (reference_image_supported: unverified) nen "
-    "workflow dung ten giu cho <shot_id>_reference.png -- nguoi dung "
-    "phai cung cap anh truoc khi chay.",
+    "WanImageToVideo can anh bat dau (start_image); exporter sinh anh "
+    "tham chieu THAT bang conditioning_renderer.render_conditioning "
+    "vao conditioning/<shot_id>/<shot_id>_reference.png va node "
+    "LoadImage (id 4) tro toi file do -- cach render anh tham chieu "
+    "tu pose frames la cua renderer, CHUA KIEM CHUNG tren ComfyUI that.",
     "Map frames[] thanh conditioning ControlNet: pose_sequence.json "
     "giu nguyen tung frame (root/prop_angles_deg/contacts) de render "
-    "thanh anh control roi noi qua ControlNetLoader/"
-    "ControlNetApplyAdvanced -- cach map nay CHUA KIEM CHUNG va KHONG "
-    "co node ControlNet trong workflow xuat ra.",
+    "thanh anh control roi noi qua ControlNetLoader (12) / "
+    "ControlNetApplyAdvanced (13) + LoadImage (14) khi "
+    "enable_controlnet=true -- cach map va cach noi nay CHUA KIEM "
+    "CHUNG tren ComfyUI that; khi enable_controlnet=false workflow "
+    "KHONG co node ControlNet.",
     "Latent vao KSampler lay tu EmptyLatentImage "
     "(batch_size=frame_count); WanImageToVideo chi dieu kien hoa "
     "prompt bang anh tham chieu + VAE -- cach noi nay la GIA DINH.",
@@ -132,6 +147,21 @@ ASSUMPTIONS = [
     "so voi thu muc output cua ComfyUI; run_comfyui_batch.py tu tao "
     "symlink shot-001/... de cli.py render-ffmpeg --frames-dir nhan "
     "dung layout (<frames-dir>/shot-001/frame_0000.png).",
+    "ControlNetApplyAdvanced (id 13) nhan image la LINK [\"14\", 0] tu "
+    "node LoadImage (id 14, image = \"cond_0000.png\" -- ten file trong "
+    "ComfyUI/input/, chi frame cond dau tien) -- DA KIEM CHUNG dinh "
+    "nghia node tu docs chinh thuc ComfyUI (ControlNetApplyAdvanced; "
+    "ControlNetApply cu da deprecated tu v0.2.3) va source nodes.py. "
+    "Ca chuoi cond_%04d.png duoc sinh ra trong bundle de noi tay / "
+    "preflight nhung KHONG duoc noi vao workflow (khong co core node "
+    "nao nap pattern PNG). Gan ControlNetApplyAdvanced vao Wan I2V "
+    "co chay dung tren ComfyUI that hay khong VAN CHUA KIEM CHUNG "
+    "(Wan chuan dung Fun Control / VACE) -- bat buoc verify tren "
+    "ComfyUI that sau khi merge.",
+    "seed_mode 'fixed' dung cung seed_base cho moi shot (moi shot cung "
+    "1 character_id nen 'fixed theo character_id' la cung hanh vi); "
+    "'incremental' dung seed_base + index 0-based theo thu tu shot "
+    "trong manifest.",
 ]
 
 REQUIRED_WAN_KEYS = (
@@ -144,6 +174,17 @@ REQUIRED_FRAME_KEYS = (
 )
 
 _TIMELINE_MODULE = "unloaded"
+_PROFILE_MODULE = "unloaded"
+_CONDITIONING_MODULE = "unloaded"
+
+# Duong dan file conditioning renderer (worker song song viet).
+# Test patch bien nay sang stub; export that bai neu file chua co.
+CONDITIONING_RENDERER_PATH = (
+    REPO_ROOT / "generation-adapter" / "conditioning_renderer.py"
+)
+
+# Sentinel: phan biet kwarg duoc truyen tuong minh voi mac dinh.
+_UNSET = object()
 
 
 # --------------------------------------------------------------- helpers
@@ -204,6 +245,167 @@ def _load_timeline_module():
     except Exception:
         _TIMELINE_MODULE = None
     return _TIMELINE_MODULE
+
+
+def _load_profile_module():
+    """Import generation-adapter/comfyui_profile.py by file path (or None)."""
+    global _PROFILE_MODULE
+    if _PROFILE_MODULE != "unloaded":
+        return _PROFILE_MODULE
+    profile_path = REPO_ROOT / "generation-adapter" / "comfyui_profile.py"
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "ai_video_comfyui_profile", profile_path
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _PROFILE_MODULE = mod
+    except Exception:
+        _PROFILE_MODULE = None
+    return _PROFILE_MODULE
+
+
+def _resolve_profile(profile):
+    """Resolve profile (None | dict | str/Path) -> validated dict | None.
+
+    None -> None (exporter dung gia tri mac dinh Phase 3).
+    Dict -> validate_profile; str/Path -> load_profile (file khong ton
+    tai -> FileNotFoundError, JSON loi / sai schema -> ValueError).
+    """
+    if profile is None:
+        return None
+    mod = _load_profile_module()
+    if mod is None:
+        raise RuntimeError(
+            "khong load duoc generation-adapter/comfyui_profile.py"
+        )
+    if isinstance(profile, dict):
+        return mod.validate_profile(profile)
+    return mod.load_profile(profile)
+
+
+def _resolve_value(explicit, profile_value, default):
+    """Thu tu uu tien: explicit kwarg > profile > default."""
+    if explicit is not _UNSET and explicit is not None:
+        return explicit
+    if profile_value is not None:
+        return profile_value
+    return default
+
+
+def _seed_for_order(profile: dict, order: int) -> int:
+    """Seed cua shot thu `order` (0-based) theo seed_mode cua profile."""
+    mod = _load_profile_module()
+    if mod is not None and hasattr(mod, "seed_for_order"):
+        return mod.seed_for_order(profile, order)
+    sampler = profile.get("sampler", {}) if isinstance(profile, dict) else {}
+    base = sampler.get("seed_base", DEFAULT_SEED)
+    if sampler.get("seed_mode") == "incremental":
+        return base + order
+    return base
+
+
+def _load_conditioning_renderer():
+    """Import generation-adapter/conditioning_renderer.py by file path.
+
+    Raise FileNotFoundError ro rang neu file chua co (worker song song
+    dang viet) -- KHONG lang le bo qua viec sinh anh conditioning.
+    """
+    global _CONDITIONING_MODULE
+    if _CONDITIONING_MODULE != "unloaded":
+        return _CONDITIONING_MODULE
+    renderer_path = Path(CONDITIONING_RENDERER_PATH)
+    if not renderer_path.is_file():
+        raise FileNotFoundError(
+            "khong tim thay conditioning renderer: "
+            f"{renderer_path} -- file generation-adapter/"
+            "conditioning_renderer.py chua co (worker song song dang "
+            "viet); khong the sinh reference image / cond frames"
+        )
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "ai_video_conditioning_renderer", renderer_path
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    except Exception as exc:
+        raise RuntimeError(
+            f"khong load duoc conditioning renderer {renderer_path}: {exc}"
+        ) from exc
+    if not hasattr(mod, "render_conditioning"):
+        raise RuntimeError(
+            f"conditioning renderer {renderer_path} thieu ham "
+            "render_conditioning(payload_path, wan_path, output_dir, "
+            "resolution)"
+        )
+    _CONDITIONING_MODULE = mod
+    return mod
+
+
+def _bundle_rel_path(abs_path, out_dir: Path, fallback: str) -> str:
+    """Duong dan tuong doi (posix) cua file trong bundle, neu duoc."""
+    try:
+        return (
+            Path(abs_path).resolve()
+            .relative_to(Path(out_dir).resolve())
+            .as_posix()
+        )
+    except (ValueError, OSError):
+        return fallback
+
+
+def _run_conditioning_renderer(renderer, payload_path, wan_path,
+                               cond_dir, resolution, shot_id,
+                               frame_count):
+    """Goi render_conditioning + kiem tra ket qua theo hop dong API.
+
+    Hop dong: render_conditioning(payload_path, wan_path, output_dir,
+    resolution=(1280, 720)) -> dict{shot_id, reference_png (tuyet doi),
+    cond_frames (list tuyet doi, du frame_count), frame_count,
+    resolution}. Sai hop dong -> ValueError ro rang.
+    """
+    result = renderer.render_conditioning(
+        str(payload_path), str(wan_path), str(cond_dir),
+        resolution=tuple(resolution),
+    )
+    if not isinstance(result, dict):
+        _fail(f"{shot_id}: render_conditioning phai tra dict")
+    problems = []
+    if result.get("shot_id") != shot_id:
+        problems.append(
+            f"shot_id={result.get('shot_id')!r} khac {shot_id!r}"
+        )
+    ref = result.get("reference_png")
+    if (
+        not isinstance(ref, str)
+        or not Path(ref).is_file()
+        or Path(ref).stat().st_size == 0
+    ):
+        problems.append(f"reference_png thieu hoac rong: {ref!r}")
+    conds = result.get("cond_frames")
+    if not isinstance(conds, list) or len(conds) != frame_count:
+        got = len(conds) if isinstance(conds, list) else "?"
+        problems.append(f"cond_frames co {got} file, can {frame_count}")
+    else:
+        for path in conds:
+            if not Path(path).is_file() or Path(path).stat().st_size == 0:
+                problems.append(f"cond frame thieu hoac rong: {path!r}")
+    if "resolution" in result:
+        try:
+            got_res = tuple(int(v) for v in result["resolution"])
+        except (TypeError, ValueError):
+            got_res = None
+        if got_res != tuple(resolution):
+            problems.append(
+                f"resolution={result.get('resolution')!r} "
+                f"khac {list(resolution)!r}"
+            )
+    if problems:
+        _fail(
+            f"{shot_id}: conditioning renderer tra ket qua loi: "
+            + "; ".join(problems)
+        )
+    return result
 
 
 def _read_resolution_fallback(manifest: dict, shot: dict,
@@ -319,11 +521,19 @@ def _validate_wan_request(wan: dict, shot_id: str) -> dict:
 
 # --------------------------------------------------------------- workflow
 def build_workflow(wan: dict, resolution: tuple[int, int], *,
-                   seed: int = DEFAULT_SEED,
-                   steps: int = DEFAULT_STEPS,
-                   cfg: float = DEFAULT_CFG,
-                   sampler_name: str = DEFAULT_SAMPLER,
-                   scheduler: str = DEFAULT_SCHEDULER) -> dict:
+                   seed=_UNSET,
+                   steps=_UNSET,
+                   cfg=_UNSET,
+                   sampler_name=_UNSET,
+                   scheduler=_UNSET,
+                   denoise=_UNSET,
+                   profile=None,
+                   unet_name: str | None = None,
+                   clip_name: str | None = None,
+                   vae_name: str | None = None,
+                   controlnet_name: str | None = None,
+                   enable_controlnet: bool | None = None,
+                   reference_image: str | None = None) -> dict:
     """Build one ComfyUI API-format workflow for a shot.
 
     Node graph (ASSUMPTION -- see module docstring; node ids are
@@ -332,7 +542,10 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
         1 UNETLoader -> 9 KSampler.model
         2 CLIPLoader -> 5/6 CLIPTextEncode.clip
         3 VAELoader  -> 8 WanImageToVideo.vae, 10 VAEDecode.vae
-        4 LoadImage  -> 8 WanImageToVideo.start_image (placeholder)
+        4 LoadImage  -> 8 WanImageToVideo.start_image
+          (image = reference_image neu truyen, mac dinh
+          ``<shot_id>_reference.png`` placeholder Phase 3; export
+          truyen duong dan that ``conditioning/<shot_id>/...``)
         5 CLIPTextEncode (positive = wan prompt)
         6 CLIPTextEncode (negative = wan negative_prompt)
         7 EmptyLatentImage (width/height/batch_size=frame_count)
@@ -340,27 +553,83 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
         9 KSampler (positive/negative from 8, latent from 7)
         10 VAEDecode (samples from 9)
         11 SaveImage (filename_prefix frames/<shot_id>/frame_)
+        12 ControlNetLoader (chi khi enable_controlnet=true)
+        13 ControlNetApplyAdvanced (chi khi enable_controlnet=true;
+          positive=["8", 0], negative=["8", 1], control_net=["12", 0],
+          image=["14", 0]; KSampler.positive chuyen sang ["13", 0],
+          negative sang ["13", 1])
+        14 LoadImage (chi khi enable_controlnet=true;
+          image="cond_0000.png" -- ten file trong ComfyUI/input/,
+          chi frame cond dau tien)
+
+    Model / sampler / resolution lay tu explicit kwarg > profile >
+    default (xem _resolve_value). Rieng seed: ham nay KHONG ap dung
+    seed_mode (khong biet thu tu shot); export_comfyui_bundle ap
+    dung seed_mode roi truyen seed tuong minh vao day.
     """
     shot_id = wan["shot_id"]
     frame_count = wan["frame_count"]
     width, height = resolution
-    return {
+    resolved_profile = _resolve_profile(profile) if profile is not None else None
+    sampler = resolved_profile["sampler"] if resolved_profile else {}
+    models = resolved_profile["models"] if resolved_profile else {}
+    # Thu tu uu tien: explicit kwarg > profile > default. Rieng seed:
+    # build_workflow khong biet thu tu shot nen KHONG ap dung seed_mode;
+    # export_comfyui_bundle ap dung seed_mode roi truyen seed tuong minh.
+    # O day seed mac dinh la seed_base cua profile (hanh vi "fixed").
+    seed = _resolve_value(seed, sampler.get("seed_base"), DEFAULT_SEED)
+    steps = _resolve_value(steps, sampler.get("steps"), DEFAULT_STEPS)
+    cfg = _resolve_value(cfg, sampler.get("cfg"), DEFAULT_CFG)
+    sampler_name = _resolve_value(
+        sampler_name, sampler.get("sampler_name"), DEFAULT_SAMPLER
+    )
+    scheduler = _resolve_value(
+        scheduler, sampler.get("scheduler"), DEFAULT_SCHEDULER
+    )
+    denoise = _resolve_value(denoise, sampler.get("denoise"), DEFAULT_DENOISE)
+    unet_name = (
+        unet_name if unet_name is not None
+        else models.get("unet_name", UNET_NAME)
+    )
+    clip_name = (
+        clip_name if clip_name is not None
+        else models.get("clip_name", CLIP_NAME)
+    )
+    vae_name = (
+        vae_name if vae_name is not None
+        else models.get("vae_name", VAE_NAME)
+    )
+    controlnet_name = (
+        controlnet_name if controlnet_name is not None
+        else models.get("controlnet_name")
+    )
+    if enable_controlnet is None:
+        enable_controlnet = (
+            resolved_profile["enable_controlnet"] if resolved_profile else False
+        )
+    if enable_controlnet and not controlnet_name:
+        _fail(
+            "enable_controlnet=true nhung thieu controlnet_name "
+            "(profile.models.controlnet_name)"
+        )
+    reference_image = reference_image or f"{shot_id}_reference.png"
+    workflow = {
         "1": {
             "class_type": "UNETLoader",
-            "inputs": {"unet_name": UNET_NAME, "weight_dtype": "default"},
+            "inputs": {"unet_name": unet_name, "weight_dtype": "default"},
         },
         "2": {
             "class_type": "CLIPLoader",
-            "inputs": {"clip_name": CLIP_NAME, "type": "wan",
+            "inputs": {"clip_name": clip_name, "type": "wan",
                        "device": "default"},
         },
         "3": {
             "class_type": "VAELoader",
-            "inputs": {"vae_name": VAE_NAME},
+            "inputs": {"vae_name": vae_name},
         },
         "4": {
             "class_type": "LoadImage",
-            "inputs": {"image": f"{shot_id}_reference.png"},
+            "inputs": {"image": reference_image},
         },
         "5": {
             "class_type": "CLIPTextEncode",
@@ -396,7 +665,7 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
                 "cfg": cfg,
                 "sampler_name": sampler_name,
                 "scheduler": scheduler,
-                "denoise": DEFAULT_DENOISE,
+                "denoise": denoise,
                 "model": ["1", 0],
                 "positive": ["8", 0],
                 "negative": ["8", 1],
@@ -415,6 +684,42 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
             },
         },
     }
+    if enable_controlnet:
+        # DA KIEM CHUNG dinh nghia node tu docs chinh thuc ComfyUI
+        # (ControlNetApplyAdvanced; ControlNetApply cu da deprecated
+        # tu v0.2.3, chi nhan 1 conditioning, khong co start/end
+        # percent): node 13 nhan ca positive ["8", 0] va negative
+        # ["8", 1], control_net ["12", 0], image la LINK ["14", 0]
+        # tu node LoadImage moi (id 14) tro toi cond_0000.png (chi
+        # frame cond dau tien; ca chuoi cond_%04d.png da co trong
+        # bundle nhung khong co core node nao nap pattern PNG nen
+        # khong noi vao workflow). Input vae cua Advanced la optional
+        # (chi can cho latent-space ControlNet) nen khong dua vao.
+        # KSampler.positive/negative chuyen tu WanImageToVideo (8)
+        # sang ControlNetApplyAdvanced (13).
+        workflow["12"] = {
+            "class_type": "ControlNetLoader",
+            "inputs": {"controlnet_name": controlnet_name},
+        }
+        workflow["13"] = {
+            "class_type": "ControlNetApplyAdvanced",
+            "inputs": {
+                "positive": ["8", 0],
+                "negative": ["8", 1],
+                "control_net": ["12", 0],
+                "image": ["14", 0],
+                "strength": 1.0,
+                "start_percent": 0.0,
+                "end_percent": 1.0,
+            },
+        }
+        workflow["14"] = {
+            "class_type": "LoadImage",
+            "inputs": {"image": "cond_0000.png"},
+        }
+        workflow["9"]["inputs"]["positive"] = ["13", 0]
+        workflow["9"]["inputs"]["negative"] = ["13", 1]
+    return workflow
 
 
 def build_pose_sequence(wan: dict,
@@ -434,8 +739,9 @@ def build_pose_sequence(wan: dict,
         "controlnet_mapping_assumption": (
             "Cach map frames[] thanh conditioning ControlNet (render "
             "moi frame thanh anh control roi noi qua ControlNetLoader / "
-            "ControlNetApplyAdvanced) CHUA KIEM CHUNG tren ComfyUI that; "
-            "workflow xuat ra KHONG co node ControlNet."
+            "ControlNetApplyAdvanced + LoadImage) CHUA KIEM CHUNG tren "
+            "ComfyUI that; workflow chi them node ControlNet khi "
+            "enable_controlnet=true (xem build_workflow)."
         ),
         "frames": copy.deepcopy(wan["frames"]),
     }
@@ -443,7 +749,8 @@ def build_pose_sequence(wan: dict,
 
 # --------------------------------------------------------------- bundle texts
 def _bundle_readme(sequence_id: str, shots: list[dict],
-                   resolution: list[int], warnings: list[str]) -> str:
+                   resolution: list[int], warnings: list[str],
+                   enable_controlnet: bool = False) -> str:
     lines = [
         "# ComfyUI bundle",
         "",
@@ -454,9 +761,10 @@ def _bundle_readme(sequence_id: str, shots: list[dict],
         "",
         "1. Cai ComfyUI (ban ho tro Wan 2.1 image-to-video) va chay "
         f"o {DEFAULT_COMFYUI_URL} (mac dinh).",
-        "2. Cung cap anh tham chieu cho moi shot (xem bang duoi day): "
-        "dat file `<shot_id>_reference.png` vao thu muc anh dau vao "
-        "cua ComfyUI, hoac sua node LoadImage (id 4) trong workflow.",
+        "2. Anh tham chieu moi shot DA DUOC SINH san (xem bang duoi "
+        "day): file `conditioning/<shot_id>/<shot_id>_reference.png` "
+        "trong bundle -- copy vao thu muc anh dau vao cua ComfyUI, "
+        "hoac sua node LoadImage (id 4) trong workflow.",
         "3. Sua ten file model trong node 1/2/3 theo file da cai "
         "(UNETLoader / CLIPLoader / VAELoader).",
         "4. Chay batch (tu thu muc repo):",
@@ -484,6 +792,23 @@ def _bundle_readme(sequence_id: str, shots: list[dict],
             f"{shot['reference_image']} "
             f"({shot['reference_image_status']}) |"
         )
+    if enable_controlnet:
+        lines += [
+            "",
+            "## ControlNet",
+            "",
+            "Profile bat ControlNet: moi workflow them ControlNetLoader "
+            "(id 12) + ControlNetApplyAdvanced (id 13) + LoadImage "
+            "(id 14). Node 14 nap `cond_0000.png` (chi frame cond dau "
+            "tien) -- COPY file nay vao thu muc `input/` cua ComfyUI "
+            "truoc khi chay; ca chuoi `cond_%04d.png` nam trong bundle "
+            "nhung khong duoc noi vao workflow (khong co core node nao "
+            "nap pattern PNG). Dinh nghia node da kiem chung tu docs "
+            "chinh thuc ComfyUI (ControlNetApply cu deprecated tu "
+            "v0.2.3); gan vao Wan I2V co chay dung hay khong VAN CHUA "
+            "KIEM CHUNG tren ComfyUI that (Wan chuan dung Fun Control / "
+            "VACE).",
+        ]
     if (isinstance(resolution, list) and len(resolution) == 2
             and all(isinstance(v, int) for v in resolution)):
         res_text = f"{resolution[0]}x{resolution[1]}"
@@ -529,6 +854,9 @@ DUOC SINH TU DONG boi generation-adapter/drivers/comfyui_exporter.py
 -- sua tay neu can (duong dan/mac dinh nam o phan hang ben duoi).
 
 Luong chay (tuan tu theo tung shot):
+  0. Preflight: kiem tra reference image / cond frames / ComfyUI
+     server; loi thi dung truoc khi POST (xem preflight_check).
+     Chay rieng: python3 run_comfyui_batch.py --check
   1. POST workflow (ComfyUI API format) toi {url}/prompt
      (mac dinh http://127.0.0.1:8188/prompt) bang urllib.request;
      nhan prompt_id.
@@ -567,6 +895,7 @@ MANIFEST_PATH = "@@MANIFEST_PATH@@"
 CLI_PATH = "@@CLI_PATH@@"
 DEFAULT_COMFYUI_URL = "@@COMFYUI_URL@@"
 SHOTS = json.loads("""@@SHOTS_JSON@@""")
+ENABLE_CONTROLNET = @@ENABLE_CONTROLNET@@
 
 
 def _post_json(url: str, payload: dict, timeout: float = 60.0) -> dict:
@@ -589,6 +918,63 @@ def _get_json(url: str, timeout: float = 60.0) -> dict:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.URLError as exc:
         raise RuntimeError(f"khong goi duoc ComfyUI {url}: {exc}") from exc
+
+
+def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
+                    require_controlnet=False) -> dict:
+    """Kiem tra bundle truoc khi submit prompt nao.
+
+    (a) moi shot co <shot_id>_reference.png ton tai va size > 0;
+    (b) khi require_controlnet: chuoi cond_%04d.png du frame_count
+    (thieu thi liet ke toi da 10 file);
+    (c) GET {comfyui_url}/system_stats (timeout 5s) -- server chua bat
+    thi error ro rang. Tra {"ok", "errors", "warnings"}.
+    """
+    bundle_dir = Path(bundle_dir)
+    errors: list[str] = []
+    warnings: list[str] = []
+    if not Path(manifest_path).is_file():
+        errors.append(f"khong tim thay manifest: {manifest_path}")
+    for shot in SHOTS:
+        shot_id = shot["shot_id"]
+        cond_dir = bundle_dir / "conditioning" / shot_id
+        ref = cond_dir / f"{shot_id}_reference.png"
+        if not ref.is_file() or ref.stat().st_size == 0:
+            errors.append(
+                f"{shot_id}: thieu reference image {ref} "
+                "(khong ton tai hoac rong)"
+            )
+        if require_controlnet:
+            missing = []
+            for i in range(shot["frame_count"]):
+                path = cond_dir / f"cond_{i:04d}.png"
+                if not path.is_file() or path.stat().st_size == 0:
+                    missing.append(path.name)
+            if missing:
+                shown = ", ".join(missing[:10])
+                extra = (
+                    f" (+{len(missing) - 10} file nua)"
+                    if len(missing) > 10
+                    else ""
+                )
+                errors.append(
+                    f"{shot_id}: thieu {len(missing)} cond frame "
+                    f"({shown}){extra}"
+                )
+    url = f"{comfyui_url.rstrip('/')}/system_stats"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            status = getattr(resp, "status", 200)
+            resp.read()
+            if status != 200:
+                errors.append(f"ComfyUI {url} tra HTTP {status}")
+    except urllib.error.URLError as exc:
+        errors.append(
+            f"ComfyUI server chưa bật tại {comfyui_url} ({exc})"
+        )
+    except Exception as exc:  # noqa: BLE001 -- preflight: bao loi ro
+        errors.append(f"khong kiem tra duoc ComfyUI {url}: {exc}")
+    return {"ok": not errors, "errors": errors, "warnings": warnings}
 
 
 def submit_prompt(comfyui_url: str, workflow: dict) -> str:
@@ -711,12 +1097,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", default=None,
                         help="thu muc video dau ra (mac dinh: "
                              "<bundle>/video)")
+    parser.add_argument("--check", action="store_true",
+                        help="chi chay preflight roi thoat (0 ok / 1 loi)")
     parser.add_argument("--timeout", type=float, default=1800.0,
                         help="timeout moi shot (giay)")
     parser.add_argument("--poll", type=float, default=5.0,
                         help="khoang poll ComfyUI (giay)")
     args = parser.parse_args(argv)
     bundle = Path(args.bundle_dir)
+    preflight = preflight_check(
+        bundle, args.manifest,
+        comfyui_url=args.comfyui_url,
+        require_controlnet=ENABLE_CONTROLNET,
+    )
+    if not preflight["ok"]:
+        for error in preflight["errors"]:
+            print(f"Preflight loi: {error}", file=sys.stderr)
+        return 1
+    if args.check:
+        print("Preflight OK: du reference image / cond frames, "
+              "ComfyUI server phan hoi.")
+        return 0
     frames_dir = bundle / "frames"
     output_dir = (
         Path(args.output_dir) if args.output_dir else bundle / "video"
@@ -766,23 +1167,30 @@ if __name__ == "__main__":
 
 def _batch_script_text(bundle_dir: Path, manifest_path: Path,
                        shots_table: list[dict],
-                       comfyui_url: str) -> str:
+                       comfyui_url: str,
+                       enable_controlnet: bool = False) -> str:
     text = _BATCH_SCRIPT_TEMPLATE
     text = text.replace("@@BUNDLE_DIR@@", str(bundle_dir))
     text = text.replace("@@MANIFEST_PATH@@", str(manifest_path))
     text = text.replace("@@CLI_PATH@@", str(REPO_ROOT / "cli.py"))
     text = text.replace("@@COMFYUI_URL@@", comfyui_url)
     text = text.replace("@@SHOTS_JSON@@", json.dumps(shots_table))
+    text = text.replace(
+        "@@ENABLE_CONTROLNET@@",
+        "True" if enable_controlnet else "False",
+    )
     return text
 
 
 # --------------------------------------------------------------- export
 def export_comfyui_bundle(manifest_path, output_dir, *,
-                          seed: int = DEFAULT_SEED,
-                          steps: int = DEFAULT_STEPS,
-                          cfg: float = DEFAULT_CFG,
-                          sampler_name: str = DEFAULT_SAMPLER,
-                          scheduler: str = DEFAULT_SCHEDULER,
+                          seed=_UNSET,
+                          steps=_UNSET,
+                          cfg=_UNSET,
+                          sampler_name=_UNSET,
+                          scheduler=_UNSET,
+                          denoise=_UNSET,
+                          profile=None,
                           comfyui_url: str = DEFAULT_COMFYUI_URL,
                           overwrite: bool = False) -> dict:
     """Export a ComfyUI bundle from a sequence manifest.
@@ -790,10 +1198,23 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
     Phase 1 loads + validates EVERYTHING (manifest, render payloads,
     Wan requests) before writing anything, so a bad link/key fails
     fast with a clear ValueError and leaves no partial bundle.
-    Phase 2 writes the bundle files.
+    Phase 2 writes the bundle files, including the reference image
+    and per-frame cond images rendered by conditioning_renderer.py
+    (render_conditioning) -- see _run_conditioning_renderer. If the
+    renderer file is missing, phase 2 fails fast with a clear
+    FileNotFoundError before writing anything.
+
+    Profile (``profile``: None | dict | str/Path): model / sampler /
+    resolution mac dinh lay tu profile thay vi hard-code. Thu tu uu
+    tien: explicit kwarg > profile > default. Resolution: shot >
+    manifest > payload > profile > 1280x720. Seed: explicit seed thang
+    moi shot; neu khong thi seed_mode cua profile -- "fixed":
+    seed_base cho moi shot; "incremental": seed_base + index 0-based
+    theo thu tu shot trong manifest.
 
     Returns the summary dict (also written to ``manifest.json``):
     sequence_id, manifest_path, output_dir, resolution [w, h],
+    profile (effective, da validate), controlnet_enabled,
     shots[], total_frames, files[] (relative file paths),
     warnings[], assumptions[].
     """
@@ -809,6 +1230,39 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
 
     manifest = _load_json_file(manifest_file, "manifest")
     shots = _validate_manifest(manifest)
+
+    # Profile: explicit kwarg > profile > default (xem _resolve_value).
+    resolved_profile = _resolve_profile(profile)
+    sampler = resolved_profile["sampler"] if resolved_profile else {}
+    models = resolved_profile["models"] if resolved_profile else {}
+    enable_controlnet = (
+        resolved_profile["enable_controlnet"] if resolved_profile else False
+    )
+    controlnet_name = models.get("controlnet_name")
+    if enable_controlnet and not controlnet_name:
+        _fail(
+            "profile bat enable_controlnet nhung thieu "
+            "models.controlnet_name"
+        )
+    resolved_seed = seed if seed is not _UNSET and seed is not None else None
+    resolved_steps = _resolve_value(steps, sampler.get("steps"), DEFAULT_STEPS)
+    resolved_cfg = _resolve_value(cfg, sampler.get("cfg"), DEFAULT_CFG)
+    resolved_sampler = _resolve_value(
+        sampler_name, sampler.get("sampler_name"), DEFAULT_SAMPLER
+    )
+    resolved_scheduler = _resolve_value(
+        scheduler, sampler.get("scheduler"), DEFAULT_SCHEDULER
+    )
+    resolved_denoise = _resolve_value(
+        denoise, sampler.get("denoise"), DEFAULT_DENOISE
+    )
+    resolved_unet = models.get("unet_name", UNET_NAME)
+    resolved_clip = models.get("clip_name", CLIP_NAME)
+    resolved_vae = models.get("vae_name", VAE_NAME)
+    profile_resolution = None
+    if resolved_profile is not None:
+        res = resolved_profile["resolution"]
+        profile_resolution = (res["width"], res["height"])
     base_dir = manifest_file.parent
     ordered = sorted(shots, key=lambda s: s.get("order", 0))
 
@@ -840,10 +1294,13 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
         _validate_wan_request(wan, shot_id)
         resolution = _read_resolution(manifest, shot, payload)
         source = _resolution_source(manifest, shot, payload)
+        if source == "default:1280x720" and profile_resolution is not None:
+            resolution = profile_resolution
+            source = "profile"
         if source == "default:1280x720":
             warnings.append(
                 f"{shot_id}: khong co resolution trong shot/manifest/"
-                "payload -- dung mac dinh 1280x720 (xem "
+                "payload/profile -- dung mac dinh 1280x720 (xem "
                 "pipeline/sequence_timeline.py DEFAULT_RESOLUTION)"
             )
         computed = round(wan["duration_sec"] * wan["fps"])
@@ -852,23 +1309,26 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
                 f"{shot_id}: frame_count={wan['frame_count']} != "
                 f"round(duration*fps)={computed}"
             )
+        # Anh tham chieu that duoc sinh o phase 2 bang conditioning
+        # renderer (xem _run_conditioning_renderer); khong con warning
+        # "khong co reference image" nhu Phase 3.
         reference_image = f"{shot_id}_reference.png"
-        warnings.append(
-            f"{shot_id}: khong co reference image trong repo -- workflow "
-            f"dung ten giu cho {reference_image}; can cung cap anh truoc "
-            "khi chay ComfyUI"
-        )
         prepared.append({
             "shot": shot,
             "shot_id": shot_id,
             "order": shot.get("order", len(prepared) + 1),
             "wan": wan,
+            "payload_path": payload_path,
+            "wan_path": wan_path,
             "resolution": resolution,
             "resolution_source": source,
             "reference_image": reference_image,
         })
 
-    # ---- phase 2: write the bundle
+    # ---- phase 2: write the bundle (sau khi validate xong).
+    # Load renderer TRUOC khi ghi file nao: neu file chua co thi loi
+    # ro rang ngay, khong de lai bundle do.
+    renderer = _load_conditioning_renderer()
     if overwrite and out_dir.exists():
         shutil.rmtree(out_dir)
     (out_dir / "workflows").mkdir(parents=True, exist_ok=True)
@@ -878,13 +1338,43 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
     shots_summary = []
     files: list[str] = []
     total_frames = 0
-    for item in prepared:
+    for index, item in enumerate(prepared):
         shot_id = item["shot_id"]
         wan = item["wan"]
         resolution = item["resolution"]
+        cond_dir = out_dir / "conditioning" / shot_id
+        cond_dir.mkdir(parents=True, exist_ok=True)
+        cond_result = _run_conditioning_renderer(
+            renderer, item["payload_path"], item["wan_path"],
+            cond_dir, resolution, shot_id, wan["frame_count"],
+        )
+        reference_rel = _bundle_rel_path(
+            cond_result["reference_png"], out_dir,
+            f"conditioning/{shot_id}/{shot_id}_reference.png",
+        )
+        cond_rel = [
+            _bundle_rel_path(
+                path, out_dir,
+                f"conditioning/{shot_id}/{Path(path).name}",
+            )
+            for path in cond_result["cond_frames"]
+        ]
+        files.append(reference_rel)
+        files.extend(cond_rel)
+        if resolved_seed is not None:
+            shot_seed = resolved_seed
+        elif resolved_profile is not None:
+            shot_seed = _seed_for_order(resolved_profile, index)
+        else:
+            shot_seed = DEFAULT_SEED
         workflow = build_workflow(
-            wan, resolution, seed=seed, steps=steps, cfg=cfg,
-            sampler_name=sampler_name, scheduler=scheduler,
+            wan, resolution, seed=shot_seed, steps=resolved_steps,
+            cfg=resolved_cfg, sampler_name=resolved_sampler,
+            scheduler=resolved_scheduler, denoise=resolved_denoise,
+            unet_name=resolved_unet, clip_name=resolved_clip,
+            vae_name=resolved_vae, controlnet_name=controlnet_name,
+            enable_controlnet=enable_controlnet,
+            reference_image=reference_rel,
         )
         workflow_rel = f"workflows/{shot_id}.comfyui.json"
         with open(out_dir / workflow_rel, "w", encoding="utf-8") as fh:
@@ -910,8 +1400,11 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
             "workflow": workflow_rel,
             "conditioning": pose_rel,
             "frames_dir": f"frames/{shot_id}",
-            "reference_image": item["reference_image"],
-            "reference_image_status": "missing",
+            "reference_image": reference_rel,
+            "reference_image_status": "ready",
+            "conditioning_frames": cond_rel,
+            "controlnet": enable_controlnet,
+            "seed": shot_seed,
         })
 
     resolutions = {tuple(s["resolution"]) for s in shots_summary}
@@ -932,6 +1425,7 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
         fh.write(_batch_script_text(
             out_dir.resolve(), manifest_file.resolve(),
             shots_table, comfyui_url,
+            enable_controlnet=enable_controlnet,
         ))
     files.append(script_rel)
     readme_rel = "README.md"
@@ -939,14 +1433,25 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
         fh.write(_bundle_readme(
             manifest.get("sequence_id", ""),
             shots_summary, summary_resolution, warnings,
+            enable_controlnet,
         ))
     files.append(readme_rel)
 
+    effective_profile = resolved_profile
+    if effective_profile is None:
+        profile_mod = _load_profile_module()
+        effective_profile = (
+            copy.deepcopy(profile_mod.DEFAULT_PROFILE)
+            if profile_mod is not None
+            else None
+        )
     summary = {
         "sequence_id": manifest.get("sequence_id", ""),
         "manifest_path": str(manifest_file.resolve()),
         "output_dir": str(out_dir.resolve()),
         "resolution": summary_resolution,
+        "profile": effective_profile,
+        "controlnet_enabled": enable_controlnet,
         "shots": shots_summary,
         "total_frames": total_frames,
         "files": sorted(files + ["manifest.json"]),
@@ -967,11 +1472,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-o", "--output-dir", default=None,
                         help="thu muc bundle (mac dinh: "
                              "<thu muc manifest>/comfyui-bundle)")
-    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    parser.add_argument("--steps", type=int, default=DEFAULT_STEPS)
-    parser.add_argument("--cfg", type=float, default=DEFAULT_CFG)
-    parser.add_argument("--sampler", default=DEFAULT_SAMPLER)
-    parser.add_argument("--scheduler", default=DEFAULT_SCHEDULER)
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--steps", type=int, default=None)
+    parser.add_argument("--cfg", type=float, default=None)
+    parser.add_argument("--sampler", default=None)
+    parser.add_argument("--scheduler", default=None)
+    parser.add_argument("--denoise", type=float, default=None)
+    parser.add_argument("--profile", default=None,
+                        help="duong dan file .comfyui-profile.json "
+                             "(mac dinh: gia tri Phase 3)")
     parser.add_argument("--comfyui-url", default=DEFAULT_COMFYUI_URL)
     parser.add_argument("--overwrite", action="store_true",
                         help="ghi de bundle da ton tai")
@@ -989,6 +1498,7 @@ def main(argv: list[str] | None = None) -> int:
             manifest_file, out_dir,
             seed=args.seed, steps=args.steps, cfg=args.cfg,
             sampler_name=args.sampler, scheduler=args.scheduler,
+            denoise=args.denoise, profile=args.profile,
             comfyui_url=args.comfyui_url, overwrite=args.overwrite,
         )
     except (ValueError, FileNotFoundError, OSError,

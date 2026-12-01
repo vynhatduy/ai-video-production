@@ -45,6 +45,29 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Motion Library 0 warning: `build_blueprint` tự khai `object_kinematics` cho mọi prop (tĩnh `fixed` [0, 0]; cửa/tay nắm giữ khoảng cũ) và props luôn có `initial/final_angle_deg = 0`; audit SCENE_002 đạt **0 error, 0 warning cả 3 shot**. `mass_kg` tĩnh là giả định chưa đo (ghế 8.0, bàn 15.0, cốc 0.3, vật lạ 1.0). `sit_to_stand` tách rõ 3 phase `lean_forward → lift_off → stabilize` trong 1.2 s (4 pose); tên phase gốc chỉ nằm trong `motion_id`/docstring (schema không có enum tương ứng); nhãn `provisional: true` giữ nguyên — mọi hằng số sinh cơ học vẫn chưa đo.
 - ComfyUI Workflow Exporter (`generation-adapter/drivers/comfyui_exporter.py`): `export_comfyui_bundle(manifest, output_dir)` xuất bundle gồm `workflows/<shot_id>.comfyui.json` (KSampler, CLIPTextEncode positive/negative từ `physics_negative_constraints`, EmptyLatentImage/WanImageToVideo 1280×720, `length` = `frame_count`, SaveImage `frames/<shot_id>/frame_`), `conditioning/<shot_id>_pose_sequence.json` (frames[] y nguyên từ wan-request), `frames/<shot_id>/`, `run_comfyui_batch.py` (urllib POST `http://127.0.0.1:8188/prompt`, poll `/history/<id>`, chờ đủ frame rồi gọi `render-ffmpeg --frames-dir`), `README.md`, `manifest.json`. ⚠️ Tên node/field, tên file model giữ chỗ và cách map frames[] thành conditioning ControlNet là giả định theo chuẩn ComfyUI/Wan phổ biến, **chưa kiểm chứng trên ComfyUI thật** (không có node ControlNet trong workflow; không có reference image — workflow dùng tên giữ chỗ `<shot_id>_reference.png`). Resolution mặc định 1280×720 (không có width/height trong dữ liệu).
 - Unified CLI thêm subcommand 11 `export-comfyui` và 12 `run` (xem mục dưới). `run` chạy `compose → preview → export-comfyui` trong một lệnh, dừng ở export + preview (không gọi ComfyUI API, không gọi `render-ffmpeg` thật). Toàn suite 355 test (354 pass + 1 skip), exit 0.
+## Patch v1.6.1 — ControlNet wiring fix (2026-12-01, chưa push)
+
+- Sửa wiring ControlNet theo định nghĩa node thật đã kiểm chứng từ nguồn công khai (docs chính thức ComfyUI, release v0.2.3, source `nodes.py`): node 13 đổi `ControlNetApply` → `ControlNetApplyAdvanced` (nhận cả positive `["8",0]` và negative `["8",1]`, `control_net=["12",0]`, `image=["14",0]`), thêm node 14 `LoadImage` (`image="cond_0000.png"` — tên file trong `ComfyUI/input/`); `KSampler.positive` → `["13",0]`, negative → `["13",1]`. Workflow khi bật ControlNet giờ có 14 node (trước đây 13). Input `vae` của Advanced là optional nên không đưa vào.
+- Chỉ frame cond đầu (`cond_0000.png`) được nối — không có core node nào nạp pattern `cond_%04d.png`; bundle README ghi rõ phải copy `cond_0000.png` vào `ComfyUI/input/` trước khi chạy.
+- Chạy thử tay: `export-comfyui --profile` với ControlNet bật exit 0, workflow 14 node đúng như trên; pre-flight `--check` trên bundle mới: file check pass, chỉ báo lỗi rõ `ComfyUI server chưa bật` (exit 1) vì không có ComfyUI thật. Toàn suite 405 test (404 pass + 1 skip), exit 0 — làm thẳng trên GitHub (gateway moma-dev 502) nhưng chạy test trên bản clone để kiểm chứng.
+- Còn lại: gắn `ControlNetApplyAdvanced` vào Wan I2V có chạy đúng trên ComfyUI thật hay không VẪN CHƯA KIỂM CHỨNG — bắt buộc verify trên ComfyUI thật sau khi merge.
+
+## Phase 4 — đã xong (v1.6.0, 2026-11-30, chưa push)
+
+- Conditioning & Reference Frame Renderer (`generation-adapter/conditioning_renderer.py`, Pillow 13.0.0): `render_conditioning(payload, wan, output_dir, resolution=(1280, 720))` sinh ảnh PNG thật cho mỗi shot — `conditioning/<shot_id>/<shot_id>_reference.png` (t=0.0, nền sáng, mặt bằng top-down, root + yaw, góc cửa/prop, contact khởi điểm) và `conditioning/<shot_id>/cond_%04d.png` đủ `frame_count` (nền tối tương phản cao, root + yaw, quỹ đạo root/prop, contact mã hóa theo màu: root trắng, right_hand đỏ, left_hand cam, left_foot xanh lá, right_foot xanh dương, quỹ đạo prop vàng). Wan-request không có `joints` nên không vẽ khung xương. Exporter tự gọi renderer ở phase 2: node `LoadImage` trong workflow giờ trỏ file ảnh thật, không còn placeholder.
+- ComfyUI Profile (`generation-adapter/comfyui_profile.py` + `generation-adapter/examples/default.comfyui-profile.json`): tách resolution / models / sampler / `seed_mode` / `enable_controlnet` ra file cấu hình độc lập; default profile khớp đúng giá trị Phase 3 (1280×720, 3 tên model cũ, steps 20, cfg 5.0, euler/simple, denoise 1.0, seed 0, fixed, ControlNet off) nên output mặc định không đổi. Resolution phải chẵn (yuv420p); `seed_mode` fixed = cùng seed mọi shot, incremental = seed_base + index 0-based. Khi `enable_controlnet=true`, workflow thêm đúng 3 node (xem Patch v1.6.1): 12 `ControlNetLoader` + 13 `ControlNetApplyAdvanced` + 14 `LoadImage` (`image="cond_0000.png"`, `KSampler.positive` → `["13",0]`, negative → `["13",1]`). ⚠️ Chỉ frame cond đầu được nối; gắn vào Wan I2V có chạy đúng trên ComfyUI thật hay không vẫn chưa kiểm chứng (Wan chuẩn dùng Fun Control / VACE).
+- Pre-flight Check: `run_comfyui_batch.py --check` kiểm tra reference.png + chuỗi cond (khi ControlNet bật) + `GET /system_stats` trước khi POST gì; server chưa bật thì lỗi rõ ràng. Nhãn `provisional: true` của `sit_to_stand` giữ nguyên. Toàn suite xem mục dưới.
+
+
+## Phase 5 — đã xong (v1.7.0, 2026-12-01, chưa push)
+
+- Trình quản lý Môi trường & Cài đặt (`scripts/setup_env.py`, chỉ dùng stdlib — chạy được ngay trên máy mới chưa cài gói ngoài): `python3 scripts/setup_env.py --scan` quét lại toàn bộ mỗi lần chạy (GPU NVIDIA `nvidia-smi` + CUDA version / AMD `rocm-smi` / Apple Silicon MPS / fallback CPU; công cụ `python3`, `pip`, `git`, `ffmpeg`, `ffprobe` kèm version; gói Python trong `.venv` nếu có — `jsonschema`, `Pillow`, `numpy`, `requests`, `torch`, `torchvision`, `torchaudio` — trạng thái `[INSTALLED - version]` / `[MISSING]` / `[WRONG_VARIANT]`; thư mục `.venv/` + `.install-manifest.json`).
+- `--install` tự chọn profile theo phần cứng (GPU NVIDIA → `torch` với `--index-url https://download.pytorch.org/whl/cu121`; không GPU → `--index-url https://download.pytorch.org/whl/cpu`; `--force-cpu` / `--force-gpu` ghi đè) + gói lõi `jsonschema>=4.20`, `Pillow>=10.0`, `requests`, `numpy`; hỏi xác nhận `y/n` riêng từng gói (và hỏi trước khi tạo `.venv`), ghi `.install-manifest.json` (tên gói, phiên bản, variant, thời gian cài, `installed` / `pre_existing` / `skipped`, dấu `.venv` có phải do script tạo).
+- `--uninstall` đọc manifest + quét thực tế, liệt kê chi tiết rồi hỏi xác nhận `[y/N]` mới thực thi: `pip uninstall -y` các gói đã cài, xóa `.venv` chỉ khi do script tạo (`.venv` có sẵn của user không bị xóa), xóa `.install-manifest.json`, rồi quét lại xác nhận sạch. Exit code theo quy ước chung (0 ok, 1 lỗi, 2 sai cách dùng).
+- Wrapper tiện dụng: `./install.sh` và `./uninstall.sh` (đã `chmod +x`).
+- Chạy thử tay trên server: `--scan` exit 0 (máy CPU, không GPU; `.venv` có `jsonschema` 4.26.0 + `Pillow` 13.0.0, `numpy`/`requests`/`torch` thiếu, ffmpeg 6.1.1 OK); `--install` mô phỏng trên bản sao scratch (venv riêng, trả lời `y` cho `jsonschema`, `n` cho 6 gói còn lại) exit 0, manifest ghi đúng `installed`/`skipped`; `--uninstall` xác nhận `y` exit 0, `jsonschema` về `[MISSING]`, manifest đã xóa, `.venv` scratch còn nguyên.
+- Toàn suite 431 test (430 pass + 1 skip), tăng từ 405 (+26 test mới `scripts/tests/test_setup_env.py`), exit 0.
+- Còn lại: `install_packages` ghi manifest `installed` ngay cả khi `pip install` trả lỗi (chưa kiểm tra returncode — cần verify lại bằng `--scan` sau khi cài thật); torch trên Apple Silicon dùng profile CPU (chưa kiểm chứng MPS thật); `--install` chưa có cờ `--yes` cho chạy không tương tác (test dùng `input_fn` inject).
 
 ## Dựng video cục bộ: xem trước rồi mới render (FFmpeg, không gọi API cloud)
 
@@ -64,7 +87,7 @@ bash pipeline/output/render_local_ffmpeg.sh   # script độc lập, chạy đư
 - Nối chuỗi dùng `-c copy` khi các shot cùng codec/độ phân giải/fps/pix_fmt (kiểm bằng ffprobe), lệch thì tự nén lại và ghi vào `render-report.json`. Không có ffmpeg: chỉ xuất frame + script.
 - Adapter cloud (Wan/Kling) vẫn còn trong repo, chỉ dùng khi yêu cầu rõ. File sinh ra trong `pipeline/output/` không commit.
 
-## Unified CLI: một `cli.py`, 12 subcommand (v1.5.0)
+## Unified CLI: một `cli.py`, 12 subcommand (v1.6.0)
 
 Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chung một entry point (gộp từ CLI 6 lệnh cloud vòng 4 và CLI 3 lệnh local Preview-Before-Render, thêm `compose` ở Phase 2, thêm `export-comfyui` + `run` ở Phase 3; giữ nguyên hành vi các lệnh cũ). Các lệnh dưới đây đều đã chạy thử thật:
 
@@ -86,6 +109,8 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 # ComfyUI export + lenh tong hop (Phase 3): xuat bundle workflow/conditioning/batch runner; run = compose -> preview -> export
 .venv/bin/python cli.py export-comfyui pipeline/output/sequence-manifest.json --output-dir /tmp/comfyui-bundle
 .venv/bin/python cli.py run composer/examples/office-coffee-break.script.json --output-dir /tmp/coffee-run
+# ComfyUI profile (Phase 4): --profile <path/to/profile.json> cho export-comfyui/run (mặc định: default.comfyui-profile.json)
+.venv/bin/python cli.py export-comfyui pipeline/output/sequence-manifest.json --profile generation-adapter/examples/default.comfyui-profile.json --output-dir /tmp/comfyui-bundle-profile
 ```
 
 - `handoff` dùng `--target-id` (alias `--next-shot-id` tương thích `handoff_transformer.main`); `--bootstrap` ghi thêm bootstrap blueprint. Handoff sinh ra byte-identical file ví dụ đã commit.
@@ -97,7 +122,7 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 ## Cách chạy validation / test
 
 ```bash
-# Toàn bộ test theo từng suite (thư mục có gạch ngang nên discover -t . không dùng được; đủ 8 thư mục):
+# Toàn bộ test theo từng suite (thư mục có gạch ngang nên discover -t . không dùng được; đủ 9 thư mục):
 .venv/bin/python -m unittest discover -s tests -t tests
 .venv/bin/python -m unittest discover -s continuity-engine/tests -t continuity-engine/tests
 .venv/bin/python -m unittest discover -s motion-blueprint/validation/tests -t motion-blueprint/validation/tests
@@ -106,6 +131,7 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 .venv/bin/python -m unittest discover -s pipeline/tests -t pipeline/tests
 .venv/bin/python -m unittest discover -s motion-library/tests -t motion-library/tests
 .venv/bin/python -m unittest discover -s composer/tests -t composer/tests
+.venv/bin/python -m unittest discover -s scripts/tests -t scripts/tests
 # Validate / audit / orchestrate một chuỗi:
 .venv/bin/python motion-blueprint/validation/validate_blueprint.py motion-blueprint/examples/shot-002-open-door.blueprint.json
 .venv/bin/python motion-blueprint/validation/physics_auditor.py motion-blueprint/examples/shot-001-walk-approach.blueprint.json motion-blueprint/examples/shot-002-open-door.blueprint.json motion-blueprint/examples/shot-003-step-through.blueprint.json
@@ -120,6 +146,7 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 
 - `asset-management/`, `continuity/`, `generation/`, `motion-blueprint/`, `post-production/`, `quality-control/`, `shot-system/`, `templates/`, `workflows/` — xem chi tiết trong `CLAUDE.md`.
 - `motion-blueprint/` gồm: `schemas/`, `examples/`, `motion/`, `physics/`, `pose/`, `validation/`.
+- `scripts/` gồm: `setup_env.py` (quét/cài/gỡ môi trường, v1.7.0) + `tests/test_setup_env.py`.
 
 ## Quy tắc làm việc
 

@@ -471,3 +471,125 @@ class RunTests(unittest.TestCase):
                           "--output-dir", out)
             self.assertEqual(res.returncode, 2, res.stderr)
             self.assertFalse((out / "comfyui-bundle").exists())
+
+
+PROFILE_EXAMPLE = REPO / "generation-adapter/examples/default.comfyui-profile.json"
+DEFAULT_UNET = "wan2.1_i2v_720p_14B_fp8_e4m3fn.safetensors"
+
+
+def _custom_profile(tmp):
+    data = json.loads(PROFILE_EXAMPLE.read_text(encoding="utf-8"))
+    data["resolution"] = {"width": 960, "height": 540}
+    data["models"]["unet_name"] = "custom-test-unet.safetensors"
+    data["sampler"]["steps"] = 25
+    data["sampler"]["cfg"] = 7.5
+    path = pathlib.Path(tmp) / "custom.comfyui-profile.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def _bad_profile(tmp):
+    # Resolution le -> validate_profile raise ValueError (phai chan).
+    data = json.loads(PROFILE_EXAMPLE.read_text(encoding="utf-8"))
+    data["resolution"] = {"width": 721, "height": 540}
+    path = pathlib.Path(tmp) / "bad.comfyui-profile.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def _bundle_manifest(out):
+    return json.loads(
+        (pathlib.Path(out) / "manifest.json").read_text(encoding="utf-8"))
+
+
+class ExportComfyuiProfileTests(unittest.TestCase):
+    def test_export_comfyui_custom_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "comfyui-bundle"
+            res = run_cli("export-comfyui", MANIFEST, "--output-dir", out,
+                          "--profile", _custom_profile(tmp))
+            self.assertEqual(res.returncode, 0, res.stderr)
+            bundle = _bundle_manifest(out)
+            self.assertEqual(bundle["resolution"], [960, 540])
+            self.assertEqual(bundle["profile"]["resolution"],
+                             {"width": 960, "height": 540})
+            self.assertEqual(bundle["profile"]["models"]["unet_name"],
+                             "custom-test-unet.safetensors")
+            self.assertEqual(bundle["profile"]["sampler"]["steps"], 25)
+            self.assertEqual(bundle["profile"]["sampler"]["cfg"], 7.5)
+            self.assertEqual(bundle["shots"][0]["resolution"], [960, 540])
+
+    def test_export_comfyui_missing_profile_exits_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = run_cli("export-comfyui", MANIFEST,
+                          "--output-dir", pathlib.Path(tmp) / "bundle",
+                          "--profile",
+                          pathlib.Path(tmp) / "no-such-profile.json")
+            self.assertEqual(res.returncode, 2, res.stderr)
+            self.assertIn("khong tim thay profile", res.stderr)
+
+    def test_export_comfyui_bad_profile_exits_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = run_cli("export-comfyui", MANIFEST,
+                          "--output-dir", pathlib.Path(tmp) / "bundle",
+                          "--profile", _bad_profile(tmp))
+            self.assertEqual(res.returncode, 2, res.stderr)
+            self.assertIn("phai chan", res.stderr)
+
+    def test_export_comfyui_no_profile_uses_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "comfyui-bundle"
+            res = run_cli("export-comfyui", MANIFEST, "--output-dir", out)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            bundle = _bundle_manifest(out)
+            self.assertEqual(bundle["resolution"], [1280, 720])
+            self.assertEqual(bundle["profile"]["resolution"],
+                             {"width": 1280, "height": 720})
+            self.assertEqual(bundle["profile"]["models"]["unet_name"],
+                             DEFAULT_UNET)
+            self.assertEqual(bundle["profile"]["sampler"]["steps"], 20)
+
+
+class RunProfileTests(unittest.TestCase):
+    def test_run_custom_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "scene"
+            res = run_cli("run", SCRIPT_COFFEE, "--output-dir", out,
+                          "--profile", _custom_profile(tmp))
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertTrue((out / "sequence-manifest.json").is_file())
+            self.assertTrue((out / "sequence-preview.html").is_file())
+            bundle = _bundle_manifest(out / "comfyui-bundle")
+            self.assertEqual(bundle["resolution"], [960, 540])
+            self.assertEqual(bundle["profile"]["models"]["unet_name"],
+                             "custom-test-unet.safetensors")
+            self.assertEqual(bundle["profile"]["sampler"]["steps"], 25)
+
+    def test_run_missing_profile_exits_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "scene"
+            res = run_cli("run", SCRIPT_COFFEE, "--output-dir", out,
+                          "--profile",
+                          pathlib.Path(tmp) / "no-such-profile.json")
+            self.assertEqual(res.returncode, 2, res.stderr)
+            self.assertIn("khong tim thay profile", res.stderr)
+            self.assertFalse((out / "comfyui-bundle").exists())
+
+    def test_run_bad_profile_exits_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "scene"
+            res = run_cli("run", SCRIPT_COFFEE, "--output-dir", out,
+                          "--profile", _bad_profile(tmp))
+            self.assertEqual(res.returncode, 2, res.stderr)
+            self.assertIn("phai chan", res.stderr)
+            self.assertFalse((out / "comfyui-bundle").exists())
+
+    def test_run_no_profile_uses_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "scene"
+            res = run_cli("run", SCRIPT_COFFEE, "--output-dir", out)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            bundle = _bundle_manifest(out / "comfyui-bundle")
+            self.assertEqual(bundle["resolution"], [1280, 720])
+            self.assertEqual(bundle["profile"]["models"]["unet_name"],
+                             DEFAULT_UNET)
