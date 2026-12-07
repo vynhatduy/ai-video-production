@@ -70,9 +70,14 @@ DEFAULT_PROFILE = {
         "seed_base": 0,
     },
     "enable_controlnet": False,
+    "controlnet_batch_mode": "directory",
 }
 
-_TOP_KEYS = {"resolution", "models", "sampler", "enable_controlnet"}
+_TOP_KEYS = {
+    "resolution", "models", "sampler",
+    "enable_controlnet", "controlnet_batch_mode",
+}
+_CONTROLNET_BATCH_MODES = ("directory", "single")
 _RESOLUTION_KEYS = {"width", "height"}
 _MODEL_KEYS = {"unet_name", "clip_name", "vae_name", "controlnet_name"}
 _SAMPLER_KEYS = {
@@ -200,6 +205,15 @@ def validate_profile(profile) -> dict:
             "profile bat enable_controlnet=true nhung thieu "
             "models.controlnet_name"
         )
+    batch_mode = profile.get(
+        "controlnet_batch_mode", result["controlnet_batch_mode"]
+    )
+    if batch_mode not in _CONTROLNET_BATCH_MODES:
+        _fail(
+            f"profile.controlnet_batch_mode phai la mot trong "
+            f"{list(_CONTROLNET_BATCH_MODES)}, got {batch_mode!r}"
+        )
+    result["controlnet_batch_mode"] = batch_mode
     return result
 
 

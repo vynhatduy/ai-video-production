@@ -1,4 +1,5 @@
 {
+  "controlnet_batch_mode": "directory",
   "enable_controlnet": false,
   "models": {
     "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",

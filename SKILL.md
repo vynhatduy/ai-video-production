@@ -1481,3 +1481,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **LLM Chat Provider (`studio/chat_agent.py`):** `load_llm_config` reads `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` from env or `.env`; `call_llm_for_patches` calls OpenAI-compatible `/chat/completions` via `requests` with `PATCH_OPS_SYSTEM_PROMPT` JSON Schema and falls back to the deterministic rule-based parser when unconfigured or on error.
 - **Live Render Bridge (`studio/server.py` & `studio/static/index.html`):** `POST /api/render` starts a background ComfyUI (`run_comfyui_batch.py`) + FFmpeg (`ffmpeg_local_renderer.py`) job returning `job_id`; `GET /api/render-status` reports live frame/mux progress; `GET /api/render-video` streams the rendered MP4; UI adds **"🚀 Render Real Video"** button, progress bar, and `<video id="ai-video-overlay">` over the animatic canvas.
 - **Env Setup (`scripts/setup_env.py`):** `ensure_env_example` creates `.env.example` (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `COMFYUI_URL`) if missing.
+
+---
+
+## Full Video ControlNet — Frame-by-Frame Guidance (`v2.2.0`)
+
+- **Batch Conditioning Node (`generation-adapter/drivers/comfyui_exporter.py`):** When `enable_controlnet=true` and `controlnet_batch_mode="directory"` (default), node `14` uses **`VHS_LoadImages`** (`directory="conditioning/<shot_id>"`, `frame_load_cap=frame_count`) feeding its `IMAGE` batch tensor into `ControlNetApplyAdvanced` (`image: ["14", 0]`).
+- **Backward Compatibility (`generation-adapter/comfyui_profile.py`):** `controlnet_batch_mode` accepts `"directory"` (v2.2.0) or `"single"` (v2.1.0 `LoadImage` with `cond_0000.png`).
+- **Pre-flight Custom Node Check (`run_comfyui_batch.py --check`):** Calls `GET /object_info` to verify `VHS_LoadImages` is registered on the ComfyUI server; emits a non-blocking warning advising installation of `ComfyUI-VideoHelperSuite` via ComfyUI Manager if missing.

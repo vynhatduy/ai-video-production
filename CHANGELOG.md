@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v2.2.0 — Full Video ControlNet (Frame-by-Frame Guidance) (2026-12-07, VERSION 2.2.0)
+
+#### Changed & Added
+- `generation-adapter/drivers/comfyui_exporter.py`: Khi `enable_controlnet=true` và `controlnet_batch_mode="directory"` (mặc định v2.2.0), node 14 đổi từ `LoadImage` (`cond_0000.png`) sang **`VHS_LoadImages`** (`directory="conditioning/<shot_id>"`, `frame_load_cap=frame_count`, `skip_first_images=0`, `select_every_nth=1`) để nạp toàn bộ chuỗi `cond_%04d.png` làm batch tensor truyền vào `ControlNetApplyAdvanced`.
+- `generation-adapter/comfyui_profile.py` & `generation-adapter/examples/default.comfyui-profile.json`: Bổ sung trường `controlnet_batch_mode` (`"directory"` | `"single"`, mặc định `"directory"`) để giữ tương thích ngược với chế độ 1 ảnh của v2.1.0 (`LoadImage`).
+- `run_comfyui_batch.py` (`preflight_check` & `--check`): Khi `require_controlnet=True` và `controlnet_batch_mode="directory"`, gọi `GET /object_info` từ ComfyUI API kiểm tra sự tồn tại của node `VHS_LoadImages`. Nếu thiếu, trả cảnh báo non-blocking yêu cầu cài đặt `ComfyUI-VideoHelperSuite` qua ComfyUI Manager.
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/drivers/tests/test_comfyui_exporter.py`.
+
 ### v2.1.0 — Real LLM Integration & Live ComfyUI Render Bridge (2026-12-07, VERSION 2.1.0)
 
 #### Added

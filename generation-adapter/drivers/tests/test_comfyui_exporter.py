@@ -723,6 +723,7 @@ class TestComfyUIProfile(unittest.TestCase):
             },
         )
         self.assertFalse(default["enable_controlnet"])
+        self.assertEqual(default["controlnet_batch_mode"], "directory")
 
     def test_default_profile_json_matches_default_profile(self):
         loaded = self.profile_mod.load_profile(DEFAULT_PROFILE_JSON)
@@ -742,6 +743,18 @@ class TestComfyUIProfile(unittest.TestCase):
         self.assertEqual(validated["sampler"]["steps"], 20)
         self.assertIsNone(validated["models"]["controlnet_name"])
         self.assertFalse(validated["enable_controlnet"])
+        self.assertEqual(validated["controlnet_batch_mode"], "directory")
+
+    def test_controlnet_batch_mode_validation(self):
+        for mode in ("directory", "single"):
+            validated = self.profile_mod.validate_profile(
+                {"controlnet_batch_mode": mode}
+            )
+            self.assertEqual(validated["controlnet_batch_mode"], mode)
+        with self.assertRaises(ValueError):
+            self.profile_mod.validate_profile(
+                {"controlnet_batch_mode": "invalid_mode"}
+            )
 
     def test_odd_resolution_is_value_error(self):
         for resolution in (
@@ -977,9 +990,14 @@ class TestProfileExport(StubRendererMixin, ExporterTestBase):
                 self.assertEqual(apply_inputs["strength"], 1.0)
                 self.assertEqual(apply_inputs["start_percent"], 0.0)
                 self.assertEqual(apply_inputs["end_percent"], 1.0)
-                self.assertEqual(workflow["14"]["class_type"], "LoadImage")
+                self.assertEqual(workflow["14"]["class_type"], "VHS_LoadImages")
                 self.assertEqual(
-                    workflow["14"]["inputs"]["image"], "cond_0000.png"
+                    workflow["14"]["inputs"]["directory"],
+                    f"conditioning/{shot_id}",
+                )
+                self.assertEqual(
+                    workflow["14"]["inputs"]["frame_load_cap"],
+                    SHOTS[shot_id]["frames"],
                 )
                 sampler = [
                     node
@@ -989,6 +1007,21 @@ class TestProfileExport(StubRendererMixin, ExporterTestBase):
                 self.assertEqual(sampler["positive"], ["13", 0])
                 self.assertEqual(sampler["negative"], ["13", 1])
                 self.assertEqual(sampler["seed"], 3)
+
+    def test_controlnet_single_mode_uses_load_image_backward_compat(self):
+        profile = _controlnet_profile()
+        profile["controlnet_batch_mode"] = "single"
+        self.export_real(profile=profile)
+        for shot_id in SHOTS:
+            with self.subTest(shot=shot_id):
+                workflow = self.workflow(shot_id)
+                self.assertEqual(workflow["14"]["class_type"], "LoadImage")
+                self.assertEqual(
+                    workflow["14"]["inputs"]["image"], "cond_0000.png"
+                )
+                self.assertEqual(
+                    workflow["13"]["inputs"]["image"], ["14", 0]
+                )
 
     def test_seed_mode_fixed_same_seed_every_shot(self):
         profile = copy.deepcopy(CUSTOM_PROFILE)
@@ -1109,6 +1142,8 @@ class TestPreflight(StubRendererMixin, ExporterTestBase):
         url = request.full_url if hasattr(request, "full_url") else request
         if url.endswith("/system_stats"):
             return FakeHTTPResponse({"system": {"os": "posix"}}, status=200)
+        if url.endswith("/object_info"):
+            return FakeHTTPResponse({"VHS_LoadImages": {}}, status=200)
         raise AssertionError(f"unexpected urlopen: {url}")
 
     def _patch_server_ok(self, batch):
@@ -1189,6 +1224,74 @@ class TestPreflight(StubRendererMixin, ExporterTestBase):
                 require_controlnet=False,
             )
         self.assertTrue(result["ok"])
+
+    def test_preflight_warns_when_vhs_load_images_missing(self):
+        batch = self._export_and_load_batch(profile=_controlnet_profile())
+
+        def urlopen_no_vhs(request, timeout=None):
+            url = request.full_url if hasattr(request, "full_url") else request
+            if url.endswith("/system_stats"):
+                return FakeHTTPResponse({"system": {"os": "posix"}}, status=200)
+            if url.endswith("/object_info"):
+                return FakeHTTPResponse({"LoadImage": {}}, status=200)
+            raise AssertionError(f"unexpected urlopen: {url}")
+
+        with mock.patch.object(batch.urllib.request, "urlopen", urlopen_no_vhs):
+            result = batch.preflight_check(
+                self.out, str(MANIFEST),
+                comfyui_url="http://127.0.0.1:8188",
+                require_controlnet=True,
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["errors"], [])
+        joined_warnings = " ".join(result["warnings"])
+        self.assertIn("VHS_LoadImages", joined_warnings)
+        self.assertIn("ComfyUI-VideoHelperSuite", joined_warnings)
+
+    def test_preflight_no_vhs_warning_when_single_mode(self):
+        profile = _controlnet_profile()
+        profile["controlnet_batch_mode"] = "single"
+        batch = self._export_and_load_batch(profile=profile)
+
+        def urlopen_no_vhs(request, timeout=None):
+            url = request.full_url if hasattr(request, "full_url") else request
+            if url.endswith("/system_stats"):
+                return FakeHTTPResponse({"system": {"os": "posix"}}, status=200)
+            if url.endswith("/object_info"):
+                return FakeHTTPResponse({"LoadImage": {}}, status=200)
+            raise AssertionError(f"unexpected urlopen: {url}")
+
+        with mock.patch.object(batch.urllib.request, "urlopen", urlopen_no_vhs):
+            result = batch.preflight_check(
+                self.out, str(MANIFEST),
+                comfyui_url="http://127.0.0.1:8188",
+                require_controlnet=True,
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["warnings"], [])
+
+    def test_check_flag_warns_but_exits_zero_when_vhs_missing(self):
+        batch = self._export_and_load_batch(profile=_controlnet_profile())
+
+        def urlopen_no_vhs(request, timeout=None):
+            url = request.full_url if hasattr(request, "full_url") else request
+            if url.endswith("/system_stats"):
+                return FakeHTTPResponse({"system": {"os": "posix"}}, status=200)
+            if url.endswith("/object_info"):
+                return FakeHTTPResponse({"LoadImage": {}}, status=200)
+            raise AssertionError(f"unexpected urlopen: {url}")
+
+        import io
+        stderr_buf = io.StringIO()
+        with mock.patch.object(batch.urllib.request, "urlopen", urlopen_no_vhs), \
+                mock.patch.object(sys, "stderr", stderr_buf):
+            rc = batch.main([
+                "--bundle-dir", str(self.out),
+                "--manifest", str(MANIFEST),
+                "--check",
+            ])
+        self.assertEqual(rc, 0)
+        self.assertIn("ComfyUI-VideoHelperSuite", stderr_buf.getvalue())
 
     def test_preflight_server_down_is_clear_error(self):
         batch = self._export_and_load_batch()

@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/video-controlnet-batch`
+
+Task hiện tại (v2.2.0): Triển khai Full Video ControlNet (Frame-by-Frame Guidance): nâng cấp `comfyui_exporter.py` dùng `VHS_LoadImages` nạp toàn bộ chuỗi `conditioning/<shot_id>/cond_%04d.png` (`frame_load_cap=frame_count`), thêm `controlnet_batch_mode` (`"directory"` | `"single"`) vào `comfyui_profile.py` & `default.comfyui-profile.json`, và bổ sung kiểm tra `GET /object_info` cho `VHS_LoadImages` trong `run_comfyui_batch.py --check`.
+
+---
+
 # TASK.md — Branch `muse/llm-live-render-bridge`
 
 Task hiện tại (v2.1.0): Triển khai Real LLM Integration (`studio/chat_agent.py` OpenAI-compatible API + `.env` fallback), Live ComfyUI & FFmpeg Render Bridge (`POST /api/render`, `GET /api/render-status`, `GET /api/render-video`, nút `Render Real Video` + `<video>` overlay trong `studio/static/index.html`), và `.env.example` trong `scripts/setup_env.py`.
