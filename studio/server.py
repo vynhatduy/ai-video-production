@@ -39,6 +39,13 @@ AUDIO_ENGINE_PATH = REPO / "pipeline" / "audio_engine.py"
 CHAT_AGENT_PATH = REPO / "studio" / "chat_agent.py"
 COMFYUI_EXPORTER_PATH = REPO / "generation-adapter" / "drivers" / "comfyui_exporter.py"
 FFMPEG_RENDERER_PATH = REPO / "pipeline" / "ffmpeg_local_renderer.py"
+RENDER_EXECUTOR_PATH = REPO / "pipeline" / "render_executor.py"
+
+SUPPORTED_ENGINES = ("local_comfyui", "cloud_kling", "cloud_wan")
+CLOUD_ENGINES = {
+    "cloud_kling": ("kling", "KLING_API_KEY"),
+    "cloud_wan": ("wan", "WAN_API_KEY"),
+}
 
 
 def _load(name: str, path: Path):
@@ -151,6 +158,48 @@ class StudioSession:
             self._sync_disk()
             manifest_path = self.state_dir / "sequence-manifest.json"
             total_frames = int(self.state.get("total_frames", 0))
+            engine = self.render_jobs.get(job_id, {}).get("engine", "local_comfyui")
+
+        video_dir = self.state_dir / "video"
+        if engine in CLOUD_ENGINES:
+            update_cb(
+                stage="cloud_init",
+                progress=10,
+                current_frame=0,
+                total_frames=total_frames,
+                message=f"Đang gửi job lên {engine}...",
+            )
+            render_exec = _load("render_executor", RENDER_EXECUTOR_PATH)
+            report = render_exec.execute_cloud_render(
+                manifest_path,
+                engine=engine,
+                output_dir=video_dir,
+                progress_cb=lambda **kw: update_cb(**kw),
+            )
+            if report.get("overall_status") != "PASS":
+                errs = "; ".join(report.get("errors") or [])
+                raise RuntimeError(errs or f"Cloud render ({engine}) thất bại")
+            shot_mp4s = [
+                Path(s["local_video_path"])
+                for s in report.get("shots", [])
+                if s.get("local_video_path") and Path(s["local_video_path"]).is_file()
+            ]
+            update_cb(
+                stage="ffmpeg_mux",
+                progress=90,
+                current_frame=total_frames,
+                total_frames=total_frames,
+                message="Đang ghép video & mux audio bằng FFmpeg...",
+            )
+            final_mp4 = video_dir / "final.mp4"
+            if shot_mp4s:
+                self._mux_cloud_shots(manifest_path, shot_mp4s, final_mp4)
+            if not final_mp4.is_file():
+                mp4s = sorted(video_dir.glob("*.mp4"))
+                if not mp4s:
+                    raise FileNotFoundError(f"Không tìm thấy file video .mp4 trong {video_dir}")
+                final_mp4 = mp4s[0]
+            return final_mp4
 
         update_cb(
             stage="exporting",
@@ -160,7 +209,6 @@ class StudioSession:
             message="Đang xuất ComfyUI bundle...",
         )
         bundle_dir = self.state_dir / "comfyui-bundle"
-        video_dir = self.state_dir / "video"
         exporter = _load("comfyui_exporter", COMFYUI_EXPORTER_PATH)
         exporter.export_comfyui_bundle(manifest_path, bundle_dir)
         batch_script = bundle_dir / "run_comfyui_batch.py"
@@ -236,17 +284,72 @@ class StudioSession:
             final_mp4 = mp4s[0]
         return final_mp4
 
-    def start_render(self) -> dict:
+    def _mux_cloud_shots(self, manifest_path: Path, shot_mp4s: list[Path], final_mp4: Path) -> None:
+        """Concatenate downloaded cloud shot MP4s and mux audio using FFmpeg if available."""
+        import shutil
+
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            if shot_mp4s and not final_mp4.exists():
+                shutil.copy2(shot_mp4s[0], final_mp4)
+            return
+
+        renderer = _load("ffmpeg_local_renderer", FFMPEG_RENDERER_PATH)
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        shots = manifest.get("shots", [])
+        fps = shots[0].get("fps", 24) if shots else 24
+        color_grade, transitions_by_shot = renderer._load_editorial_metadata(manifest_path)
+        master_audio, audio_manifest, _ = renderer._resolve_master_audio(manifest_path)
+        concat_out = (final_mp4.parent / "silent-sequence.mp4") if master_audio is not None else final_mp4
+        cmd = renderer.build_editorial_concat_cmd(
+            ffmpeg,
+            shot_mp4s,
+            shots,
+            concat_out,
+            fps,
+            color_grade=color_grade,
+            transitions_by_shot=transitions_by_shot,
+            concat_txt=final_mp4.parent / "concat.txt",
+            mode="concat",
+        )
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"FFmpeg concat lỗi: {res.stderr.strip()}")
+        if master_audio is not None:
+            audio_cues, audio_mix_settings = renderer._load_audio_mix_metadata(manifest_path, audio_manifest)
+            mux_cmd = renderer.build_audio_mux_cmd(
+                ffmpeg,
+                concat_out,
+                final_mp4,
+                master_audio=master_audio,
+                audio_cues=audio_cues,
+                audio_mix_settings=audio_mix_settings,
+                base_dir=manifest_path.parent,
+            )
+            mux_res = subprocess.run(mux_cmd, capture_output=True, text=True)
+            if mux_res.returncode != 0:
+                raise RuntimeError(f"FFmpeg mux audio lỗi: {mux_res.stderr.strip()}")
+
+    def start_render(self, engine: str = "local_comfyui") -> dict:
+        if engine not in SUPPORTED_ENGINES:
+            raise ValueError(f"Render engine không hợp lệ: {engine!r}")
+        if engine in CLOUD_ENGINES:
+            _, env_key = CLOUD_ENGINES[engine]
+            if not os.environ.get(env_key, "").strip():
+                raise ValueError(f"Thiếu {env_key} trong file .env")
+
         job_id = f"render_{uuid.uuid4().hex[:8]}"
         with self._lock:
             total_frames = int(self.state.get("total_frames", 0))
             job = {
                 "job_id": job_id,
+                "engine": engine,
                 "status": "queued",
                 "stage": "queued",
                 "progress": 0,
                 "current_frame": 0,
                 "total_frames": total_frames,
+                "shots_progress": [],
                 "message": "Đã xếp hàng render...",
                 "video_url": None,
                 "video_path": None,
@@ -289,7 +392,7 @@ class StudioSession:
 
         t = threading.Thread(target=_worker, daemon=True)
         t.start()
-        return {"job_id": job_id, "status": "queued"}
+        return {"job_id": job_id, "status": "queued", "engine": engine}
 
     def get_render_status(self, job_id: str | None = None) -> dict | None:
         with self._lock:
@@ -297,11 +400,13 @@ class StudioSession:
                 if self.latest_render_job_id is None:
                     return {
                         "job_id": None,
+                        "engine": "local_comfyui",
                         "status": "idle",
                         "stage": "idle",
                         "progress": 0,
                         "current_frame": 0,
                         "total_frames": int(self.state.get("total_frames", 0)),
+                        "shots_progress": [],
                         "message": "Chưa có tiến trình render.",
                         "video_url": None,
                         "error": None,
@@ -454,8 +559,12 @@ def _make_handler(session: StudioSession, static_root: Path):
                 return
 
             if path == "/api/render":
-                res = session.start_render()
-                self._send_json(HTTPStatus.ACCEPTED, res)
+                engine = body.get("engine", "local_comfyui") if isinstance(body, dict) else "local_comfyui"
+                try:
+                    res = session.start_render(engine=engine)
+                    self._send_json(HTTPStatus.ACCEPTED, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})

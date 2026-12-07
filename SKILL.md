@@ -1546,3 +1546,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Audio Mix Schema & State (`pipeline/schemas/sequence-state.schema.json`, `pipeline/state_manager.py`):** Adds `global_locks.audio_mix_settings` (`enable_auto_ducking`, `ducking_attenuation_db: -12.0`, `ducking_attack_sec: 0.2`, `ducking_release_sec: 0.5`) initialized by default in `build_sequence_state`.
 - **NLE Volume Keyframing (`pipeline/nle_exporter.py`):** Detects temporal overlaps between `bgm` (`A3`) and `tts` (`A1`) cues and emits FCP7 XML `<filter><effect><name>Audio Levels</name>` with 4 `<keyframe>` entries (`start - attack`, `start`, `end`, `end + release`) on BGM `<clipitem>`s.
 - **FFmpeg Sidechain Ducking (`pipeline/ffmpeg_local_renderer.py`):** Applies `sidechaincompress` (`threshold=0.08:ratio=4:attack=200:release=500`) + `amix` in `build_audio_mux_cmd` when `enable_auto_ducking` is enabled and both `bgm` and `tts` WAVs exist, preserving all video filters (`xfade`, `eq`, `colorbalance`, `subtitles`).
+
+---
+
+## Cloud AI Video Engine: Native API Integration (`v3.0.0`)
+
+- **Cloud API Clients (`generation-adapter/drivers/cloud_clients.py`):** Implements `KlingAPIClient` and `WanAPIClient` over `requests` with `submit_task(payload_dict, api_key)`, `poll_task_status(task_id, api_key)` (normalized `queued`/`running`/`completed`/`failed`, progress `%`, `video_url`), `download_video(video_url, output_path)` (chunked streaming), HTTP 401 `CloudAuthError`, and timeout retry logic (`CloudTimeoutError`).
+- **Parallel Cloud Render (`pipeline/render_executor.py`):** Adds `engine="cloud_kling"` / `"cloud_wan"` and `execute_cloud_render` using `ThreadPoolExecutor` to submit, poll, and download all shots in `sequence-manifest.json` concurrently.
+- **Web Studio & API Key Management (`studio/server.py`, `studio/static/index.html`, `scripts/setup_env.py`, `.env.example`):** Adds the `#render-engine` selector next to `Render Real Video`, validates `KLING_API_KEY` / `WAN_API_KEY` with HTTP 400 on missing credentials, streams per-shot progress on `/api/render-status`, and muxes downloaded `.mp4` clips via FFmpeg.

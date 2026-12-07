@@ -101,17 +101,36 @@ import importlib.util
 import json
 import os
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_NAME = "render-report.json"
 DRIVER_PATH = REPO / "generation-adapter/drivers/video_model_driver.py"
+CLOUD_CLIENTS_PATH = REPO / "generation-adapter/drivers/cloud_clients.py"
 
-EXECUTOR_VERSION = "1.0.0"
+EXECUTOR_VERSION = "1.1.0"
 SUPPORTED_MODELS = ("kling", "wan")
+SUPPORTED_ENGINES = ("local_comfyui", "cloud_kling", "cloud_wan")
+CLOUD_ENGINE_CONFIG = {
+    "cloud_kling": {
+        "model": "kling",
+        "env_key": "KLING_API_KEY",
+        "client_cls": "KlingAPIClient",
+        "label": "Cloud Kling",
+    },
+    "cloud_wan": {
+        "model": "wan",
+        "env_key": "WAN_API_KEY",
+        "client_cls": "WanAPIClient",
+        "label": "Cloud Wan",
+    },
+}
 
 # Placeholder processing-time factors (seconds per frame). NOT
 # measured vendor data -- see the module docstring. Override once
@@ -773,18 +792,252 @@ def _process_shot(shot: dict, model: str, mode: str,
     return entry
 
 
-def execute(manifest_path: str | Path, model: str,
+_CLOUD_CLIENTS_MODULE = None
+
+
+def _load_cloud_clients():
+    """Load cloud_clients.py by file path (no package import)."""
+    global _CLOUD_CLIENTS_MODULE
+    if _CLOUD_CLIENTS_MODULE is not None:
+        return _CLOUD_CLIENTS_MODULE
+    if not CLOUD_CLIENTS_PATH.is_file():
+        raise RenderError(f"cloud clients not found: {CLOUD_CLIENTS_PATH}")
+    spec = importlib.util.spec_from_file_location(
+        "cloud_clients", CLOUD_CLIENTS_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _CLOUD_CLIENTS_MODULE = module
+    return module
+
+
+def _resolve_manifest_path(raw: str | None, manifest_dir: Path | None) -> Path | None:
+    if not raw:
+        return None
+    p = Path(raw)
+    if p.is_file():
+        return p
+    candidates = [REPO / raw]
+    if manifest_dir is not None:
+        candidates.insert(0, manifest_dir / p.name)
+        candidates.insert(0, manifest_dir / raw)
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return p
+
+
+def _format_shots_summary(shots_state: list[dict]) -> str:
+    parts = []
+    for idx, st in enumerate(shots_state, start=1):
+        status = st.get("status", "queued")
+        pct = int(st.get("progress", 0))
+        if status == "downloading":
+            parts.append(f"Shot {idx}: đang tải...")
+        elif status == "failed":
+            parts.append(f"Shot {idx}: lỗi")
+        else:
+            parts.append(f"Shot {idx}: {pct}%")
+    return " - ".join(parts)
+
+
+def execute_cloud_render(
+    manifest_path: str | Path,
+    engine: str,
+    output_dir: str | Path,
+    api_key: str | None = None,
+    client=None,
+    progress_cb=None,
+    poll_interval: float = 1.0,
+    max_poll_attempts: int = 120,
+    max_workers: int = 4,
+) -> dict:
+    """Execute parallel cloud video rendering (submit, poll, download) for all shots."""
+    if engine not in CLOUD_ENGINE_CONFIG:
+        raise RenderError(
+            f"engine must be one of {tuple(CLOUD_ENGINE_CONFIG)}, got {engine!r}"
+        )
+    cfg = CLOUD_ENGINE_CONFIG[engine]
+    model = cfg["model"]
+    env_key = cfg["env_key"]
+    resolved_key = (api_key if api_key is not None else os.environ.get(env_key, "")).strip()
+    if not resolved_key:
+        raise ConfigurationError(f"Thiếu {env_key} trong file .env")
+
+    manifest = load_manifest(manifest_path)
+    if manifest.get("overall_status") != "PASS":
+        raise RenderError(
+            f"manifest overall_status is {manifest.get('overall_status')!r}, not 'PASS'"
+        )
+    if model not in manifest.get("models", []):
+        raise RenderError(
+            f"manifest was not built for model {model!r} (models: {manifest.get('models')})"
+        )
+
+    if client is None:
+        cc_mod = _load_cloud_clients()
+        client = getattr(cc_mod, cfg["client_cls"])()
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest_dir = Path(manifest_path).resolve().parent
+    shots = manifest["shots"]
+
+    state_lock = threading.Lock()
+    shots_state = [
+        {
+            "shot_id": s.get("shot_id", f"shot-{i + 1:03d}"),
+            "order": s.get("order", i + 1),
+            "status": "queued",
+            "progress": 0,
+            "task_id": None,
+            "video_url": None,
+            "local_video_path": None,
+            "error": None,
+        }
+        for i, s in enumerate(shots)
+    ]
+
+    def _emit(stage: str = "cloud_render") -> None:
+        if progress_cb is None:
+            return
+        with state_lock:
+            snapshot = [dict(x) for x in shots_state]
+        avg_pct = sum(int(x.get("progress", 0)) for x in snapshot) // max(1, len(snapshot))
+        overall_pct = 15 + int(0.70 * avg_pct)
+        summary = _format_shots_summary(snapshot)
+        progress_cb(
+            stage=stage,
+            progress=overall_pct,
+            shots_progress=snapshot,
+            message=summary,
+        )
+
+    def _run_one_shot(idx: int, shot: dict) -> dict:
+        shot_id = shot.get("shot_id", f"shot-{idx + 1:03d}")
+        req_paths = shot.get("request_paths") or {}
+        req_raw = req_paths.get(model)
+        req_path = _resolve_manifest_path(req_raw, manifest_dir)
+        if not req_path or not req_path.is_file():
+            raise RenderError(f"{shot_id}: {model} request not found: {req_raw}")
+        request_payload = _read_json_file(str(req_path))
+        val_errors = VALIDATORS[model](request_payload)
+        if val_errors:
+            raise RenderError(f"{shot_id}: {model} request invalid: {'; '.join(val_errors)}")
+
+        task_id = client.submit_task(request_payload, resolved_key)
+        with state_lock:
+            shots_state[idx]["task_id"] = task_id
+            shots_state[idx]["status"] = "queued"
+        _emit("cloud_submit")
+
+        video_url = None
+        for _ in range(max_poll_attempts):
+            poll_res = client.poll_task_status(task_id, resolved_key)
+            status = poll_res.get("status", "running")
+            pct = int(poll_res.get("progress", 0))
+            with state_lock:
+                shots_state[idx]["status"] = status
+                shots_state[idx]["progress"] = pct
+                if poll_res.get("video_url"):
+                    shots_state[idx]["video_url"] = poll_res["video_url"]
+                if poll_res.get("error"):
+                    shots_state[idx]["error"] = poll_res["error"]
+            _emit("cloud_poll")
+            if status == "completed":
+                video_url = poll_res.get("video_url")
+                break
+            if status == "failed":
+                raise RenderError(
+                    f"{shot_id}: cloud render failed: {poll_res.get('error') or 'unknown error'}"
+                )
+            if poll_interval > 0:
+                time.sleep(poll_interval)
+        else:
+            raise RenderError(f"{shot_id}: cloud render timed out after {max_poll_attempts} polls")
+
+        if not video_url:
+            raise RenderError(f"{shot_id}: completed without video_url")
+
+        with state_lock:
+            shots_state[idx]["status"] = "downloading"
+        _emit("cloud_download")
+
+        local_file = out_dir / f"{shot_id}.mp4"
+        client.download_video(video_url, local_file)
+        with state_lock:
+            shots_state[idx]["status"] = "completed"
+            shots_state[idx]["progress"] = 100
+            shots_state[idx]["local_video_path"] = str(local_file)
+        _emit("cloud_download")
+        return shots_state[idx]
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, max(1, len(shots)))) as pool:
+        future_map = {
+            pool.submit(_run_one_shot, idx, shot): idx for idx, shot in enumerate(shots)
+        }
+        errors: list[str] = []
+        for fut in as_completed(future_map):
+            idx = future_map[fut]
+            try:
+                fut.result()
+            except Exception as exc:  # noqa: BLE001
+                with state_lock:
+                    shots_state[idx]["status"] = "failed"
+                    shots_state[idx]["error"] = str(exc)
+                errors.append(str(exc))
+                _emit("cloud_error")
+
+    overall_ok = all(s["status"] == "completed" for s in shots_state)
+    return {
+        "executor_version": EXECUTOR_VERSION,
+        "mode": "cloud",
+        "engine": engine,
+        "model": model,
+        "manifest_path": str(manifest_path),
+        "sequence_id": manifest.get("sequence_id"),
+        "overall_status": "PASS" if overall_ok else "FAIL",
+        "total_duration_sec": manifest.get("total_duration_sec"),
+        "total_frames": sum(s["frame_count"] for s in shots),
+        "shots": shots_state,
+        "errors": errors,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def execute(manifest_path: str | Path, model: str | None = None,
             mode: str = "dry-run",
             output_path: str | Path | None = None,
             client: BaseVideoModelClient | None = None,
-            seconds_per_frame: float | None = None) -> dict:
+            seconds_per_frame: float | None = None,
+            engine: str | None = None,
+            output_dir: str | Path | None = None,
+            progress_cb=None,
+            poll_interval: float = 1.0,
+            max_poll_attempts: int = 120,
+            max_workers: int = 4) -> dict:
     """Execute the manifest's shots for ``model``; return the report.
 
     In dry-run mode no client is needed and no network call is made.
     In live mode a client is required (built from the environment
-    when ``client`` is None). When ``output_path`` is given the
-    report is written there as JSON.
+    when ``client`` is None). When ``engine`` is ``cloud_kling`` or
+    ``cloud_wan``, executes parallel cloud submit/poll/download.
+    When ``output_path`` is given the report is written there as JSON.
     """
+    if engine in CLOUD_ENGINE_CONFIG:
+        target_dir = output_dir or (Path(manifest_path).resolve().parent / "video")
+        report = execute_cloud_render(
+            manifest_path=manifest_path,
+            engine=engine,
+            output_dir=target_dir,
+            client=client,
+            progress_cb=progress_cb,
+            poll_interval=poll_interval,
+            max_poll_attempts=max_poll_attempts,
+            max_workers=max_workers,
+        )
+        if output_path is not None:
+            _write_json(output_path, report)
+        return report
     if model not in SUPPORTED_MODELS:
         raise RenderError(
             f"model must be one of {SUPPORTED_MODELS}, got {model!r}")
