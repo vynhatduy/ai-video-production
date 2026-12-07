@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Milestone 3 — Local Web Studio & JSON-Patch AI Agent (2026-12-07, VERSION 2.0.0)
+
+#### Added
+- `studio/server.py`: Lightweight local HTTP API server (stdlib `http.server.ThreadingHTTPServer`) với `StudioSession` quản lý snapshot in-memory (`Undo`/`Redo`) và đồng bộ ra đĩa (`sync_state_to_disk` + `audio_engine`). Cung cấp các endpoint `GET /api/state`, `GET /api/preview`, `POST /api/patch` (chạy `apply_patches_with_safety_loop()`), `POST /api/undo`, `POST /api/redo`, `POST /api/chat`, và phục vụ `studio/static/`.
+- `studio/chat_agent.py`: AI Chat Agent (`parse_chat_to_patches`) phân tích yêu cầu chỉnh sửa bằng ngôn ngữ tự nhiên (tiếng Việt có/không dấu & tiếng Anh) thành danh sách `Domain Patch Operations` hợp lệ (`apply_theme`, `update_event_duration`, `update_prop_kinematics`, `update_pose_target`, `remove_audio_cue`).
+- `studio/static/index.html`: Giao diện Local Web Studio 3 khu vực: **2D Canvas & Inspector** (tích hợp logic vẽ và Web Audio API từ `html_preview_generator.py`), **Multi-track Timeline** (`Shots`, `Motion Phases`, `Audio Cues` kèm scrubber tua frame), và **AI Chatbox** (gọi `/api/chat` → `/api/patch` → reload tại chỗ, hỗ trợ `Undo`/`Redo` và `Strict Safety Loop`).
+- Subcommand thứ 17 trong `cli.py`: `python3 cli.py studio <sequence-state.json> [--port 8080] [--host 127.0.0.1]`.
+- 10 unit & integration tests mới (TDD đỏ → xanh) trong `studio/tests/test_server.py` và `studio/tests/test_chat_agent.py`.
+
 ### Phase 8 — Natural Prompt to Audited Script Compiler (2026-12-07, VERSION 1.10.0)
 
 #### Added

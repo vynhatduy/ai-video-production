@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""TDD unit & integration tests for studio/server.py."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+SERVER_PATH = REPO / "studio" / "server.py"
+COMPOSER_PATH = REPO / "composer" / "scene_composer.py"
+STATE_MANAGER_PATH = REPO / "pipeline" / "state_manager.py"
+SCRIPT02_PATH = REPO / "composer" / "examples" / "office-coffee-break.script.json"
+
+
+def _load(name: str, path: Path):
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _http_json(url: str, method: str = "GET", payload: dict | list | None = None) -> tuple[int, dict]:
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode("utf-8"))
+
+
+class TestStudioServer(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.composer = _load("scene_composer", COMPOSER_PATH)
+        cls.sm = _load("state_manager", STATE_MANAGER_PATH)
+
+    def _create_state_file(self, tmp: str) -> Path:
+        out_dir = Path(tmp) / "SCENE_002"
+        self.composer.compose_scene(SCRIPT02_PATH, out_dir, "both")
+        state_path = out_dir / "sequence-state.json"
+        if not state_path.is_file():
+            self.sm.build_sequence_state(out_dir / "sequence-manifest.json", state_path)
+        return state_path
+
+    def test_get_state_patch_undo_redo_and_chat_endpoints(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            server = srv_mod.create_studio_server(state_path, port=0)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{port}"
+
+                # 1. GET /api/state
+                code, state = _http_json(f"{base}/api/state")
+                self.assertEqual(code, 200)
+                self.assertEqual(state["sequence_id"], "SCENE_002")
+                orig_hash = state["audit_status"]["state_hash"]
+                orig_frames = state["total_frames"]
+                shot1_ev = state["tracks"]["shots"][0]["blueprint"]["motion_timeline"][0]["motion_id"]
+
+                # 2. GET /api/preview
+                code_prev, preview = _http_json(f"{base}/api/preview")
+                self.assertEqual(code_prev, 200)
+                self.assertEqual(preview["sequence_id"], "SCENE_002")
+                self.assertIn("frames", preview)
+
+                # 3. POST /api/patch
+                ops = [
+                    {
+                        "op": "update_event_duration",
+                        "shot_id": "SCENE_002_SHOT_001",
+                        "motion_id": shot1_ev,
+                        "delta_sec": 0.5,
+                    }
+                ]
+                code_p, res_p = _http_json(
+                    f"{base}/api/patch", method="POST", payload={"ops": ops, "strict": True}
+                )
+                self.assertEqual(code_p, 200)
+                self.assertEqual(res_p["status"], "ok")
+                self.assertFalse(res_p["report"]["rolled_back"])
+                self.assertEqual(res_p["state"]["total_frames"], orig_frames + 12)
+                self.assertTrue(res_p["can_undo"])
+                self.assertFalse(res_p["can_redo"])
+                patched_hash = res_p["state"]["audit_status"]["state_hash"]
+                self.assertNotEqual(patched_hash, orig_hash)
+
+                # 4. POST /api/undo
+                code_u, res_u = _http_json(f"{base}/api/undo", method="POST", payload={})
+                self.assertEqual(code_u, 200)
+                self.assertEqual(res_u["state"]["audit_status"]["state_hash"], orig_hash)
+                self.assertEqual(res_u["state"]["total_frames"], orig_frames)
+                self.assertFalse(res_u["can_undo"])
+                self.assertTrue(res_u["can_redo"])
+
+                # 5. POST /api/redo
+                code_r, res_r = _http_json(f"{base}/api/redo", method="POST", payload={})
+                self.assertEqual(code_r, 200)
+                self.assertEqual(res_r["state"]["audit_status"]["state_hash"], patched_hash)
+                self.assertEqual(res_r["state"]["total_frames"], orig_frames + 12)
+                self.assertTrue(res_r["can_undo"])
+                self.assertFalse(res_r["can_redo"])
+
+                # 6. POST /api/chat
+                code_c, res_c = _http_json(
+                    f"{base}/api/chat",
+                    method="POST",
+                    payload={"message": "Đổi sang theme quảng cáo"},
+                )
+                self.assertEqual(code_c, 200)
+                self.assertTrue(res_c["matched"])
+                self.assertEqual(
+                    res_c["ops"], [{"op": "apply_theme", "theme": "commercial-product"}]
+                )
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_static_index_served_at_root(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            server = srv_mod.create_studio_server(state_path, port=0)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    html = resp.read().decode("utf-8")
+                    self.assertIn("<!doctype html>", html.lower())
+                    self.assertIn("ai-chat", html)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_cli_studio_missing_state_returns_two(self):
+        import subprocess
+        cli_path = REPO / "cli.py"
+        res = subprocess.run(
+            [sys.executable, str(cli_path), "studio", str(REPO / "no-such-state.json")],
+            cwd=str(REPO),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 2)
+
+    def test_cli_studio_starts_server_and_responds(self):
+        import subprocess
+        import time
+        cli_path = REPO / "cli.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            proc = subprocess.Popen(
+                [sys.executable, str(cli_path), "studio", str(state_path), "--port", "18765"],
+                cwd=str(REPO),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                ok = False
+                for _ in range(30):
+                    try:
+                        code, data = _http_json("http://127.0.0.1:18765/api/state")
+                        if code == 200 and data.get("sequence_id") == "SCENE_002":
+                            ok = True
+                            break
+                    except Exception:
+                        time.sleep(0.1)
+                self.assertTrue(ok, "cli.py studio did not respond on port 18765")
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+                if proc.stdout:
+                    proc.stdout.close()
+                if proc.stderr:
+                    proc.stderr.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

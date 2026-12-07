@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/local-web-studio-agent`
+
+Task hiện tại (v2.0.0): Triển khai Milestone 3 — Local Web Studio & JSON-Patch AI Agent (`studio/server.py`, `studio/chat_agent.py`, `studio/static/index.html`) và subcommand thứ 17 `cli.py studio <sequence-state.json> [--port 8080]`.
+
+---
+
 # TASK.md — Branch `muse/natural-prompt-compiler`
 
 Task hiện tại (v1.10.0): Triển khai Natural Prompt to Audited Script Compiler (`prompt-library/natural_parser.py`, `prompt-library/script_generator.py`) và subcommand thứ 16 `cli.py generate "<prompt>" [--output-dir <dir>] [--auto-run]`.

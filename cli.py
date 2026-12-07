@@ -197,6 +197,11 @@ def build_parser() -> argparse.ArgumentParser:
     gn.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
     gn.add_argument("--scene-id", default="SCENE_050", help="scene_id dich (mac dinh: SCENE_050)")
     gn.add_argument("--auto-run", action="store_true", help="tu dong chay compose -> audio -> preview -> comfyui export -> ffmpeg mux")
+
+    st = sub.add_parser("studio", help="khoi dong Local Web Studio tuong tac (v2.0.0)")
+    st.add_argument("state", help="input sequence-state.json")
+    st.add_argument("--port", type=int, default=8080, help="cong HTTP server (mac dinh: 8080)")
+    st.add_argument("--host", default="127.0.0.1", help="dia chi bind (mac dinh: 127.0.0.1)")
     return parser
 
 
@@ -745,6 +750,14 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             f"duration={manifest['total_duration_sec']}s -> {manifest['master_wav_path']}"
         )
         return 0
+
+    if args.command == "studio":
+        srv = _load("studio_server", "studio/server.py")
+        state_path = Path(args.state)
+        if not state_path.is_file():
+            print(f"ERROR: state not found: {state_path}", file=sys.stderr)
+            return 2
+        return srv.serve_studio(state_path, host=args.host, port=args.port)
 
     if args.command == "render":
         ex = _load("render_executor", "pipeline/render_executor.py")

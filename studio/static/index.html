@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Video Production — Local Web Studio v2.0.0</title>
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#1c232d;--line:#30363d;
+  --txt:#e6edf3;--mut:#8b949e;--ok:#2ea043;--bad:#f85149;--warn:#d29922;--acc:#58a6ff;--purp:#a371f7;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand h1{font-size:15px;margin:0;color:#fff}
+.mut{color:var(--mut)}
+.hdr-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700}
+.badge.PASS{background:#12261a;color:#7ee787;border:1px solid var(--ok)}
+.badge.FAIL{background:#3b1217;color:#ffb3ae;border:1px solid var(--bad)}
+.badge.NA{background:#21262d;color:var(--mut);border:1px solid var(--line)}
+button,select,input[type="text"]{background:#21262d;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font:inherit;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--acc);background:#29303a}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:#1f6feb;border-color:#388bfd;color:#fff;font-weight:600}
+button.primary:hover:not(:disabled){background:#388bfd}
+
+.studio-grid{flex:1;display:grid;grid-template-columns:1fr 360px;grid-template-rows:1fr 220px;gap:1px;background:var(--line);min-height:0}
+.pane{background:var(--bg);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.pane-hdr{padding:7px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+
+/* Area 1: Canvas & Inspector */
+.canvas-area{grid-column:1;grid-row:1;display:grid;grid-template-columns:1.4fr 1fr;gap:1px;background:var(--line);min-height:0}
+.canvas-wrap{background:var(--bg);padding:10px;display:flex;flex-direction:column;min-height:0}
+canvas{width:100%;flex:1;min-height:0;object-fit:contain;background:#080b10;border:1px solid var(--line);border-radius:6px;display:block}
+.controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;flex-shrink:0}
+.inspector{background:var(--panel2);padding:10px 12px;overflow-y:auto;font-size:12px}
+.inspector h3{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:10px 0 4px}
+.inspector h3:first-child{margin-top:0}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 10px}
+dt{color:var(--mut)}
+dd{margin:0;word-break:break-word}
+
+/* Area 2: Multi-track Timeline */
+.timeline-area{grid-column:1;grid-row:2;background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.scrubber-bar{padding:6px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-shrink:0}
+#timeline{flex:1;margin:0;accent-color:var(--acc)}
+#readout{font-variant-numeric:tabular-nums;font-size:12px;min-width:220px;text-align:right}
+.tracks-container{flex:1;overflow-y:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px;position:relative}
+.track-row{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center}
+.track-label{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase}
+.track-lane{position:relative;height:30px;background:#0b0f14;border:1px solid var(--line);border-radius:5px;overflow:hidden;cursor:pointer}
+.tl-block{position:absolute;top:3px;bottom:3px;border-radius:4px;font-size:11px;padding:0 6px;display:flex;align-items:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:1px solid transparent}
+.tl-shot{background:#1b3358;border-color:#388bfd;color:#cfe8ff}
+.tl-shot.active{background:#1f6feb;border-color:#79c0ff;color:#fff}
+.tl-phase{background:#2d2246;border-color:var(--purp);color:#e2cfff}
+.tl-phase.active{background:#6e40c9;border-color:#d2a8ff;color:#fff}
+.tl-audio{background:#153624;border-color:var(--ok);color:#aff5b4}
+.tl-audio.active{background:#2ea043;border-color:#7ee787;color:#fff}
+.tl-audio.tts{background:#4b2b5f;border-color:#c084fc;color:#f3e8ff}
+.tl-audio.bgm{background:#26303d;border-color:#8b949e;color:#d0d7de}
+.playhead-line{position:absolute;top:0;bottom:0;width:2px;background:#f85149;pointer-events:none;z-index:5}
+
+/* Area 3: AI Chatbox */
+.chat-area{grid-column:2;grid-row:1 / span 2;background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.chat-suggestions{padding:6px 10px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px;flex-shrink:0}
+.chip{font-size:11px;padding:3px 7px;border-radius:12px;background:#21262d;border:1px solid var(--line);color:#c9d1d9;cursor:pointer}
+.chip:hover{border-color:var(--acc);color:#fff}
+.chat-log{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.msg{padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.4;border:1px solid var(--line)}
+.msg.user{background:#1c2d42;border-color:#2d4f7c;align-self:flex-end;max-width:92%}
+.msg.agent{background:var(--panel2);align-self:stretch}
+.msg.err{background:#3b1217;border-color:var(--bad);color:#ffb3ae}
+.msg pre{margin:6px 0 0;padding:6px;background:#0b0f14;border:1px solid var(--line);border-radius:4px;font:11px/1.35 ui-monospace,Consolas,monospace;overflow-x:auto;color:#a5d6ff}
+.chat-input-bar{padding:8px 10px;border-top:1px solid var(--line);display:flex;gap:6px;flex-shrink:0}
+.chat-input-bar input[type="text"]{flex:1;cursor:text;background:#0d1117}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1 id="title">AI Video Production — Web Studio</h1>
+    <span class="mut" id="subtitle">loading...</span>
+  </div>
+  <div class="hdr-actions">
+    <span id="audit-badge" class="badge NA">N/A</span>
+    <span id="theme-badge" class="badge NA">theme: -</span>
+    <label class="mut" style="font-size:12px"><input id="chk-strict" type="checkbox" checked> Strict Safety Loop</label>
+    <button id="btn-undo" type="button" disabled>Undo</button>
+    <button id="btn-redo" type="button" disabled>Redo</button>
+  </div>
+</header>
+
+<div class="studio-grid">
+  <!-- Area 1: Canvas + Inspector -->
+  <div class="canvas-area">
+    <div class="canvas-wrap">
+      <canvas id="plan" width="900" height="520" aria-label="2D Sequence Canvas"></canvas>
+      <div class="controls">
+        <button id="btn-play" type="button" class="primary">Play</button>
+        <button id="btn-prev" type="button">&lt; 1</button>
+        <button id="btn-next" type="button">1 &gt;</button>
+        <label class="mut">Tốc độ <select id="speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
+        <button id="btn-mute" type="button">Mute</button>
+        <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.85" style="width:70px">
+        <label class="mut"><input type="checkbox" class="track-toggle" value="foley" checked> foley</label>
+        <label class="mut"><input type="checkbox" class="track-toggle" value="sfx" checked> sfx</label>
+        <label class="mut"><input type="checkbox" class="track-toggle" value="tts" checked> tts</label>
+        <label class="mut"><input type="checkbox" class="track-toggle" value="bgm" checked> bgm</label>
+      </div>
+    </div>
+    <div class="inspector">
+      <h3>Shot / Phase hiện tại</h3>
+      <dl>
+        <dt>Shot</dt><dd id="shot-id">-</dd>
+        <dt>Phase</dt><dd id="phase-name">-</dd>
+        <dt>Initial Cue</dt><dd id="initial-cue">-</dd>
+        <dt>Prompt</dt><dd id="phase-prompt">-</dd>
+        <dt>Nhân vật</dt><dd id="char-info">-</dd>
+        <dt>Props</dt><dd id="prop-info">-</dd>
+      </dl>
+      <h3>State Hash &amp; Handoffs</h3>
+      <dl>
+        <dt>Hash</dt><dd id="state-hash" style="font-family:monospace;font-size:11px">-</dd>
+        <dt>Handoffs</dt><dd id="handoff-info">-</dd>
+      </dl>
+    </div>
+  </div>
+
+  <!-- Area 2: Multi-track Timeline -->
+  <div class="timeline-area">
+    <div class="pane-hdr">
+      <span>Multi-track Timeline</span>
+      <span id="readout" class="mut">t = 0.000 s</span>
+    </div>
+    <div class="scrubber-bar">
+      <input id="timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Timeline scrubber">
+    </div>
+    <div class="tracks-container" id="tracks-container">
+      <div class="track-row">
+        <div class="track-label">Shots</div>
+        <div class="track-lane" id="lane-shots"></div>
+      </div>
+      <div class="track-row">
+        <div class="track-label">Motion Phases</div>
+        <div class="track-lane" id="lane-phases"></div>
+      </div>
+      <div class="track-row">
+        <div class="track-label">Audio Cues</div>
+        <div class="track-lane" id="lane-audio"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Area 3: AI Chatbox -->
+  <div class="chat-area" id="ai-chat">
+    <div class="pane-hdr">
+      <span>AI Patch Agent</span>
+      <span class="mut">NL → JSON Patch → Safety Loop</span>
+    </div>
+    <div class="chat-suggestions">
+      <span class="chip" data-prompt="Đổi sang theme quảng cáo">Theme quảng cáo</span>
+      <span class="chip" data-prompt="Rút ngắn hành động đứng dậy đi 0.2s">Rút ngắn đứng dậy -0.2s</span>
+      <span class="chip" data-prompt="Đổi góc quay cốc 45 độ">Góc quay cốc 45°</span>
+      <span class="chip" data-prompt="Quay nhân vật 90 độ">Quay nhân vật 90°</span>
+    </div>
+    <div class="chat-log" id="chat-log">
+      <div class="msg agent">
+        Xin chào! Nhập yêu cầu chỉnh sửa bằng ngôn ngữ tự nhiên (ví dụ: <em>"Rút ngắn hành động đứng dậy đi 0.2s"</em> hoặc <em>"Đổi sang theme quảng cáo"</em>). Hệ thống sẽ sinh JSON Patch và chạy Safety Loop (Handoff → Audio → Physics Audit).
+      </div>
+    </div>
+    <form class="chat-input-bar" id="chat-form">
+      <input id="chat-input" type="text" placeholder="Nhập lệnh chỉnh sửa..." autocomplete="off">
+      <button type="submit" class="primary">Gửi</button>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var S = null, D = null;
+  var idx = 0, playing = false, last = 0, acc = 0;
+  var canvas = $("plan"), ctx = canvas.getContext("2d");
+  var slider = $("timeline"), btnPlay = $("btn-play");
+
+  function setText(id, v) { $(id).textContent = v == null ? "" : String(v); }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  // ---- Web Audio API
+  var audioCtx = null, masterGain = null, activeSources = [], audioBuffers = {}, muted = false;
+  var muteBtn = $("btn-mute"), volSlider = $("volume-slider");
+  function ensureAudioCtx() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = muted ? 0 : Number(volSlider.value || 0.85);
+      masterGain.connect(audioCtx.destination);
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function b64ToBuf(b64) {
+    var bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
+    for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+  function stopAudio() {
+    activeSources.forEach(function (s) { try { s.stop(); } catch (e) {} });
+    activeSources = [];
+  }
+  function trackEnabled(type) {
+    var cb = document.querySelector('.track-toggle[value="' + type + '"]');
+    return cb ? cb.checked : true;
+  }
+  function scheduleAudioFrom(curSec) {
+    stopAudio();
+    if (!playing || muted || !D || !(D.audio_cues && D.audio_cues.length)) return;
+    ensureAudioCtx();
+    if (!audioCtx) return;
+    var spd = Number($("speed").value) || 1;
+    D.audio_cues.forEach(function (c) {
+      if (!trackEnabled(c.track_type) || c.end_sec <= curSec || !c.wav_base64) return;
+      var key = c.audio_id + "_" + (D.audio_manifest_sha256 || "");
+      var startCue = function (buf) {
+        if (!playing) return;
+        var src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = spd;
+        src.connect(masterGain);
+        var delay = Math.max(0, (c.start_sec - curSec) / spd);
+        var offset = Math.max(0, curSec - c.start_sec);
+        src.start(audioCtx.currentTime + delay, offset);
+        activeSources.push(src);
+      };
+      if (audioBuffers[key]) { startCue(audioBuffers[key]); }
+      else {
+        audioCtx.decodeAudioData(b64ToBuf(c.wav_base64), function (buf) {
+          audioBuffers[key] = buf;
+          startCue(buf);
+        });
+      }
+    });
+  }
+
+  // ---- Canvas Drawing (from html_preview_generator.py)
+  function tf() {
+    var B = D.bounds, w = canvas.width, h = canvas.height, pad = 18;
+    var sx = (w - 2 * pad) / Math.max(0.1, B.max_x - B.min_x);
+    var sz = (h - 2 * pad) / Math.max(0.1, B.max_z - B.min_z);
+    var s = Math.min(sx, sz);
+    var ox = (w - s * (B.max_x - B.min_x)) / 2, oz = (h - s * (B.max_z - B.min_z)) / 2;
+    return {
+      s: s,
+      X: function (x) { return ox + (x - B.min_x) * s; },
+      Z: function (z) { return h - (oz + (z - B.min_z) * s); }
+    };
+  }
+  function isDoor(id) { return /DOOR/i.test(id) && !/HANDLE/i.test(id); }
+  function isHandle(id) { return /HANDLE/i.test(id); }
+  function rot(dx, dz, deg) {
+    var a = deg * Math.PI / 180;
+    return [dx * Math.cos(a) - dz * Math.sin(a), dx * Math.sin(a) + dz * Math.cos(a)];
+  }
+  function line(a, b, color, width) {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  function draw(f) {
+    var B = D.bounds, T = tf(), shot = D.shots[f.shot];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#3b4658"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.strokeRect(T.X(B.min_x + 0.3), T.Z(B.max_z - 0.3), (B.max_x - B.min_x - 0.6) * T.s, (B.max_z - B.min_z - 0.6) * T.s);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#6e7681"; ctx.font = "12px sans-serif";
+    ctx.fillText(D.environment_id + " (" + (S.active_theme || "default") + ")", T.X(B.min_x) + 6, T.Z(B.max_z) + 16);
+
+    var ids = Object.keys(shot.props), handleId = ids.filter(isHandle)[0];
+    ids.forEach(function (id) {
+      var p = shot.props[id], ang = f.props[id] || 0;
+      if (isDoor(id)) {
+        var len = 0.9, cx = 1, cz = 0;
+        if (handleId) {
+          var h = shot.props[handleId];
+          len = Math.hypot(h.x - p.x, h.z - p.z) || len;
+          cx = (h.x - p.x) / len; cz = (h.z - p.z) / len;
+        }
+        var d = rot(cx, cz, ang), end = [T.X(p.x + d[0] * len), T.Z(p.z + d[1] * len)];
+        line([T.X(p.x), T.Z(p.z)], end, "#c8a46b", 5);
+        ctx.fillStyle = "#c8a46b"; ctx.beginPath(); ctx.arc(T.X(p.x), T.Z(p.z), 4, 0, 6.3); ctx.fill();
+        ctx.fillText(id + " " + ang.toFixed(1) + "°", T.X(p.x), T.Z(p.z) + 16);
+        if (handleId) {
+          var ha = f.props[handleId] || 0, tick = rot(0, 1, ha);
+          ctx.fillStyle = "#e0b34a"; ctx.beginPath(); ctx.arc(end[0], end[1], 5, 0, 6.3); ctx.fill();
+          line(end, [end[0] + tick[0] * 18, end[1] - tick[1] * 18], "#e0b34a", 3);
+        }
+      } else if (!isHandle(id)) {
+        ctx.fillStyle = "#7d8590"; ctx.fillRect(T.X(p.x) - 5, T.Z(p.z) - 5, 10, 10);
+        ctx.fillText(id + " " + ang.toFixed(1) + "°", T.X(p.x) + 8, T.Z(p.z) + 4);
+      }
+    });
+
+    f.contacts.forEach(function (c) {
+      ctx.fillStyle = c.active ? "#2ea043" : "#4b5563";
+      ctx.beginPath(); ctx.arc(T.X(c.x), T.Z(c.z), c.active ? 6 : 4, 0, 6.3); ctx.fill();
+      ctx.fillStyle = c.active ? "#7ee787" : "#8b949e";
+      ctx.fillText(c.part + (c.active ? " ●" : " ○"), T.X(c.x) + 8, T.Z(c.z) + 4);
+    });
+
+    var cx0 = T.X(f.x), cz0 = T.Z(f.z), yaw = f.yaw * Math.PI / 180, r = Math.max(8, 0.18 * T.s);
+    ctx.fillStyle = "#58a6ff"; ctx.beginPath(); ctx.arc(cx0, cz0, r, 0, 6.3); ctx.fill();
+    line([cx0, cz0], [cx0 + Math.sin(yaw) * r * 2.4, cz0 - Math.cos(yaw) * r * 2.4], "#ffffff", 3);
+    ctx.fillStyle = "#c9d1d9"; ctx.fillText("yaw " + f.yaw.toFixed(1) + "°", cx0 + r + 6, cz0 - r);
+    ctx.fillStyle = "#e6edf3"; ctx.font = "13px sans-serif";
+    ctx.fillText(shot.shot_id + "  ·  frame " + f.g + "  ·  t " + f.t.toFixed(3) + " s", 12, 20);
+  }
+
+  // ---- Multi-track Timeline Rendering
+  function renderTracks() {
+    var tot = D.total_duration_sec || 1;
+    var laneShots = $("lane-shots"), lanePhases = $("lane-phases"), laneAudio = $("lane-audio");
+    clear(laneShots); clear(lanePhases); clear(laneAudio);
+
+    var curSec = 0;
+    D.shots.forEach(function (sh, si) {
+      var left = (curSec / tot) * 100, w = (sh.duration_sec / tot) * 100;
+      var b = el("div", "tl-block tl-shot", sh.shot_id + " (" + sh.duration_sec.toFixed(2) + "s)");
+      b.style.left = left.toFixed(2) + "%";
+      b.style.width = Math.max(2, w).toFixed(2) + "%";
+      b.dataset.shotIdx = String(si);
+      laneShots.appendChild(b);
+
+      sh.phases.forEach(function (ph) {
+        var pl = ((curSec + ph.start_time_sec) / tot) * 100;
+        var pw = ((ph.end_time_sec - ph.start_time_sec) / tot) * 100;
+        var pb = el("div", "tl-block tl-phase", ph.motion_id + ": " + ph.action_phase);
+        pb.style.left = pl.toFixed(2) + "%";
+        pb.style.width = Math.max(2, pw).toFixed(2) + "%";
+        pb.dataset.startSec = String(curSec + ph.start_time_sec);
+        pb.dataset.endSec = String(curSec + ph.end_time_sec);
+        lanePhases.appendChild(pb);
+      });
+      curSec += sh.duration_sec;
+    });
+
+    (D.audio_cues || []).forEach(function (c) {
+      var al = (c.start_sec / tot) * 100, aw = ((c.end_sec - c.start_sec) / tot) * 100;
+      var ab = el("div", "tl-block tl-audio " + c.track_type, c.audio_id + " (" + c.track_type + ")");
+      ab.style.left = Math.max(0, al).toFixed(2) + "%";
+      ab.style.width = Math.max(2, aw).toFixed(2) + "%";
+      ab.dataset.startSec = String(c.start_sec);
+      ab.dataset.endSec = String(c.end_sec);
+      laneAudio.appendChild(ab);
+    });
+  }
+
+  function seekToClick(lane, ev) {
+    if (!D || !D.frames.length) return;
+    var rect = lane.getBoundingClientRect();
+    var ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    setIdx(Math.round(ratio * (D.total_frames - 1)));
+  }
+  [$("lane-shots"), $("lane-phases"), $("lane-audio")].forEach(function (ln) {
+    ln.addEventListener("click", function (ev) { seekToClick(ln, ev); });
+  });
+
+  function update() {
+    if (!D || !D.frames.length) return;
+    var f = D.frames[idx], shot = D.shots[f.shot], ph = shot.phases[f.phase] || null;
+    slider.value = String(idx);
+    setText("readout", "t = " + f.t.toFixed(3) + " s / " + D.total_duration_sec.toFixed(3) + " s  ·  frame " + f.g + "/" + (D.total_frames - 1));
+    setText("shot-id", shot.shot_id + " (" + shot.duration_sec.toFixed(2) + "s)");
+    setText("phase-name", ph ? ph.motion_id + " — " + ph.action_phase + " (" + ph.start_time_sec + "–" + ph.end_time_sec + "s)" : "-");
+    var cue = "";
+    shot.phases.forEach(function (p) { if (!cue && p.initial_state_cue) cue = p.initial_state_cue; });
+    setText("initial-cue", cue || "-");
+    setText("phase-prompt", ph ? ph.prompt : "-");
+    setText("char-info", "x " + f.x.toFixed(2) + ", z " + f.z.toFixed(2) + ", yaw " + f.yaw.toFixed(1) + "°, v " + f.v.toFixed(2) + " m/s");
+    setText("prop-info", Object.keys(f.props).map(function (id) { return id + ": " + f.props[id].toFixed(1) + "°"; }).join(" · ") || "-");
+    setText("state-hash", S.audit_status ? S.audit_status.state_hash.slice(0, 16) + "…" : "-");
+    setText("handoff-info", (D.transitions || []).map(function (t) { return t.source_shot_id + "→" + t.target_shot_id + ":" + t.status; }).join(" | ") || "Single shot");
+
+    $("lane-shots").querySelectorAll(".tl-shot").forEach(function (b) {
+      b.classList.toggle("active", Number(b.dataset.shotIdx) === f.shot);
+    });
+    $("lane-phases").querySelectorAll(".tl-phase").forEach(function (b) {
+      b.classList.toggle("active", f.t >= Number(b.dataset.startSec) && f.t <= Number(b.dataset.endSec));
+    });
+    $("lane-audio").querySelectorAll(".tl-audio").forEach(function (b) {
+      b.classList.toggle("active", f.t >= Number(b.dataset.startSec) && f.t <= Number(b.dataset.endSec));
+    });
+
+    draw(f);
+  }
+
+  function setIdx(i) {
+    if (!D || !D.total_frames) return;
+    idx = Math.max(0, Math.min(D.total_frames - 1, i));
+    update();
+    if (playing) scheduleAudioFrom(D.frames[idx].t);
+  }
+
+  function toggle() {
+    if (!D) return;
+    playing = !playing; btnPlay.textContent = playing ? "Pause" : "Play"; last = 0; acc = 0;
+    if (playing) {
+      if (idx >= D.total_frames - 1) setIdx(0);
+      scheduleAudioFrom(D.frames[idx].t);
+      requestAnimationFrame(tick);
+    } else { stopAudio(); }
+  }
+  function tick(now) {
+    if (!playing || !D) return;
+    if (!last) last = now;
+    acc += (now - last) * Number($("speed").value); last = now;
+    var fps = (D.shots[D.frames[idx].shot] && D.shots[D.frames[idx].shot].fps) || 24, step = 1000 / fps;
+    while (acc >= step) {
+      acc -= step;
+      if (idx < D.total_frames - 1) idx++;
+      else { playing = false; btnPlay.textContent = "Play"; stopAudio(); break; }
+    }
+    update();
+    if (playing) requestAnimationFrame(tick);
+  }
+
+  // ---- API Sync
+  function applyHeaderStatus(canUndo, canRedo) {
+    if (!S) return;
+    setText("subtitle", S.sequence_id + " · " + S.total_frames + " frames · " + S.total_duration_sec.toFixed(2) + "s");
+    var st = S.audit_status ? S.audit_status.overall_status : "NA";
+    var ab = $("audit-badge");
+    ab.textContent = "Audit: " + st;
+    ab.className = "badge " + (st === "PASS" || st === "FAIL" ? st : "NA");
+    setText("theme-badge", "theme: " + (S.active_theme || "default"));
+    if (typeof canUndo === "boolean") $("btn-undo").disabled = !canUndo;
+    if (typeof canRedo === "boolean") $("btn-redo").disabled = !canRedo;
+  }
+
+  async function refreshAll(canUndo, canRedo) {
+    var [rState, rPrev] = await Promise.all([fetch("/api/state"), fetch("/api/preview")]);
+    S = await rState.json();
+    D = await rPrev.json();
+    slider.max = String(Math.max(0, D.total_frames - 1));
+    applyHeaderStatus(canUndo, canRedo);
+    renderTracks();
+    setIdx(Math.min(idx, Math.max(0, D.total_frames - 1)));
+  }
+
+  function addChatMsg(cls, text, jsonObj) {
+    var log = $("chat-log");
+    var div = el("div", "msg " + cls, text);
+    if (jsonObj !== undefined) {
+      var pre = el("pre", null, JSON.stringify(jsonObj, null, 2));
+      div.appendChild(pre);
+    }
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function submitPrompt(text) {
+    if (!text.trim()) return;
+    addChatMsg("user", text);
+    try {
+      var cRes = await fetch("/api/chat", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({message: text})
+      });
+      var cData = await cRes.json();
+      if (!cData.matched || !cData.ops.length) {
+        addChatMsg("agent", cData.explanation || "Không nhận diện được lệnh.");
+        return;
+      }
+      addChatMsg("agent", "AI Agent → Patch Ops (" + cData.explanation + "):", cData.ops);
+
+      var strict = $("chk-strict").checked;
+      var pRes = await fetch("/api/patch", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ops: cData.ops, strict: strict})
+      });
+      var pData = await pRes.json();
+      if (!pRes.ok) {
+        addChatMsg("err", "Patch lỗi: " + (pData.error || pRes.status));
+        return;
+      }
+      if (pData.status === "rolled_back") {
+        addChatMsg("err", "Safety Loop ROLLED BACK (--strict): " + pData.report.audit_errors + " lỗi vật lý.", pData.report);
+        return;
+      }
+      S = pData.state;
+      await refreshAll(pData.can_undo, pData.can_redo);
+      addChatMsg("agent", "Safety Loop PASS — Audit: " + pData.report.audit_status +
+        " | Handoffs: " + (pData.report.synced_handoffs.length) +
+        " | Audio synced: " + (pData.report.synced_audio_cues.length));
+    } catch (err) {
+      addChatMsg("err", "Lỗi kết nối server: " + err);
+    }
+  }
+
+  $("chat-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var inp = $("chat-input");
+    var val = inp.value;
+    inp.value = "";
+    submitPrompt(val);
+  });
+  document.querySelectorAll(".chip").forEach(function (ch) {
+    ch.addEventListener("click", function () { submitPrompt(ch.dataset.prompt); });
+  });
+
+  $("btn-undo").addEventListener("click", async function () {
+    var r = await fetch("/api/undo", {method: "POST", body: "{}"});
+    if (r.ok) {
+      var d = await r.json();
+      await refreshAll(d.can_undo, d.can_redo);
+      addChatMsg("agent", "Đã Undo về trạng thái trước đó.");
+    }
+  });
+  $("btn-redo").addEventListener("click", async function () {
+    var r = await fetch("/api/redo", {method: "POST", body: "{}"});
+    if (r.ok) {
+      var d = await r.json();
+      await refreshAll(d.can_undo, d.can_redo);
+      addChatMsg("agent", "Đã Redo.");
+    }
+  });
+
+  btnPlay.addEventListener("click", toggle);
+  $("btn-prev").addEventListener("click", function () { setIdx(idx - 1); });
+  $("btn-next").addEventListener("click", function () { setIdx(idx + 1); });
+  slider.addEventListener("input", function () { setIdx(Number(slider.value)); });
+  muteBtn.addEventListener("click", function () {
+    muted = !muted; muteBtn.textContent = muted ? "Unmute" : "Mute";
+    if (masterGain) masterGain.gain.value = muted ? 0 : Number(volSlider.value || 0.85);
+    if (muted) stopAudio(); else if (playing && D) scheduleAudioFrom(D.frames[idx].t);
+  });
+  volSlider.addEventListener("input", function () {
+    if (masterGain && !muted) masterGain.gain.value = Number(volSlider.value);
+  });
+  document.querySelectorAll(".track-toggle").forEach(function (cb) {
+    cb.addEventListener("change", function () { if (playing && D) scheduleAudioFrom(D.frames[idx].t); });
+  });
+
+  refreshAll(false, false);
+})();
+</script>
+</body>
+</html>
