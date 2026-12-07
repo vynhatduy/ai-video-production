@@ -119,6 +119,13 @@ CAMERA_ENUMS = {
     "movement": ("static", "pan", "tilt", "dolly_in", "dolly_out",
                  "tracking"),
 }
+B_ROLL_ELIGIBLE_TEMPLATES = ("reach_and_grasp",)
+B_ROLL_CAMERA = {
+    "shot_size": "extreme_close_up",
+    "angle": "eye_level",
+    "movement": "static",
+    "lens_mm": 85,
+}
 
 # Nguong dich chuyen delta: dung HANDOFF_POSITION_TOLERANCE_M (0.05 m)
 # cua physics auditor; yaw tuong duong (~0.05 m o tay voi 0.56 m).
@@ -257,6 +264,8 @@ def _validate_script(script: dict, loader) -> dict:
             f"(cho phep: {list(VALID_CONTINUITY_TYPES)})")
     if "camera" in script and script["camera"] is not None:
         _validate_camera_partial(script["camera"], "camera cap scene")
+    if "auto_b_roll" in script and not isinstance(script["auto_b_roll"], bool):
+        raise ComposerError("auto_b_roll cap scene phai la boolean")
     scene_props = script.get("props") or []
     if not isinstance(scene_props, list):
         raise ComposerError("props cap scene phai la list")
@@ -308,6 +317,8 @@ def _validate_script(script: dict, loader) -> dict:
                 "shot_id phai tang dan theo thu tu trong script: "
                 f"{shot_id!r} dung sau SHOT_{prev_num:03d}")
         prev_num = num
+        if "auto_b_roll" in shot and not isinstance(shot["auto_b_roll"], bool):
+            raise ComposerError(f"{shot_id}: auto_b_roll phai la boolean")
         template = shot["template"]
         if template not in available:
             raise ComposerError(
@@ -565,6 +576,21 @@ def _start_pose(blueprint: dict) -> dict:
                key=lambda p: p["timestamp_sec"])
 
 
+def _build_b_roll_blueprint(master_bp: dict, shot_num: int, scene_id: str,
+                            used_ids: set[str]) -> dict:
+    """Clone master blueprint for parallel Macro Close-up B-Roll (V2)."""
+    broll_bp = copy.deepcopy(master_bp)
+    candidate_num = 900 + (shot_num % 100)
+    broll_shot_id = f"{scene_id}_SHOT_{candidate_num:03d}"
+    while broll_shot_id in used_ids:
+        candidate_num = (candidate_num + 1) % 1000
+        broll_shot_id = f"{scene_id}_SHOT_{candidate_num:03d}"
+    used_ids.add(broll_shot_id)
+    broll_bp["metadata"]["shot_id"] = broll_shot_id
+    broll_bp["metadata"]["camera_context"] = dict(B_ROLL_CAMERA)
+    return broll_bp
+
+
 # ---------------------------------------------------------- compose
 def compose_scene(script_path, output_dir=None, model: str = "both",
                   theme: str | dict | None = None) -> dict:
@@ -609,11 +635,16 @@ def compose_scene(script_path, output_dir=None, model: str = "both",
     continuity = script["continuity_type"]
     scene_camera = script.get("camera")
     scene_props = script.get("props") or []
+    scene_auto_b_roll = bool(script.get("auto_b_roll", False))
     blueprint_paths: list[Path] = []
+    b_roll_specs: list[dict] = []
+    used_shot_ids = {s["shot_id"] for s in script["shots"]}
     handoff = None
     shots = script["shots"]
     for idx, shot in enumerate(shots):
         shot_id = shot["shot_id"]
+        if "auto_b_roll" in shot and not isinstance(shot["auto_b_roll"], bool):
+            raise ComposerError(f"{shot_id}: auto_b_roll phai la boolean")
         template = shot["template"]
         params = dict(shot.get("params") or {})
         if handoff is not None:
@@ -669,6 +700,22 @@ def compose_scene(script_path, output_dir=None, model: str = "both",
             json.dump(blueprint, fh, indent=2, ensure_ascii=False)
             fh.write("\n")
         blueprint_paths.append(blueprint_path)
+        shot_b_roll = shot.get("auto_b_roll")
+        enable_b_roll = (scene_auto_b_roll if shot_b_roll is None
+                         else bool(shot_b_roll))
+        if enable_b_roll and template in B_ROLL_ELIGIBLE_TEMPLATES:
+            broll_bp = _build_b_roll_blueprint(
+                blueprint, shot_num, scene_id, used_shot_ids)
+            broll_path = (
+                out_dir / f"shot-{shot_num:03d}-{template}-broll.blueprint.json"
+            )
+            with open(broll_path, "w", encoding="utf-8") as fh:
+                json.dump(broll_bp, fh, indent=2, ensure_ascii=False)
+                fh.write("\n")
+            b_roll_specs.append({
+                "master_shot_id": shot_id,
+                "blueprint_path": broll_path,
+            })
         if idx + 1 < len(shots):
             next_shot_id = shots[idx + 1]["shot_id"]
             try:
@@ -679,7 +726,8 @@ def compose_scene(script_path, output_dir=None, model: str = "both",
                 raise ComposerError(
                     f"handoff {shot_id} -> {next_shot_id}: {exc}") from exc
     return orchestrator.orchestrate(blueprint_paths, model, out_dir,
-                                  theme=effective_theme)
+                                  theme=effective_theme,
+                                  b_roll_specs=b_roll_specs or None)
 
 
 def main(argv: list[str] | None = None) -> int:

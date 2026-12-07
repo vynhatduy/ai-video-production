@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/ai-director-b-roll`
+
+Task hiện tại (v2.6.0): Triển khai Autonomous AI Director (Multi-Camera & Auto B-Roll): bổ sung `composer/schemas/scene-script.schema.json` và cờ `auto_b_roll` trong `scene_composer.py` tự động sinh blueprint B-Roll góc Macro Close-up (`85mm`) song song với `reach_and_grasp`, đánh dấu `track_level: "V2"` trong `sequence-state.json`, xuất 2 track `<video>` (`V1`/`V2`) trong `pipeline/nle_exporter.py`, hiển thị lane **Video Track 2 (B-Roll)** trong `html_preview_generator.py` & `studio/static/index.html`, và viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/nle-export-portability`
 
 Task hiện tại (v2.5.0): Triển khai Path Portability & Professional NLE Export: chuyển toàn bộ đường dẫn trong `orchestrate_sequence.py`, `state_manager.py`, `audio_engine.py`, `render_executor.py` sang đường dẫn tương đối; xây dựng `pipeline/nle_exporter.py` xuất Final Cut Pro 7 XML (`sequence-project.xml`) tách track V1 và A1/A2/A3; tích hợp `cli.py export-nle` + `cli.py run`; viết TDD tests.

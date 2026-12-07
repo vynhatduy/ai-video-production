@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v2.6.0 — Autonomous AI Director: Multi-Camera & Auto B-Roll (2026-12-07)
+
+- **Multi-Camera & Auto B-Roll (`composer/schemas/scene-script.schema.json`, `composer/scene_composer.py`):** Hỗ trợ cờ `auto_b_roll: true` ở cấp scene hoặc shot; tự động sinh blueprint B-Roll song song cho các shot tương tác cao (`reach_and_grasp`) kế thừa 100% thời gian, vật lý, pose và contacts nhưng đổi camera sang góc Macro Close-up (`extreme_close_up`, `85mm`), gắn nhãn `track_level: "V2"` trong `sequence-state.json`.
+- **NLE Track V2 (`pipeline/nle_exporter.py`):** Bổ sung `<track>` thứ hai (`V2`) trong khối `<video>` của `sequence-project.xml`, đặt các `<clipitem>` B-Roll khớp chính xác `<start>`/`<end>` của shot Master trên `V1`.
+- **HTML Preview & Web Studio (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`):** Hiển thị lane **"Video Track 2 (B-Roll)"** ngay trên lane Video gốc.
+
 ## v2.5.0 — Path Portability & Professional NLE Export (2026-12-07)
 
 - **Path Portability (`orchestrate_sequence.py`, `state_manager.py`, `audio_engine.py`, `render_executor.py`):** Mọi đường dẫn ghi vào `sequence-manifest.json`, `sequence-state.json`, và `audio-manifest.json` đều dùng đường dẫn tương đối, tự động resolve qua thư mục gốc repo hoặc thư mục file JSON.

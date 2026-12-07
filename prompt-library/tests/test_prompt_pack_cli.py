@@ -131,9 +131,10 @@ class TestPromptPackCLI(unittest.TestCase):
                 self.assertEqual(shot["validation"]["physics"]["status"], "PASS")
                 self.assertEqual(shot["validation"]["physics"]["errors"], 0)
                 self.assertEqual(shot["validation"]["physics"]["warnings"], 0)
-                payload = json.loads(
-                    Path(shot["render_payload_path"]).read_text(encoding="utf-8")
-                )
+                p_path = Path(shot["render_payload_path"])
+                if not p_path.is_absolute():
+                    p_path = out_dir / p_path
+                payload = json.loads(p_path.read_text(encoding="utf-8"))
                 self.assertEqual(
                     payload["global_scene_lock"]["lighting_preset"],
                     "studio_three_point_rim_lighting",

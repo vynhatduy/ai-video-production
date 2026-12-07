@@ -204,6 +204,7 @@ def build_sequence_state(
             "end_frame": end_frame,
             "start_sec": start_sec,
             "end_sec": end_sec,
+            "track_level": str(shot_entry.get("track_level") or "V1"),
             "blueprint_ref": _to_portable_path(bp_path, base_dir),
             "blueprint": bp,
         })
@@ -214,6 +215,30 @@ def build_sequence_state(
         audio_timeline.extend(shot_cues)
         cur_frame = end_frame
         cur_sec = end_sec
+
+    # v2.6.0: parallel B-Roll shots on Track V2 aligned to Master shot timing
+    master_by_id = {s["shot_id"]: s for s in tracks_shots}
+    for b_entry in manifest.get("b_roll_shots") or []:
+        master = master_by_id.get(b_entry.get("master_shot_id"))
+        if master is None:
+            continue
+        b_bp_path = _resolve_portable_path(b_entry["blueprint_path"], base_dir)
+        if not b_bp_path.is_file():
+            raise FileNotFoundError(f"B-Roll blueprint not found: {b_bp_path}")
+        with open(b_bp_path, "r", encoding="utf-8") as fh:
+            b_bp = json.load(fh)
+        tracks_shots.append({
+            "shot_id": b_entry["shot_id"],
+            "order": master["order"],
+            "start_frame": master["start_frame"],
+            "end_frame": master["end_frame"],
+            "start_sec": master["start_sec"],
+            "end_sec": master["end_sec"],
+            "track_level": "V2",
+            "master_shot_id": master["shot_id"],
+            "blueprint_ref": _to_portable_path(b_bp_path, base_dir),
+            "blueprint": b_bp,
+        })
 
     handoffs: list[dict] = []
     for tr in manifest.get("transitions", []):

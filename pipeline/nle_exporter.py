@@ -41,6 +41,7 @@ def _add_rate(parent: ET.Element, fps: int) -> None:
 
 def _add_video_clipitem(
     track: ET.Element,
+    track_num: int,
     idx: int,
     shot: dict,
     fps: int,
@@ -53,7 +54,7 @@ def _add_video_clipitem(
     end = int(shot["end_frame"])
     duration = max(1, end - start)
 
-    clip = ET.SubElement(track, "clipitem", id=f"clipitem-v1-{idx}")
+    clip = ET.SubElement(track, "clipitem", id=f"clipitem-v{track_num}-{idx}")
     ET.SubElement(clip, "name").text = shot_id
     ET.SubElement(clip, "duration").text = str(duration)
     _add_rate(clip, fps)
@@ -62,7 +63,7 @@ def _add_video_clipitem(
     ET.SubElement(clip, "in").text = "0"
     ET.SubElement(clip, "out").text = str(duration)
 
-    file_el = ET.SubElement(clip, "file", id=f"file-v1-{idx}")
+    file_el = ET.SubElement(clip, "file", id=f"file-v{track_num}-{idx}")
     ET.SubElement(file_el, "name").text = Path(rel_path).name
     ET.SubElement(file_el, "pathurl").text = rel_path
     _add_rate(file_el, fps)
@@ -149,22 +150,27 @@ def export_nle_xml(
 
     media = ET.SubElement(seq, "media")
 
-    # Video Track V1
+    # Video Tracks V1 (Master) & V2 (B-Roll)
     video = ET.SubElement(media, "video")
     fmt = ET.SubElement(video, "format")
     sc = ET.SubElement(fmt, "samplecharacteristics")
     ET.SubElement(sc, "width").text = str(width)
     ET.SubElement(sc, "height").text = str(height)
-    v_track = ET.SubElement(video, "track")
+    v1_track = ET.SubElement(video, "track")
+    v2_track = ET.SubElement(video, "track")
 
-    for idx, shot in enumerate(shots, start=1):
-        shot_id = shot["shot_id"]
-        filename = f"{shot_id}.mp4"
-        rel_video = f"media/video/{filename}"
-        if v_dir_path and (v_dir_path / filename).is_file():
-            media_video_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(v_dir_path / filename, media_video_dir / filename)
-        _add_video_clipitem(v_track, idx, shot, fps, width, height, rel_video)
+    v1_shots = [s for s in shots if str(s.get("track_level") or "V1").upper() != "V2"]
+    v2_shots = [s for s in shots if str(s.get("track_level") or "V1").upper() == "V2"]
+
+    for tnum, (v_track, track_shots) in enumerate(((v1_track, v1_shots), (v2_track, v2_shots)), start=1):
+        for idx, shot in enumerate(track_shots, start=1):
+            shot_id = shot["shot_id"]
+            filename = f"{shot_id}.mp4"
+            rel_video = f"media/video/{filename}"
+            if v_dir_path and (v_dir_path / filename).is_file():
+                media_video_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(v_dir_path / filename, media_video_dir / filename)
+            _add_video_clipitem(v_track, tnum, idx, shot, fps, width, height, rel_video)
 
     # Audio Tracks: A1 (tts), A2 (foley/sfx), A3 (bgm)
     audio = ET.SubElement(media, "audio")
@@ -210,6 +216,9 @@ def export_nle_xml(
         "sequence_id": sequence_id,
         "fps": fps,
         "total_frames": total_frames,
+        "video_tracks": 2,
+        "v1_clips": len(v1_shots),
+        "v2_clips": len(v2_shots),
         "video_clips": len(shots),
         "audio_tracks": 3,
         "audio_clips": audio_clips,

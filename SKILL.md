@@ -1514,3 +1514,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Path Portability (`pipeline/orchestrate_sequence.py`, `pipeline/state_manager.py`, `pipeline/audio_engine.py`, `pipeline/render_executor.py`):** Writes relative paths (`blueprint_path`, `render_payload_path`, `request_paths`, `handoff_path`, `blueprint_ref`, `wav_path`, `asset_path`, `master_wav_path`) into manifests and state files and resolves them via repo root or manifest directory.
 - **NLE Exporter (`pipeline/nle_exporter.py`):** Converts `sequence-state.json` into Final Cut Pro 7 XML (`sequence-project.xml`, `<xmeml>`) with `V1` video clips and separated `A1` (`tts`), `A2` (`foley`/`sfx`), and `A3` (`bgm`) audio tracks.
 - **CLI Integration (`cli.py`):** Adds 18th subcommand `export-nle <sequence-state.json> [--output-dir <dir>] [--video-dir <dir>]` and auto-exports NLE XML at the end of `cli.py run`.
+
+---
+
+## Autonomous AI Director: Multi-Camera & Auto B-Roll (`v2.6.0`)
+
+- **Schema & Multi-Camera Composer (`composer/schemas/scene-script.schema.json`, `composer/scene_composer.py`, `pipeline/schemas/sequence-state.schema.json`):** Supports `auto_b_roll: true` at scene or shot level. For high-interaction templates (`reach_and_grasp`), automatically clones a parallel B-Roll blueprint inheriting 100% of timing, physics, poses, and contacts while switching `camera_context` to Macro Close-up (`extreme_close_up`, `lens_mm: 85`), tagged `track_level: "V2"` in `sequence-state.json` (Master defaults to `"V1"`).
+- **NLE Exporter V2 Track (`pipeline/nle_exporter.py`):** Emits a second `<track>` (`V2`) inside `<video>` in `sequence-project.xml` and places B-Roll `<clipitem>` elements with `<start>`/`<end>` synchronized over the Master shot on `V1`.
+- **Timeline Preview (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`):** Renders a **"Video Track 2 (B-Roll)"** lane directly above the Master Video track lane.
