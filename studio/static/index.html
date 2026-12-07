@@ -259,7 +259,7 @@ dd{margin:0;word-break:break-word}
     if (!audioCtx) return;
     var spd = Number($("speed").value) || 1;
     D.audio_cues.forEach(function (c) {
-      if (!trackEnabled(c.track_type) || c.end_sec <= curSec || !c.wav_base64) return;
+      if (!trackEnabled(c.track_type) || c.end_sec <= curSec) return;
       var key = c.audio_id + "_" + (D.audio_manifest_sha256 || "");
       var startCue = function (buf) {
         if (!playing) return;
@@ -273,11 +273,22 @@ dd{margin:0;word-break:break-word}
         activeSources.push(src);
       };
       if (audioBuffers[key]) { startCue(audioBuffers[key]); }
-      else {
+      else if (c.wav_base64) {
         audioCtx.decodeAudioData(b64ToBuf(c.wav_base64), function (buf) {
           audioBuffers[key] = buf;
           startCue(buf);
         });
+      } else if (c.audio_id) {
+        fetch("/api/audio?audio_id=" + encodeURIComponent(c.audio_id))
+          .then(function (res) { return res.ok ? res.arrayBuffer() : null; })
+          .then(function (ab) {
+            if (!ab) return;
+            audioCtx.decodeAudioData(ab, function (buf) {
+              audioBuffers[key] = buf;
+              startCue(buf);
+            });
+          })
+          .catch(function () {});
       }
     });
   }

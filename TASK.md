@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/cloud-audio-engine`
+
+Task hiện tại (v3.2.0): Triển khai Cloud Audio Engine (TTS Voice Cloning & Foley Synthesis): xây dựng `OpenAITTSClient` và `ElevenLabsSFXClient` (`generation-adapter/drivers/audio_clients.py`) với `generate_and_download`, HTTP 401 & timeout retry; nâng cấp `pipeline/audio_engine.py` tự động gọi Cloud Audio API cho `tts`/`sfx`/`foley` khi thiếu `asset_path`, lưu cache vào `pipeline/output/<scene_id>/audio/raw/`; bổ sung `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` trong `.env.example` & `scripts/setup_env.py`, cùng `GET /api/audio` trên `studio/server.py` & `studio/static/index.html`; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/vision-qa-auto-correction`
 
 Task hiện tại (v3.1.0): Triển khai Vision-based Quality Assurance (QA) & Auto-Correction Loop: xây dựng `VisionQAEvaluator` (`pipeline/vision_qa_evaluator.py`) trích xuất frame từ `.mp4` bằng `ffmpeg`, mã hóa Base64 gửi Vision LLM (`LLM_API_KEY`, `LLM_BASE_URL`) đối chiếu `physics_negative_constraints` & `visual_prompt` trả về JSON `{"status", "reason", "confidence"}`; tích hợp Auto-Retry Loop (`max_retries=2`, đổi `seed` ghi vào `render-payload.json` và gọi lại `submit_task`) trong `pipeline/render_executor.py`; bổ sung `/api/render-report` và badge trạng thái Vision QA trên `studio/server.py` & `studio/static/index.html`; viết TDD tests.

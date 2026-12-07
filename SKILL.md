@@ -1562,3 +1562,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Vision QA Evaluator (`pipeline/vision_qa_evaluator.py`):** Extracts evenly spaced frames from rendered `.mp4` clips via `ffmpeg`, encodes them as Base64 data URIs, and evaluates them via an OpenAI-compatible Vision LLM (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`) against `physics_negative_constraints` and `visual_prompt`, returning structured JSON `{"status": "PASS" | "FAIL", "reason": "...", "confidence": 0.0-1.0}`.
 - **Auto-Retry Loop (`pipeline/render_executor.py`):** Runs `VisionQAEvaluator` in `execute_cloud_render` after each shot's `.mp4` download; on `FAIL` within `max_retries=2`, deletes the defective `.mp4`, writes a new random `seed` to `render-payload.json` and the request payload, and re-submits `submit_task`. If still `FAIL` after `max_retries`, retains the final clip and flags `qa_status: "FAIL"` in `render-report.json`.
 - **Web Studio (`studio/server.py`, `studio/static/index.html`):** Adds `GET /api/render-report` and per-shot Vision QA status badges (`🟢 Vision: PASS`, `🔴 Vision: FAIL (Auto-retrying 1/2...)`, `🔴 Vision: FAIL`).
+
+---
+
+## Cloud Audio Engine: TTS Voice Cloning & Foley Synthesis (`v3.2.0`)
+
+- **Cloud Audio Clients (`generation-adapter/drivers/audio_clients.py`):** Implements `OpenAITTSClient` (`/v1/audio/speech` with configurable `voice`) and `ElevenLabsSFXClient` (`/v1/sound-generation`) with `generate_and_download(prompt, output_path, api_key)` streaming, HTTP 401 `AudioAuthError`, and timeout retries.
+- **Audio Engine (`pipeline/audio_engine.py`):** Routes `tts` cues (`tts_text`) to `OpenAITTSClient` and `sfx`/`foley` cues (`cue_prompt`) to `ElevenLabsSFXClient` when `asset_path` is missing, caching raw `.mp3` files under `pipeline/output/<scene_id>/audio/raw/` and updating `asset_path` in `sequence-state.json`.
+- **Web Studio & Credentials (`.env.example`, `scripts/setup_env.py`, `studio/server.py`, `studio/static/index.html`):** Adds `OPENAI_API_KEY` and `ELEVENLABS_API_KEY` templates plus `GET /api/audio?audio_id=...` so Web Audio API can fetch and play generated cloud audio cues synchronously.
