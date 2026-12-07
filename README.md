@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v2.5.0 — Path Portability & Professional NLE Export (2026-12-07)
+
+- **Path Portability (`orchestrate_sequence.py`, `state_manager.py`, `audio_engine.py`, `render_executor.py`):** Mọi đường dẫn ghi vào `sequence-manifest.json`, `sequence-state.json`, và `audio-manifest.json` đều dùng đường dẫn tương đối, tự động resolve qua thư mục gốc repo hoặc thư mục file JSON.
+- **NLE Exporter (`pipeline/nle_exporter.py`):** Xuất file `sequence-project.xml` chuẩn Final Cut Pro 7 XML (`<xmeml>`) với Video Track `V1` và các Audio Track tách biệt (`A1` `tts`, `A2` `foley`/`sfx`, `A3` `bgm`) để import trực tiếp vào Premiere Pro / DaVinci Resolve.
+- **CLI (`cli.py`):** Thêm subcommand thứ 18 `export-nle <sequence-state.json> [-o <dir>]` và tích hợp tự động vào `cli.py run`.
+
 ## v2.4.0 — Post-Production Engine (Upscale & Frame Interpolation) (2026-12-07)
 
 - **Post-Processing Profile (`generation-adapter/comfyui_profile.py`):** Bổ sung khối `post_processing` (`enable_upscale`, `upscale_model`, `upscale_factor`, `enable_interpolation`, `interpolation_multiplier`) vào schema, `default.comfyui-profile.json`, và thêm `generation-adapter/examples/cinematic-postproc.comfyui-profile.json`.

@@ -1506,3 +1506,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Profile Schema (`generation-adapter/comfyui_profile.py`):** Adds `post_processing` (`enable_upscale`, `upscale_model`, `upscale_factor`, `enable_interpolation`, `interpolation_multiplier`) to `DEFAULT_PROFILE`, `default.comfyui-profile.json`, and `cinematic-postproc.comfyui-profile.json`.
 - **Post-Processing Node Chain (`generation-adapter/drivers/comfyui_exporter.py`):** Inserts `UpscaleModelLoader` + `ImageUpscaleWithModel` and/or `RIFE VFI` after `VAEDecode` (`"10"`), wiring the final image output into `SaveImage` (`"11"`) / `VHS_VideoCombine`.
 - **Pre-flight Check (`run_comfyui_batch.py --check`):** Queries `GET /object_info` to verify `ImageUpscaleWithModel`, configured upscale model files in `UpscaleModelLoader`, and `RIFE VFI` (non-blocking warning recommending `ComfyUI-Frame-Interpolation` if absent).
+
+---
+
+## Path Portability & Professional NLE Export (`v2.5.0`)
+
+- **Path Portability (`pipeline/orchestrate_sequence.py`, `pipeline/state_manager.py`, `pipeline/audio_engine.py`, `pipeline/render_executor.py`):** Writes relative paths (`blueprint_path`, `render_payload_path`, `request_paths`, `handoff_path`, `blueprint_ref`, `wav_path`, `asset_path`, `master_wav_path`) into manifests and state files and resolves them via repo root or manifest directory.
+- **NLE Exporter (`pipeline/nle_exporter.py`):** Converts `sequence-state.json` into Final Cut Pro 7 XML (`sequence-project.xml`, `<xmeml>`) with `V1` video clips and separated `A1` (`tts`), `A2` (`foley`/`sfx`), and `A3` (`bgm`) audio tracks.
+- **CLI Integration (`cli.py`):** Adds 18th subcommand `export-nle <sequence-state.json> [--output-dir <dir>] [--video-dir <dir>]` and auto-exports NLE XML at the end of `cli.py run`.

@@ -100,6 +100,8 @@ class TestStateManager(unittest.TestCase):
             self.assertTrue(state_path.is_file())
 
             bp_ref = Path(state["tracks"]["shots"][0]["blueprint_ref"])
+            if not bp_ref.is_absolute():
+                bp_ref = out_dir / bp_ref
             bp_disk = json.loads(bp_ref.read_text(encoding="utf-8"))
             self.assertEqual(
                 bp_disk["pose_timeline"][0]["semantic_summary"],

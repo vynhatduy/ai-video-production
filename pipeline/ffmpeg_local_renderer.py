@@ -427,7 +427,13 @@ def _resolve_master_audio(
     if am_path.is_file():
         data = json.loads(am_path.read_text(encoding="utf-8"))
         if data.get("cue_count", 0) > 0:
-            wav = Path(data["master_wav_path"])
+            raw_wav = data["master_wav_path"]
+            wav = Path(raw_wav)
+            if not wav.is_file():
+                for cand in (am_path.parent / raw_wav, base_dir / raw_wav, REPO / raw_wav):
+                    if cand.is_file():
+                        wav = cand
+                        break
             if wav.is_file():
                 return wav, float(data.get("total_duration_sec", 0.0))
         return None, 0.0

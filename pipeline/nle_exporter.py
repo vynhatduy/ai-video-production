@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""NLE Exporter (v2.5.0): Export sequence-state.json to Final Cut Pro 7 XML (xmeml).
+
+Generates ``sequence-project.xml`` with:
+- Video Track V1: sequential shot ``.mp4`` clips aligned to ``start_frame`` / ``end_frame``.
+- Audio Tracks A1/A2/A3: separated ``tts`` (A1), ``foley``/``sfx`` (A2), and ``bgm`` (A3)
+  ``.wav`` clips aligned to ``round(start_sec * fps)``.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _resolve_asset(raw: str | None, state_dir: Path | None) -> Path | None:
+    if not raw:
+        return None
+    p = Path(raw)
+    if p.is_file():
+        return p
+    candidates = [REPO / raw]
+    if state_dir is not None:
+        candidates.insert(0, state_dir / p.name)
+        candidates.insert(0, state_dir / raw)
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _add_rate(parent: ET.Element, fps: int) -> None:
+    rate = ET.SubElement(parent, "rate")
+    ET.SubElement(rate, "timebase").text = str(fps)
+    ET.SubElement(rate, "ntsc").text = "FALSE"
+
+
+def _add_video_clipitem(
+    track: ET.Element,
+    idx: int,
+    shot: dict,
+    fps: int,
+    width: int,
+    height: int,
+    rel_path: str,
+) -> None:
+    shot_id = shot["shot_id"]
+    start = int(shot["start_frame"])
+    end = int(shot["end_frame"])
+    duration = max(1, end - start)
+
+    clip = ET.SubElement(track, "clipitem", id=f"clipitem-v1-{idx}")
+    ET.SubElement(clip, "name").text = shot_id
+    ET.SubElement(clip, "duration").text = str(duration)
+    _add_rate(clip, fps)
+    ET.SubElement(clip, "start").text = str(start)
+    ET.SubElement(clip, "end").text = str(end)
+    ET.SubElement(clip, "in").text = "0"
+    ET.SubElement(clip, "out").text = str(duration)
+
+    file_el = ET.SubElement(clip, "file", id=f"file-v1-{idx}")
+    ET.SubElement(file_el, "name").text = Path(rel_path).name
+    ET.SubElement(file_el, "pathurl").text = rel_path
+    _add_rate(file_el, fps)
+    ET.SubElement(file_el, "duration").text = str(duration)
+    media_el = ET.SubElement(file_el, "media")
+    vid_el = ET.SubElement(media_el, "video")
+    sc = ET.SubElement(vid_el, "samplecharacteristics")
+    ET.SubElement(sc, "width").text = str(width)
+    ET.SubElement(sc, "height").text = str(height)
+
+
+def _add_audio_clipitem(
+    track: ET.Element,
+    track_num: int,
+    idx: int,
+    cue: dict,
+    fps: int,
+    rel_path: str,
+) -> None:
+    audio_id = cue["audio_id"]
+    start = round(float(cue["start_sec"]) * fps)
+    end = round(float(cue["end_sec"]) * fps)
+    duration = max(1, end - start)
+    if end <= start:
+        end = start + duration
+
+    clip = ET.SubElement(track, "clipitem", id=f"clipitem-a{track_num}-{idx}")
+    ET.SubElement(clip, "name").text = audio_id
+    ET.SubElement(clip, "duration").text = str(duration)
+    _add_rate(clip, fps)
+    ET.SubElement(clip, "start").text = str(start)
+    ET.SubElement(clip, "end").text = str(end)
+    ET.SubElement(clip, "in").text = "0"
+    ET.SubElement(clip, "out").text = str(duration)
+
+    file_el = ET.SubElement(clip, "file", id=f"file-a{track_num}-{idx}")
+    ET.SubElement(file_el, "name").text = Path(rel_path).name
+    ET.SubElement(file_el, "pathurl").text = rel_path
+    _add_rate(file_el, fps)
+    ET.SubElement(file_el, "duration").text = str(duration)
+    media_el = ET.SubElement(file_el, "media")
+    aud_el = ET.SubElement(media_el, "audio")
+    ET.SubElement(aud_el, "channelcount").text = "1"
+
+
+def export_nle_xml(
+    state_or_path: dict | str | Path,
+    output_dir: str | Path,
+    *,
+    video_dir: str | Path | None = None,
+    width: int = 1280,
+    height: int = 720,
+) -> dict:
+    """Export sequence-state.json to Final Cut Pro 7 XML (sequence-project.xml)."""
+    state_dir: Path | None = None
+    if isinstance(state_or_path, dict):
+        state = state_or_path
+    else:
+        state_path = Path(state_or_path)
+        if not state_path.is_file():
+            raise FileNotFoundError(f"Sequence state not found: {state_path}")
+        state_dir = state_path.resolve().parent
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    media_video_dir = out_dir / "media" / "video"
+    media_audio_dir = out_dir / "media" / "audio"
+
+    sequence_id = state.get("sequence_id") or "SEQUENCE"
+    fps = int(state.get("fps") or 24)
+    total_frames = int(state.get("total_frames") or 0)
+    tracks = state.get("tracks") or {}
+    shots = tracks.get("shots") or []
+    audio_timeline = tracks.get("audio_timeline") or []
+
+    v_dir_path = Path(video_dir) if video_dir else (state_dir / "video" if state_dir else None)
+
+    xmeml = ET.Element("xmeml", version="4")
+    seq = ET.SubElement(xmeml, "sequence", id=f"seq-{sequence_id}")
+    ET.SubElement(seq, "name").text = sequence_id
+    ET.SubElement(seq, "duration").text = str(total_frames)
+    _add_rate(seq, fps)
+
+    media = ET.SubElement(seq, "media")
+
+    # Video Track V1
+    video = ET.SubElement(media, "video")
+    fmt = ET.SubElement(video, "format")
+    sc = ET.SubElement(fmt, "samplecharacteristics")
+    ET.SubElement(sc, "width").text = str(width)
+    ET.SubElement(sc, "height").text = str(height)
+    v_track = ET.SubElement(video, "track")
+
+    for idx, shot in enumerate(shots, start=1):
+        shot_id = shot["shot_id"]
+        filename = f"{shot_id}.mp4"
+        rel_video = f"media/video/{filename}"
+        if v_dir_path and (v_dir_path / filename).is_file():
+            media_video_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(v_dir_path / filename, media_video_dir / filename)
+        _add_video_clipitem(v_track, idx, shot, fps, width, height, rel_video)
+
+    # Audio Tracks: A1 (tts), A2 (foley/sfx), A3 (bgm)
+    audio = ET.SubElement(media, "audio")
+    ET.SubElement(audio, "numOutputChannels").text = "2"
+    a1_track = ET.SubElement(audio, "track")
+    a2_track = ET.SubElement(audio, "track")
+    a3_track = ET.SubElement(audio, "track")
+
+    track_buckets = {1: [], 2: [], 3: []}
+    for cue in audio_timeline:
+        ttype = (cue.get("track_type") or "").lower()
+        if ttype == "tts":
+            track_buckets[1].append(cue)
+        elif ttype == "bgm":
+            track_buckets[3].append(cue)
+        else:
+            track_buckets[2].append(cue)
+
+    track_els = {1: a1_track, 2: a2_track, 3: a3_track}
+    audio_clips = 0
+    for tnum in (1, 2, 3):
+        for idx, cue in enumerate(track_buckets[tnum], start=1):
+            audio_id = cue["audio_id"]
+            src_wav = _resolve_asset(cue.get("asset_path"), state_dir)
+            filename = src_wav.name if src_wav else f"{audio_id}.wav"
+            rel_audio = f"media/audio/{filename}"
+            if src_wav and src_wav.is_file():
+                media_audio_dir.mkdir(parents=True, exist_ok=True)
+                dst_wav = media_audio_dir / filename
+                if os.path.abspath(src_wav) != os.path.abspath(dst_wav):
+                    shutil.copy2(src_wav, dst_wav)
+            _add_audio_clipitem(track_els[tnum], tnum, idx, cue, fps, rel_audio)
+            audio_clips += 1
+
+    ET.indent(xmeml, space="  ")
+    xml_bytes = ET.tostring(xmeml, encoding="unicode")
+    xml_content = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n' + xml_bytes + "\n"
+    xml_path = out_dir / "sequence-project.xml"
+    xml_path.write_text(xml_content, encoding="utf-8")
+
+    return {
+        "xml_path": str(xml_path),
+        "sequence_id": sequence_id,
+        "fps": fps,
+        "total_frames": total_frames,
+        "video_clips": len(shots),
+        "audio_tracks": 3,
+        "audio_clips": audio_clips,
+    }

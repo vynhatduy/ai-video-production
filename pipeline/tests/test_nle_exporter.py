@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""TDD tests for NLE Exporter (v2.5.0 - FCP 7 XML)."""
+
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+NLE_PATH = REPO_ROOT / "pipeline" / "nle_exporter.py"
+CLI_PATH = REPO_ROOT / "cli.py"
+
+
+def _load_nle():
+    spec = importlib.util.spec_from_file_location("nle_exporter", NLE_PATH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _sample_state() -> dict:
+    return {
+        "schema_version": "1.0",
+        "sequence_id": "SCENE_TEST",
+        "fps": 24,
+        "total_frames": 72,
+        "total_duration_sec": 3.0,
+        "tracks": {
+            "shots": [
+                {
+                    "shot_id": "SCENE_TEST_SHOT_001",
+                    "order": 1,
+                    "start_frame": 0,
+                    "end_frame": 48,
+                    "start_sec": 0.0,
+                    "end_sec": 2.0,
+                    "blueprint_ref": "shot-001.blueprint.json",
+                    "blueprint": {},
+                },
+                {
+                    "shot_id": "SCENE_TEST_SHOT_002",
+                    "order": 2,
+                    "start_frame": 48,
+                    "end_frame": 72,
+                    "start_sec": 2.0,
+                    "end_sec": 3.0,
+                    "blueprint_ref": "shot-002.blueprint.json",
+                    "blueprint": {},
+                },
+            ],
+            "handoffs": [],
+            "audio_timeline": [
+                {
+                    "audio_id": "aud_tts_001",
+                    "track_type": "tts",
+                    "shot_id": "SCENE_TEST_SHOT_001",
+                    "start_sec": 0.5,
+                    "end_sec": 1.5,
+                    "asset_path": "audio/aud_tts_001.wav",
+                },
+                {
+                    "audio_id": "aud_foley_001",
+                    "track_type": "foley",
+                    "shot_id": "SCENE_TEST_SHOT_001",
+                    "start_sec": 1.0,
+                    "end_sec": 2.0,
+                    "asset_path": "audio/aud_foley_001.wav",
+                },
+                {
+                    "audio_id": "aud_bgm_001",
+                    "track_type": "bgm",
+                    "shot_id": None,
+                    "start_sec": 0.0,
+                    "end_sec": 3.0,
+                    "asset_path": "audio/aud_bgm_001.wav",
+                },
+            ],
+        },
+    }
+
+
+class TestNLEExporter(unittest.TestCase):
+    def test_export_nle_xml_structure_and_timings(self):
+        nle = _load_nle()
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "nle"
+            summary = nle.export_nle_xml(_sample_state(), out_dir)
+            xml_file = Path(summary["xml_path"])
+            self.assertTrue(xml_file.is_file())
+            self.assertEqual(xml_file.name, "sequence-project.xml")
+
+            tree = ET.parse(xml_file)
+            root = tree.getroot()
+            self.assertEqual(root.tag, "xmeml")
+
+            seq = root.find("sequence")
+            self.assertIsNotNone(seq)
+            self.assertEqual(seq.findtext("name"), "SCENE_TEST")
+            self.assertEqual(seq.findtext("duration"), "72")
+            self.assertEqual(seq.findtext("rate/timebase"), "24")
+
+            # Video track V1
+            v_tracks = seq.findall("media/video/track")
+            self.assertEqual(len(v_tracks), 1)
+            v_clips = v_tracks[0].findall("clipitem")
+            self.assertEqual(len(v_clips), 2)
+            self.assertEqual(v_clips[0].findtext("name"), "SCENE_TEST_SHOT_001")
+            self.assertEqual(v_clips[0].findtext("start"), "0")
+            self.assertEqual(v_clips[0].findtext("end"), "48")
+            self.assertEqual(v_clips[1].findtext("name"), "SCENE_TEST_SHOT_002")
+            self.assertEqual(v_clips[1].findtext("start"), "48")
+            self.assertEqual(v_clips[1].findtext("end"), "72")
+
+            # Audio tracks A1 (tts), A2 (foley/sfx), A3 (bgm)
+            a_tracks = seq.findall("media/audio/track")
+            self.assertEqual(len(a_tracks), 3)
+
+            a1_clips = a_tracks[0].findall("clipitem")
+            self.assertEqual(len(a1_clips), 1)
+            self.assertEqual(a1_clips[0].findtext("name"), "aud_tts_001")
+            self.assertEqual(a1_clips[0].findtext("start"), "12")  # 0.5 * 24
+            self.assertEqual(a1_clips[0].findtext("end"), "36")    # 1.5 * 24
+
+            a2_clips = a_tracks[1].findall("clipitem")
+            self.assertEqual(len(a2_clips), 1)
+            self.assertEqual(a2_clips[0].findtext("name"), "aud_foley_001")
+            self.assertEqual(a2_clips[0].findtext("start"), "24")  # 1.0 * 24
+            self.assertEqual(a2_clips[0].findtext("end"), "48")    # 2.0 * 24
+
+            a3_clips = a_tracks[2].findall("clipitem")
+            self.assertEqual(len(a3_clips), 1)
+            self.assertEqual(a3_clips[0].findtext("name"), "aud_bgm_001")
+            self.assertEqual(a3_clips[0].findtext("start"), "0")
+            self.assertEqual(a3_clips[0].findtext("end"), "72")
+
+    def test_cli_export_nle_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            state_file = tmp_dir / "sequence-state.json"
+            state_file.write_text(json.dumps(_sample_state()), encoding="utf-8")
+            out_dir = tmp_dir / "nle-out"
+            res = subprocess.run(
+                [sys.executable, str(CLI_PATH), "export-nle", str(state_file), "-o", str(out_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertTrue((out_dir / "sequence-project.xml").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v2.5.0 — Path Portability & Professional NLE Export (2026-12-07, VERSION 2.5.0)
+
+#### Added & Changed
+- **Path Portability**: Nâng cấp `pipeline/orchestrate_sequence.py`, `pipeline/state_manager.py`, `pipeline/audio_engine.py`, và `pipeline/render_executor.py` sử dụng đường dẫn tương đối (`_to_portable_path` / `_resolve_portable_path`) cho `blueprint_path`, `render_payload_path`, `request_paths`, `handoff_path`, `blueprint_ref`, `wav_path`, `asset_path`, `master_wav_path`; loại bỏ hoàn toàn đường dẫn tuyệt đối `/home/...` và `/srv/...` trong JSON sinh ra.
+- `pipeline/nle_exporter.py`: Xây dựng NLE Exporter (`export_nle_xml`) đọc `sequence-state.json` và xuất file Final Cut Pro 7 XML (`sequence-project.xml`, chuẩn `<xmeml>`) với Video Track `V1` (các shot `.mp4` theo `start_frame`/`end_frame`) và 3 Audio Tracks tách biệt (`A1`: `tts`, `A2`: `foley`/`sfx`, `A3`: `bgm`) quy đổi `start_sec` ra frame theo `fps`.
+- `cli.py`: Bổ sung subcommand thứ 18 `export-nle <sequence-state.json> [--output-dir <dir>] [--video-dir <dir>]` và tích hợp xuất NLE XML tự động vào cuối `cli.py run`.
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_path_portability.py` và `pipeline/tests/test_nle_exporter.py`.
+
 ### v2.4.0 — Post-Production Engine (Upscale & Frame Interpolation) (2026-12-07, VERSION 2.4.0)
 
 #### Added & Changed

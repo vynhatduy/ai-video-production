@@ -210,6 +210,11 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("state", help="input sequence-state.json")
     st.add_argument("--port", type=int, default=8080, help="cong HTTP server (mac dinh: 8080)")
     st.add_argument("--host", default="127.0.0.1", help="dia chi bind (mac dinh: 127.0.0.1)")
+
+    en = sub.add_parser("export-nle", help="xuat Final Cut Pro 7 XML (sequence-project.xml) tu sequence-state.json")
+    en.add_argument("state", help="input sequence-state.json")
+    en.add_argument("--output-dir", "-o", default=None, help="thu muc output (mac dinh: <thu muc state>/nle-export)")
+    en.add_argument("--video-dir", default=None, help="thu muc chua clip .mp4 tung shot (tuy chon)")
     return parser
 
 
@@ -405,6 +410,15 @@ def _execute_run_pipeline(src: Path, out_dir: Path, profile=None, theme=None,
     if code != 0:
         return code
     _print_export_ok(bundle_dir, summary)
+    if state_path.is_file():
+        try:
+            nle = _load("nle_exporter", "pipeline/nle_exporter.py")
+            nle_out = out_dir / "nle-export"
+            nle_res = nle.export_nle_xml(state_path, nle_out)
+            print(f"EXPORT-NLE: OK -- {nle_res['video_clips']} video, "
+                  f"{nle_res['audio_clips']} audio -> {nle_res['xml_path']}")
+        except Exception as exc:  # noqa: BLE001 -- non-fatal in run
+            print(f"CANH BAO: khong xuat duoc NLE XML: {exc}", file=sys.stderr)
     return 0
 
 
@@ -696,6 +710,30 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
                 return 2
             print(f"Wrote starter script ({script['theme']} / {script['scene_id']}): {args.output}")
             return 0
+
+    if args.command == "export-nle":
+        state_path = Path(args.state)
+        if not state_path.is_file():
+            print(f"ERROR: state not found: {state_path}", file=sys.stderr)
+            return 2
+        out_dir = (
+            Path(args.output_dir)
+            if args.output_dir
+            else state_path.parent / "nle-export"
+        )
+        nle = _load("nle_exporter", "pipeline/nle_exporter.py")
+        try:
+            res = nle.export_nle_xml(
+                state_path, out_dir, video_dir=args.video_dir
+            )
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        print(
+            f"EXPORT-NLE: OK -- {res['video_clips']} video, "
+            f"{res['audio_clips']} audio -> {res['xml_path']}"
+        )
+        return 0
 
     if args.command == "patch":
         sm = _load("state_manager", "pipeline/state_manager.py")

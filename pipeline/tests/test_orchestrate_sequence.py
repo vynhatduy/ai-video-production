@@ -113,12 +113,12 @@ class TestFullSequence(unittest.TestCase):
             self.assertTrue(manifest_path.is_file())
             for shot in manifest["shots"]:
                 self.assertTrue(
-                    pathlib.Path(shot["render_payload_path"]).is_file())
+                    (pathlib.Path(tmp) / shot["render_payload_path"]).is_file())
                 for request_path in shot["request_paths"].values():
-                    self.assertTrue(pathlib.Path(request_path).is_file())
+                    self.assertTrue((pathlib.Path(tmp) / request_path).is_file())
             for transition in manifest["transitions"]:
                 self.assertTrue(
-                    pathlib.Path(transition["handoff_path"]).is_file())
+                    (pathlib.Path(tmp) / transition["handoff_path"]).is_file())
 
     def test_all_validation_steps_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -140,7 +140,7 @@ class TestFullSequence(unittest.TestCase):
                 output_dir=tmp)
             for transition, target_path in zip(manifest["transitions"],
                                                BLUEPRINTS[1:]):
-                handoff = load_json(transition["handoff_path"])
+                handoff = load_json(pathlib.Path(tmp) / transition["handoff_path"])
                 target = load_json(target_path)
                 start = min(target["pose_timeline"],
                             key=lambda p: p["timestamp_sec"])
@@ -155,7 +155,7 @@ class TestFullSequence(unittest.TestCase):
                              "SCENE_001_SHOT_002": 57,
                              "SCENE_001_SHOT_003": 47}
             for shot in manifest["shots"]:
-                request = load_json(shot["request_paths"]["kling"])
+                request = load_json(pathlib.Path(tmp) / shot["request_paths"]["kling"])
                 self.assertEqual(
                     request["segments"][-1]["end_frame"],
                     expected_last[shot["shot_id"]])
@@ -166,7 +166,7 @@ class TestFullSequence(unittest.TestCase):
                 [str(p) for p in BLUEPRINTS], model="kling",
                 output_dir=tmp)
             for shot in manifest["shots"]:
-                payload = load_json(shot["render_payload_path"])
+                payload = load_json(pathlib.Path(tmp) / shot["render_payload_path"])
                 self.assertIn("initial_state_cue",
                               payload["temporal_phase_prompts"][0])
 
