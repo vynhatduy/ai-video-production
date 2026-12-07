@@ -1498,3 +1498,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Chained `LoraLoader` Graph (`generation-adapter/drivers/comfyui_exporter.py`):** Reads `global_locks.characters` from `sequence-state.json` (with `render-payload` fallback), chains `LoraLoader` nodes (`"20"`, `"21"`, ...) between `UNETLoader`/`CLIPLoader` and `KSampler`/`CLIPTextEncode`, and prepends deduplicated `trigger_word`s to the positive prompt.
 - **Pre-flight LoRA Check (`run_comfyui_batch.py --check`):** Extracts `lora_name` from `LoraLoader` nodes and verifies availability via `GET /object_info`, emitting non-blocking warnings if any `.safetensors` file is missing from `models/loras/`.
 - **CLI Integration (`cli.py`):** `export-comfyui` and `run` accept `--asset-registry` (defaulting to `generation-adapter/examples/asset_registry.json`).
+
+---
+
+## Post-Production Engine: Upscale & Frame Interpolation (`v2.4.0`)
+
+- **Profile Schema (`generation-adapter/comfyui_profile.py`):** Adds `post_processing` (`enable_upscale`, `upscale_model`, `upscale_factor`, `enable_interpolation`, `interpolation_multiplier`) to `DEFAULT_PROFILE`, `default.comfyui-profile.json`, and `cinematic-postproc.comfyui-profile.json`.
+- **Post-Processing Node Chain (`generation-adapter/drivers/comfyui_exporter.py`):** Inserts `UpscaleModelLoader` + `ImageUpscaleWithModel` and/or `RIFE VFI` after `VAEDecode` (`"10"`), wiring the final image output into `SaveImage` (`"11"`) / `VHS_VideoCombine`.
+- **Pre-flight Check (`run_comfyui_batch.py --check`):** Queries `GET /object_info` to verify `ImageUpscaleWithModel`, configured upscale model files in `UpscaleModelLoader`, and `RIFE VFI` (non-blocking warning recommending `ComfyUI-Frame-Interpolation` if absent).

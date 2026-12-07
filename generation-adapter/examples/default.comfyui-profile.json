@@ -7,6 +7,13 @@
     "unet_name": "wan2.1_i2v_720p_14B_fp8_e4m3fn.safetensors",
     "vae_name": "wan_2.1_vae.safetensors"
   },
+  "post_processing": {
+    "enable_interpolation": false,
+    "enable_upscale": false,
+    "interpolation_multiplier": 2,
+    "upscale_factor": 2.0,
+    "upscale_model": "RealESRGAN_x4plus.pth"
+  },
   "resolution": {
     "height": 720,
     "width": 1280

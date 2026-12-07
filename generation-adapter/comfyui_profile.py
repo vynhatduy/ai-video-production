@@ -71,11 +71,18 @@ DEFAULT_PROFILE = {
     },
     "enable_controlnet": False,
     "controlnet_batch_mode": "directory",
+    "post_processing": {
+        "enable_upscale": False,
+        "upscale_model": "RealESRGAN_x4plus.pth",
+        "upscale_factor": 2.0,
+        "enable_interpolation": False,
+        "interpolation_multiplier": 2,
+    },
 }
 
 _TOP_KEYS = {
     "resolution", "models", "sampler",
-    "enable_controlnet", "controlnet_batch_mode",
+    "enable_controlnet", "controlnet_batch_mode", "post_processing",
 }
 _CONTROLNET_BATCH_MODES = ("directory", "single")
 _RESOLUTION_KEYS = {"width", "height"}
@@ -83,6 +90,13 @@ _MODEL_KEYS = {"unet_name", "clip_name", "vae_name", "controlnet_name"}
 _SAMPLER_KEYS = {
     "steps", "cfg", "sampler_name", "scheduler",
     "denoise", "seed_mode", "seed_base",
+}
+_POST_PROCESSING_KEYS = {
+    "enable_upscale",
+    "upscale_model",
+    "upscale_factor",
+    "enable_interpolation",
+    "interpolation_multiplier",
 }
 _SEED_MODES = ("fixed", "incremental")
 
@@ -214,6 +228,54 @@ def validate_profile(profile) -> dict:
             f"{list(_CONTROLNET_BATCH_MODES)}, got {batch_mode!r}"
         )
     result["controlnet_batch_mode"] = batch_mode
+
+    pp = profile.get("post_processing", {})
+    if not isinstance(pp, dict):
+        _fail("profile.post_processing phai la object")
+    _check_keys("post_processing", pp, _POST_PROCESSING_KEYS)
+    enable_upscale = pp.get(
+        "enable_upscale", result["post_processing"]["enable_upscale"]
+    )
+    if not isinstance(enable_upscale, bool):
+        _fail(
+            f"profile.post_processing.enable_upscale phai la true/false, "
+            f"got {enable_upscale!r}"
+        )
+    result["post_processing"]["enable_upscale"] = enable_upscale
+    result["post_processing"]["upscale_model"] = _non_empty_str(
+        "post_processing",
+        "upscale_model",
+        pp.get("upscale_model", result["post_processing"]["upscale_model"]),
+    )
+    upscale_factor = pp.get(
+        "upscale_factor", result["post_processing"]["upscale_factor"]
+    )
+    if not _is_number(upscale_factor) or upscale_factor <= 0:
+        _fail(
+            f"profile.post_processing.upscale_factor phai la so > 0, "
+            f"got {upscale_factor!r}"
+        )
+    result["post_processing"]["upscale_factor"] = float(upscale_factor)
+    enable_interp = pp.get(
+        "enable_interpolation",
+        result["post_processing"]["enable_interpolation"],
+    )
+    if not isinstance(enable_interp, bool):
+        _fail(
+            f"profile.post_processing.enable_interpolation phai la "
+            f"true/false, got {enable_interp!r}"
+        )
+    result["post_processing"]["enable_interpolation"] = enable_interp
+    interp_mult = pp.get(
+        "interpolation_multiplier",
+        result["post_processing"]["interpolation_multiplier"],
+    )
+    if not _is_int(interp_mult) or interp_mult < 1:
+        _fail(
+            f"profile.post_processing.interpolation_multiplier phai la so "
+            f"nguyen >= 1, got {interp_mult!r}"
+        )
+    result["post_processing"]["interpolation_multiplier"] = interp_mult
     return result
 
 
