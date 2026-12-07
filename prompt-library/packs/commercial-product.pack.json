@@ -1,0 +1,77 @@
+{
+  "pack_id": "PACK_COMMERCIAL_PRODUCT_V1",
+  "theme": "commercial-product",
+  "display_name": "Commercial Product",
+  "description": "High-precision studio product showcase with macro prime optics, three-point rim lighting, and locked prop geometry.",
+  "camera_and_lighting": {
+    "lens": "85mm macro prime",
+    "aperture": "f/2.0",
+    "lighting_preset": "studio_three_point_rim_lighting",
+    "camera_style": "85mm macro prime, f/2.0, studio three-point rim lighting, shallow depth of field",
+    "visual_style_prefix": "85mm macro prime, f/2.0, studio three-point rim lighting, crisp specular highlights, shallow depth of field, locked product geometry."
+  },
+  "phase_style_cues": {
+    "hand_approach": "Controlled, smooth deceleration as hand enters shallow depth of field toward hero product, studio rim light glinting on edges.",
+    "hand_contact": "Precise, feather-light finger contact on product surface, preserving rigid product silhouette and crisp specular highlights.",
+    "approach": "Smooth decelerating approach toward hero prop, maintaining rigid product geometry and clean studio rim reflections.",
+    "contact": "Exact fingertip contact on product contour with zero surface indentation or label distortion.",
+    "grip": "Balanced commercial handhold keeping product label and key surfaces clearly visible under three-point studio light.",
+    "rotation": "Slow, deliberate product presentation rotation preserving crisp specular highlights and undistorted typography.",
+    "swing": "Controlled studio arc with steady rim highlights and locked prop proportions.",
+    "release": "Clean, deliberate finger withdrawal leaving the hero product sharp in shallow depth of field.",
+    "follow_through": "Smooth settle of hand out of hero frame while product remains centered and tack-sharp.",
+    "walk": "Measured studio approach with stable framing and controlled depth-of-field transition.",
+    "stand": "Poised upright stance in studio key light, shoulders squared and frame-steady."
+  },
+  "negative_prompt_base": [
+    "no distorted product geometry",
+    "no melting text or warped label",
+    "no extra fingers or deformed hand",
+    "no hand jitter or micro-tremor",
+    "no flickering studio highlights"
+  ],
+  "recommended_sampler": {
+    "steps": 28,
+    "cfg": 5.5,
+    "denoise": 0.80,
+    "controlnet_strength": 1.0,
+    "sampler_name": "euler",
+    "scheduler": "simple"
+  },
+  "default_script_template": {
+    "script_version": "1.0",
+    "scene_id": "SCENE_020",
+    "scene_name": "Commercial product hero reveal",
+    "environment_id": "ENV_STUDIO_TABLETOP_01",
+    "fps": 24,
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "continuity_type": "continuous",
+    "camera": {
+      "shot_size": "medium_close_up",
+      "angle": "eye_level",
+      "movement": "dolly_in",
+      "lens_mm": 85
+    },
+    "props": [
+      {
+        "object_id": "PROP_PRODUCT_BOTTLE_01",
+        "initial_state": "on_pedestal",
+        "position": {"x": 0.35, "y": 0.98, "z": 3.2}
+      }
+    ],
+    "shots": [
+      {
+        "shot_id": "SCENE_020_SHOT_001",
+        "template": "reach_and_grasp",
+        "params": {
+          "target_object_id": "PROP_PRODUCT_BOTTLE_01",
+          "target_position": {"x": 0.35, "y": 0.98, "z": 3.2},
+          "target_state_before": "on_pedestal",
+          "target_state_after": "held_in_hand",
+          "hand": "right_hand"
+        }
+      }
+    ]
+  }
+}

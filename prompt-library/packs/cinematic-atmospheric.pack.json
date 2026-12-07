@@ -1,0 +1,97 @@
+{
+  "pack_id": "PACK_CINEMATIC_ATMOSPHERIC_V1",
+  "theme": "cinematic-atmospheric",
+  "display_name": "Cinematic Atmospheric",
+  "description": "Moody golden-hour cinematography on 50mm Cooke prime with volumetric light shafts, dust motes, and deliberate micro-movements.",
+  "camera_and_lighting": {
+    "lens": "50mm Cooke prime",
+    "aperture": "f/2.0",
+    "lighting_preset": "golden_hour_volumetric_shafts",
+    "camera_style": "50mm Cooke prime, golden hour volumetric light shafts, subtle dust motes, moody teal-and-amber palette, slow 2-degree pan",
+    "visual_style_prefix": "50mm Cooke prime, golden hour volumetric light shafts, subtle dust motes, moody teal-and-amber palette, slow 2-degree pan."
+  },
+  "phase_style_cues": {
+    "approach": "Slow, contemplative approach through volumetric light shafts with subtle gaze_target alignment and gentle breath.",
+    "contact": "Deliberate, unhurried touch illuminated by warm amber rim light and drifting dust motes.",
+    "grip": "Calm, steady grasp with subtle micro-adjustment of fingers in moody teal-and-amber contrast.",
+    "rotation": "Measured, cinematic rotation with soft optical falloff and steady volumetric haze.",
+    "swing": "Slow, atmospheric arc catching golden-hour backlight along edges.",
+    "release": "Soft, unhurried release with lingering gaze_target and gentle chest breathing.",
+    "follow_through": "Quiet atmospheric settle, slow breath, and subtle 2-degree camera pan drift.",
+    "walk": "Slow, deliberate step through drifting dust motes, steady gaze_target, and measured breathing cadence.",
+    "stand": "Unhurried, contemplative rise into golden-hour beam with subtle shoulder settle."
+  },
+  "negative_prompt_base": [
+    "no jerky or rushed motion",
+    "no oversaturated neon colors",
+    "no plastic AI skin texture",
+    "no lighting or exposure flicker",
+    "no erratic camera shake"
+  ],
+  "recommended_sampler": {
+    "steps": 26,
+    "cfg": 4.5,
+    "denoise": 0.80,
+    "controlnet_strength": 0.85,
+    "sampler_name": "euler",
+    "scheduler": "simple"
+  },
+  "default_script_template": {
+    "script_version": "1.0",
+    "scene_id": "SCENE_040",
+    "scene_name": "Golden hour quiet moment",
+    "environment_id": "ENV_ATELIER_LOFT_01",
+    "fps": 24,
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "continuity_type": "continuous",
+    "camera": {
+      "shot_size": "medium_shot",
+      "angle": "eye_level",
+      "movement": "pan",
+      "lens_mm": 50
+    },
+    "props": [
+      {
+        "object_id": "PROP_CHAIR_01",
+        "initial_state": "occupied",
+        "position": {"x": 0.0, "y": 0.45, "z": -0.61}
+      },
+      {
+        "object_id": "PROP_LETTER_01",
+        "initial_state": "on_table",
+        "position": {"x": 0.35, "y": 0.98, "z": 3.2}
+      }
+    ],
+    "shots": [
+      {
+        "shot_id": "SCENE_040_SHOT_001",
+        "template": "sit_to_stand",
+        "params": {
+          "chair_position": {"x": 0.0, "y": 0.45, "z": -0.61},
+          "chair_id": "PROP_CHAIR_01",
+          "duration_sec": 1.2
+        }
+      },
+      {
+        "shot_id": "SCENE_040_SHOT_002",
+        "template": "walk_segment",
+        "params": {
+          "distance_m": 2.9,
+          "target_label": "PROP_LETTER_01"
+        }
+      },
+      {
+        "shot_id": "SCENE_040_SHOT_003",
+        "template": "reach_and_grasp",
+        "params": {
+          "target_object_id": "PROP_LETTER_01",
+          "target_position": {"x": 0.35, "y": 0.98, "z": 3.2},
+          "target_state_before": "on_table",
+          "target_state_after": "held_in_hand",
+          "hand": "right_hand"
+        }
+      }
+    ]
+  }
+}

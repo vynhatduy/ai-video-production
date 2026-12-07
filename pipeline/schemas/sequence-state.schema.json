@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-video-production.local/schemas/sequence-state.schema.json",
+  "title": "Sequence State Schema v1.0",
+  "description": "Unified single source of truth for a multi-shot video sequence, including shots, handoffs, audio timeline, and physics audit status.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "sequence_id",
+    "fps",
+    "total_frames",
+    "total_duration_sec",
+    "active_theme",
+    "global_locks",
+    "tracks",
+    "audit_status"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "sequence_id": {
+      "type": ["string", "null"]
+    },
+    "fps": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "total_frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "total_duration_sec": {
+      "type": "number",
+      "minimum": 0
+    },
+    "active_theme": {
+      "type": ["string", "null"]
+    },
+    "global_locks": {
+      "type": "object",
+      "required": ["characters", "environment_id", "lighting_preset"],
+      "properties": {
+        "characters": {
+          "type": "array"
+        },
+        "environment_id": {
+          "type": ["string", "null"]
+        },
+        "lighting_preset": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "tracks": {
+      "type": "object",
+      "required": ["shots", "handoffs", "audio_timeline"],
+      "properties": {
+        "shots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "shot_id",
+              "order",
+              "start_frame",
+              "end_frame",
+              "start_sec",
+              "end_sec",
+              "blueprint_ref",
+              "blueprint"
+            ],
+            "properties": {
+              "shot_id": { "type": "string", "minLength": 1 },
+              "order": { "type": "integer", "minimum": 1 },
+              "start_frame": { "type": "integer", "minimum": 0 },
+              "end_frame": { "type": "integer", "minimum": 0 },
+              "start_sec": { "type": "number", "minimum": 0 },
+              "end_sec": { "type": "number", "minimum": 0 },
+              "blueprint_ref": { "type": "string", "minLength": 1 },
+              "blueprint": { "type": "object" }
+            }
+          }
+        },
+        "handoffs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "audio_timeline": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "audio_id",
+              "track_type",
+              "shot_id",
+              "sync_to_event_id",
+              "offset_sec",
+              "start_sec",
+              "end_sec",
+              "cue_prompt",
+              "tts_text",
+              "volume_db",
+              "asset_path"
+            ],
+            "properties": {
+              "audio_id": { "type": "string", "minLength": 1 },
+              "track_type": {
+                "type": "string",
+                "enum": ["sfx", "foley", "tts", "bgm"]
+              },
+              "shot_id": { "type": "string", "minLength": 1 },
+              "sync_to_event_id": { "type": ["string", "null"] },
+              "offset_sec": { "type": "number" },
+              "start_sec": { "type": "number", "minimum": 0 },
+              "end_sec": { "type": "number", "minimum": 0 },
+              "cue_prompt": { "type": "string", "minLength": 1 },
+              "tts_text": { "type": ["string", "null"] },
+              "volume_db": { "type": "number" },
+              "asset_path": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "audit_status": {
+      "type": "object",
+      "required": ["overall_status", "errors", "warnings", "state_hash"],
+      "properties": {
+        "overall_status": {
+          "type": "string",
+          "enum": ["PASS", "FAIL"]
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warnings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

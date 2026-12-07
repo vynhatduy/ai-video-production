@@ -1376,3 +1376,35 @@ mock lệnh hệ thống bằng `FakeRunner` (bảng `(tuple cmd) →
 FakeCompleted`), inject `input_fn` ghi lại prompt cho luồng y/n.
 Chạy: `.venv/bin/python -m unittest discover -s scripts/tests -t
 scripts/tests`. Toàn suite 431 test (430 pass + 1 skip), exit 0.
+
+
+---
+
+## Theme Prompt Pattern Library (`prompt-library/`, v1.8.0)
+
+- **Packs (`prompt-library/packs/`):** `indoor-lifestyle`, `commercial-product`, `dynamic-action`, `cinematic-atmospheric` (validated against `prompt-library/schemas/prompt-pack.schema.json`).
+- **CLI Subcommand (`prompt-pack`):**
+  - `python3 cli.py prompt-pack list`
+  - `python3 cli.py prompt-pack show <theme>`
+  - `python3 cli.py prompt-pack init-script <theme> -o <output.script.json>`
+- **Theme Application (`--theme <theme>`):** Supported on `cli.py compile`, `cli.py compose`, and `cli.py run` to enrich `global_scene_lock`, `temporal_phase_prompts`, `physics_negative_constraints`, and `comfyui_profile_override` while preserving physical coordinates, contacts, and `initial_state_cue`.
+
+
+---
+
+## Sequence State & Semantic Patch Engine (`v1.9.0-alpha.1`)
+
+- **Unified State (`sequence-state.json`):** Validated against `pipeline/schemas/sequence-state.schema.json` and generated alongside `sequence-manifest.json` by `orchestrate_sequence.py` (`sequence`, `compose`, `run`). Includes `tracks.shots`, `tracks.handoffs`, `tracks.audio_timeline`, `global_locks`, and `audit_status` (`state_hash`).
+- **CLI Subcommand (`patch`):**
+  - `python3 cli.py patch <sequence-state.json> --ops <patch-ops.json> [--strict]`
+  - Runs Safety Loop: `Patch -> Handoff Propagation -> Audio Re-sync -> Physics Audit` (with automatic rollback on physics errors when `--strict` is enabled) and syncs changes back to blueprints, manifest, render payloads, and `sequence-preview.html`.
+
+
+---
+
+## Audio Timeline Synthesis, Web Audio Preview & FFmpeg Mux (`v1.9.0`)
+
+- **Audio Engine (`pipeline/audio_engine.py`):** Synthesizes procedural `foley`/`sfx`/`bgm` and native/fallback `tts` 16-bit 44100 Hz mono WAV cues from `tracks.audio_timeline` in `sequence-state.json`, mixes `audio/master-audio.wav`, and exports `audio-manifest.json`.
+- **CLI Subcommand (`audio`):** `python3 cli.py audio <sequence-state.json> [--output-dir <dir>]` (and auto-invoked during `cli.py run`).
+- **Web Audio Preview (`generation-adapter/html_preview_generator.py`):** Embeds `wav_base64` into standalone `sequence-preview.html` with an Audio Track Lane and synchronized `AudioContext` playback (Play/Pause/Scrub/Mute/Volume/track toggles).
+- **FFmpeg Mux (`pipeline/ffmpeg_local_renderer.py`):** Automatically muxes `audio/master-audio.wav` into `final-sequence.mp4` (`-c:v copy -c:a aac -b:a 192k -shortest`) when present and records `has_audio`, `audio_codec`, and `audio_duration_sec` in `render-report.json`.

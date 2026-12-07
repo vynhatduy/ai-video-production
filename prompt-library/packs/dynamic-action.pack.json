@@ -1,0 +1,97 @@
+{
+  "pack_id": "PACK_DYNAMIC_ACTION_V1",
+  "theme": "dynamic-action",
+  "display_name": "Dynamic Action",
+  "description": "Energetic wide-angle tracking shots with natural 1/48s motion blur, high-contrast directional lighting, and strict momentum conservation.",
+  "camera_and_lighting": {
+    "lens": "24mm wide-angle",
+    "aperture": "f/4.0",
+    "lighting_preset": "high_contrast_directional_lighting",
+    "camera_style": "24mm wide-angle tracking shot, 1/48s shutter natural motion blur, high-contrast directional lighting, gimbal velocity lock",
+    "visual_style_prefix": "24mm wide-angle tracking shot, 1/48s shutter natural motion blur, high-contrast directional lighting, gimbal velocity lock."
+  },
+  "phase_style_cues": {
+    "approach": "Fast, committed forward momentum conservation into target zone with crisp directional rim shadows.",
+    "contact": "Decisive, grounded impact contact with firm limb rigidity and zero bounce.",
+    "grip": "Locked athletic grip transferring full body momentum cleanly into the prop.",
+    "rotation": "Crisp high-torque rotation conserving angular momentum with natural 1/48s motion blur on extremities.",
+    "swing": "Fast, decisive arc with preserved velocity across phases and natural directional motion blur.",
+    "release": "Clean dynamic release preserving forward momentum without sudden velocity drop.",
+    "follow_through": "Committed follow-through dissipating inertia smoothly through center-of-mass shift and planted stance.",
+    "walk": "Purposeful, brisk stride with decisive center-of-mass transfer, gimbal-locked tracking, and grounded footfalls.",
+    "stand": "Explosive yet balanced rise shifting center of gravity forward into ready stance."
+  },
+  "negative_prompt_base": [
+    "no rubbery limbs or elastic arms",
+    "no zero-gravity foot sliding",
+    "no warped background walls or perspective",
+    "no sudden momentum discontinuity",
+    "no ghosting artifacts"
+  ],
+  "recommended_sampler": {
+    "steps": 25,
+    "cfg": 5.5,
+    "denoise": 0.90,
+    "controlnet_strength": 0.90,
+    "sampler_name": "euler",
+    "scheduler": "simple"
+  },
+  "default_script_template": {
+    "script_version": "1.0",
+    "scene_id": "SCENE_030",
+    "scene_name": "Dynamic hallway pursuit",
+    "environment_id": "ENV_CORRIDOR_01",
+    "fps": 24,
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "continuity_type": "continuous",
+    "camera": {
+      "shot_size": "wide_shot",
+      "angle": "low_angle",
+      "movement": "tracking",
+      "lens_mm": 24
+    },
+    "props": [
+      {
+        "object_id": "PROP_CHAIR_01",
+        "initial_state": "occupied",
+        "position": {"x": 0.0, "y": 0.45, "z": -0.61}
+      },
+      {
+        "object_id": "PROP_TARGET_CASE_01",
+        "initial_state": "on_table",
+        "position": {"x": 0.35, "y": 0.98, "z": 3.2}
+      }
+    ],
+    "shots": [
+      {
+        "shot_id": "SCENE_030_SHOT_001",
+        "template": "sit_to_stand",
+        "params": {
+          "chair_position": {"x": 0.0, "y": 0.45, "z": -0.61},
+          "chair_id": "PROP_CHAIR_01",
+          "duration_sec": 1.2
+        }
+      },
+      {
+        "shot_id": "SCENE_030_SHOT_002",
+        "template": "walk_segment",
+        "params": {
+          "distance_m": 2.9,
+          "target_label": "PROP_TARGET_CASE_01"
+        }
+      },
+      {
+        "shot_id": "SCENE_030_SHOT_003",
+        "template": "reach_and_grasp",
+        "params": {
+          "target_object_id": "PROP_TARGET_CASE_01",
+          "target_position": {"x": 0.35, "y": 0.98, "z": 3.2},
+          "target_state_before": "on_table",
+          "target_state_after": "held_in_hand",
+          "hand": "right_hand"
+        }
+      }
+    ]
+  }
+}
