@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### v2.8.0 — Subtitles Engine & Dynamic Typography (2026-12-07, VERSION 2.8.0)
+
+#### Added & Changed
+- **SRT Generator (`pipeline/srt_generator.py`)**: Đọc `tracks.audio_timeline` từ `sequence-state.json`, lọc các event `track_type == "tts"` có `tts_text` không rỗng, quy đổi `start_sec`/`end_sec` sang timestamp SubRip (`HH:MM:SS,mmm`), tự động ngắt dòng tự nhiên (`max_chars=42`) và xuất `sequence-subtitles.srt`.
+- **HTML Preview & Web Studio (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`)**: Nhúng mảng `subtitles` (`[{start, end, text}]`) vào payload preview, bổ sung lớp `<div id="subtitle-overlay">` (Typography Layer chữ trắng viền/shadow đen) đè lên Canvas và tự động đồng bộ theo thời gian khi Play hoặc Scrub timeline.
+- **FFmpeg Renderer (`pipeline/ffmpeg_local_renderer.py`)**: Bổ sung `escape_ffmpeg_filter_path`, `build_subtitle_filter`, và tích hợp filter `subtitles=...` vào sau chuỗi hậu kỳ (`xfade`, `eq`, `colorbalance`) trong `build_editorial_concat_cmd` và `render()` khi tồn tại `sequence-subtitles.srt` khác rỗng.
+- **CLI (`cli.py`)**: Thêm subcommand thứ 19 `export-srt <sequence-state.json> [--output-dir <dir>]` và tích hợp sinh SRT tự động vào `cli.py run` (trước bước preview và export).
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_srt_generator.py`, `pipeline/tests/test_ffmpeg_local_renderer.py`, và `generation-adapter/tests/test_html_preview_generator.py`.
+
 ### v2.7.0 — Smart Editorial Transitions (J/L-Cuts, Cross-Dissolve) & Theme Color Grading (2026-12-07, VERSION 2.7.0)
 
 #### Added & Changed

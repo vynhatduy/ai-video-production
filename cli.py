@@ -215,6 +215,10 @@ def build_parser() -> argparse.ArgumentParser:
     en.add_argument("state", help="input sequence-state.json")
     en.add_argument("--output-dir", "-o", default=None, help="thu muc output (mac dinh: <thu muc state>/nle-export)")
     en.add_argument("--video-dir", default=None, help="thu muc chua clip .mp4 tung shot (tuy chon)")
+
+    es = sub.add_parser("export-srt", help="xuat phu de SubRip (.srt) tu sequence-state.json")
+    es.add_argument("state", help="input sequence-state.json")
+    es.add_argument("--output-dir", "-o", default=None, help="thu muc output (mac dinh: thu muc chua state)")
     return parser
 
 
@@ -389,6 +393,13 @@ def _execute_run_pipeline(src: Path, out_dir: Path, profile=None, theme=None,
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
             print(f"ERROR: khong sinh duoc audio: {exc}", file=sys.stderr)
             return 1
+        try:
+            srt_mod = _load("srt_generator", "pipeline/srt_generator.py")
+            srt_res = srt_mod.generate_srt(state_path, out_dir)
+            if srt_res["cue_count"] > 0:
+                print(f"SUBTITLES: PASS -- {srt_res['cue_count']} cue(s) -> {srt_res['srt_path']}")
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print(f"CANH BAO: khong sinh duoc phu de SRT: {exc}", file=sys.stderr)
     manifest_path = out_dir / "sequence-manifest.json"
     html_path = out_dir / "sequence-preview.html"
     gen = _load("html_preview_generator",
@@ -733,6 +744,21 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             f"EXPORT-NLE: OK -- {res['video_clips']} video, "
             f"{res['audio_clips']} audio -> {res['xml_path']}"
         )
+        return 0
+
+    if args.command == "export-srt":
+        state_path = Path(args.state)
+        if not state_path.is_file():
+            print(f"ERROR: state not found: {state_path}", file=sys.stderr)
+            return 2
+        out_dir = Path(args.output_dir) if args.output_dir else state_path.parent
+        srt_mod = _load("srt_generator", "pipeline/srt_generator.py")
+        try:
+            res = srt_mod.generate_srt(state_path, out_dir)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        print(f"EXPORT-SRT: OK -- {res['cue_count']} cue(s) -> {res['srt_path']}")
         return 0
 
     if args.command == "patch":

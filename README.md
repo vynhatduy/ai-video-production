@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v2.8.0 — Subtitles Engine & Dynamic Typography (2026-12-07)
+
+- **SRT Generator (`pipeline/srt_generator.py`):** Tự động lọc `track_type == "tts"` và `tts_text` từ `sequence-state.json`, quy đổi timestamp SubRip (`HH:MM:SS,mmm`), ngắt dòng tự nhiên và xuất `sequence-subtitles.srt`.
+- **HTML Preview & Web Studio (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`):** Nhúng JSON `subtitles` và hiển thị lớp Typography Overlay (`#subtitle-overlay`) đồng bộ theo playhead trên Canvas.
+- **FFmpeg Burn-in & CLI (`pipeline/ffmpeg_local_renderer.py`, `cli.py`):** Nối filter `subtitles=...` (escape đường dẫn an toàn) sau `xfade`/`eq`/`colorbalance` khi có file `.srt`, bổ sung subcommand thứ 19 `export-srt` và tích hợp vào `cli.py run`.
+
 ## v2.7.0 — Smart Editorial Transitions & Theme Color Grading (2026-12-07)
 
 - **Transitions & J/L-Cuts (`scene-script.schema.json`, `sequence-state.schema.json`, `state_manager.py`):** Hỗ trợ `transition` (`cut`, `cross_dissolve`, `fade_black`) và audio gối đầu/đuôi J-Cut / L-Cut (`j_cut_lead_sec`, `l_cut_trail_sec`) được kẹp an toàn trong `[0, total_duration_sec]`.

@@ -260,6 +260,61 @@ class HtmlPreviewTests(unittest.TestCase):
             self.assertIn("contrast(1.12)", html)
             self.assertIn("saturate(0.95)", html)
 
+    def test_subtitles_embedded_and_typography_overlay_present(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            m = video_fixture.write_sequence(tmp)
+            (t / "sequence-state.json").write_text(json.dumps({
+                "schema_version": "1.0",
+                "sequence_id": "SEQ_TEST",
+                "fps": 24,
+                "total_frames": 48,
+                "total_duration_sec": 2.0,
+                "tracks": {
+                    "shots": [],
+                    "handoffs": [],
+                    "audio_timeline": [
+                        {
+                            "audio_id": "AUD_TTS_1",
+                            "track_type": "tts",
+                            "shot_id": "SEQ_TEST_SHOT_001",
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 0.2,
+                            "end_sec": 1.6,
+                            "cue_prompt": "line 1",
+                            "tts_text": "Hello from the preview studio.",
+                            "volume_db": 0.0,
+                            "asset_path": None,
+                        },
+                        {
+                            "audio_id": "AUD_BGM_1",
+                            "track_type": "bgm",
+                            "shot_id": None,
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 0.0,
+                            "end_sec": 2.0,
+                            "cue_prompt": "music",
+                            "tts_text": None,
+                            "volume_db": -12.0,
+                            "asset_path": None,
+                        },
+                    ],
+                },
+                "audit_status": {"overall_status": "PASS", "errors": 0, "warnings": 0, "state_hash": "0" * 64},
+            }), encoding="utf-8")
+            html = gen.generate_html(m)
+            d = data_blob(html)
+            self.assertEqual(d["subtitles"], [
+                {"start": 0.2, "end": 1.6, "text": "Hello from the preview studio."}
+            ])
+            self.assertIn('id="subtitle-overlay"', html)
+            self.assertIn("D.subtitles", html)
+            studio_html = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('id="subtitle-overlay"', studio_html)
+            self.assertIn("D.subtitles", studio_html)
+
 
 
 
