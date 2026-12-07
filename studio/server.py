@@ -176,6 +176,10 @@ class StudioSession:
                 output_dir=video_dir,
                 progress_cb=lambda **kw: update_cb(**kw),
             )
+            update_cb(
+                shots_progress=report.get("shots", []),
+                render_report=report,
+            )
             if report.get("overall_status") != "PASS":
                 errs = "; ".join(report.get("errors") or [])
                 raise RuntimeError(errs or f"Cloud render ({engine}) thất bại")
@@ -425,6 +429,21 @@ class StudioSession:
             vp = self.render_jobs[jid].get("video_path")
             return Path(vp) if vp else None
 
+    def get_render_report(self, job_id: str | None = None) -> dict | None:
+        with self._lock:
+            jid = job_id or self.latest_render_job_id
+            if jid and jid in self.render_jobs:
+                rep = self.render_jobs[jid].get("render_report")
+                if rep is not None:
+                    return rep
+        report_path = self.state_dir / "video" / "render-report.json"
+        if report_path.is_file():
+            try:
+                return json.loads(report_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                return None
+        return None
+
 
 def _make_handler(session: StudioSession, static_root: Path):
     class StudioHandler(BaseHTTPRequestHandler):
@@ -477,6 +496,15 @@ def _make_handler(session: StudioSession, static_root: Path):
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown job_id: {job_id}"})
                     return
                 self._send_json(HTTPStatus.OK, st)
+                return
+            if path == "/api/render-report":
+                qs = parse_qs(parsed.query)
+                job_id = qs.get("job_id", [None])[0]
+                rep = session.get_render_report(job_id)
+                if rep is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Render report not found"})
+                    return
+                self._send_json(HTTPStatus.OK, rep)
                 return
             if path == "/api/render-video":
                 qs = parse_qs(parsed.query)

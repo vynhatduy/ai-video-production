@@ -1554,3 +1554,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Cloud API Clients (`generation-adapter/drivers/cloud_clients.py`):** Implements `KlingAPIClient` and `WanAPIClient` over `requests` with `submit_task(payload_dict, api_key)`, `poll_task_status(task_id, api_key)` (normalized `queued`/`running`/`completed`/`failed`, progress `%`, `video_url`), `download_video(video_url, output_path)` (chunked streaming), HTTP 401 `CloudAuthError`, and timeout retry logic (`CloudTimeoutError`).
 - **Parallel Cloud Render (`pipeline/render_executor.py`):** Adds `engine="cloud_kling"` / `"cloud_wan"` and `execute_cloud_render` using `ThreadPoolExecutor` to submit, poll, and download all shots in `sequence-manifest.json` concurrently.
 - **Web Studio & API Key Management (`studio/server.py`, `studio/static/index.html`, `scripts/setup_env.py`, `.env.example`):** Adds the `#render-engine` selector next to `Render Real Video`, validates `KLING_API_KEY` / `WAN_API_KEY` with HTTP 400 on missing credentials, streams per-shot progress on `/api/render-status`, and muxes downloaded `.mp4` clips via FFmpeg.
+
+---
+
+## Vision-based Quality Assurance (QA) & Auto-Correction Loop (`v3.1.0`)
+
+- **Vision QA Evaluator (`pipeline/vision_qa_evaluator.py`):** Extracts evenly spaced frames from rendered `.mp4` clips via `ffmpeg`, encodes them as Base64 data URIs, and evaluates them via an OpenAI-compatible Vision LLM (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`) against `physics_negative_constraints` and `visual_prompt`, returning structured JSON `{"status": "PASS" | "FAIL", "reason": "...", "confidence": 0.0-1.0}`.
+- **Auto-Retry Loop (`pipeline/render_executor.py`):** Runs `VisionQAEvaluator` in `execute_cloud_render` after each shot's `.mp4` download; on `FAIL` within `max_retries=2`, deletes the defective `.mp4`, writes a new random `seed` to `render-payload.json` and the request payload, and re-submits `submit_task`. If still `FAIL` after `max_retries`, retains the final clip and flags `qa_status: "FAIL"` in `render-report.json`.
+- **Web Studio (`studio/server.py`, `studio/static/index.html`):** Adds `GET /api/render-report` and per-shot Vision QA status badges (`🟢 Vision: PASS`, `🔴 Vision: FAIL (Auto-retrying 1/2...)`, `🔴 Vision: FAIL`).

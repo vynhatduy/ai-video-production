@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/vision-qa-auto-correction`
+
+Task hiện tại (v3.1.0): Triển khai Vision-based Quality Assurance (QA) & Auto-Correction Loop: xây dựng `VisionQAEvaluator` (`pipeline/vision_qa_evaluator.py`) trích xuất frame từ `.mp4` bằng `ffmpeg`, mã hóa Base64 gửi Vision LLM (`LLM_API_KEY`, `LLM_BASE_URL`) đối chiếu `physics_negative_constraints` & `visual_prompt` trả về JSON `{"status", "reason", "confidence"}`; tích hợp Auto-Retry Loop (`max_retries=2`, đổi `seed` ghi vào `render-payload.json` và gọi lại `submit_task`) trong `pipeline/render_executor.py`; bổ sung `/api/render-report` và badge trạng thái Vision QA trên `studio/server.py` & `studio/static/index.html`; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/cloud-api-video-engine`
 
 Task hiện tại (v3.0.0): Triển khai Cloud AI Video Engine (Native API Integration): xây dựng `KlingAPIClient` và `WanAPIClient` (`generation-adapter/drivers/cloud_clients.py`) với `submit_task`, `poll_task_status`, `download_video` (chunk stream), HTTP 401 & timeout retry; nâng cấp `pipeline/render_executor.py` với `engine="cloud_kling"` / `"cloud_wan"` dùng `ThreadPoolExecutor` submit/poll/download song song; thêm dropdown chọn engine và báo cáo tiến trình từng shot trong `studio/server.py` & `studio/static/index.html` (trả HTTP 400 khi thiếu API key); cập nhật `KLING_API_KEY` & `WAN_API_KEY` trong `scripts/setup_env.py` & `.env.example`; viết TDD tests.
