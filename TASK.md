@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/smart-audio-mixing-ducking`
+
+Task hiện tại (v2.9.0): Triển khai Smart Audio Mixing (Auto-Ducking & NLE Volume Keyframing): bổ sung `global_locks.audio_mix_settings` vào `sequence-state.schema.json` và `state_manager.py`; tự động sinh 4 `<keyframe>` (`Audio Levels`) trên track BGM khi giao cắt TTS trong `pipeline/nle_exporter.py`; tích hợp filter `sidechaincompress` + `amix` trong `pipeline/ffmpeg_local_renderer.py` mà vẫn bảo toàn `xfade`/`eq`/`subtitles`; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/subtitles-dynamic-typography`
 
 Task hiện tại (v2.8.0): Triển khai Subtitles Engine & Dynamic Typography: xây dựng `pipeline/srt_generator.py` xuất `sequence-subtitles.srt` từ `tracks.audio_timeline` (`tts_text`); nhúng `subtitles` JSON + lớp `#subtitle-overlay` vào `html_preview_generator.py` & `studio/static/index.html`; nối filter `subtitles=...` (escape đường dẫn an toàn) sau `xfade`/`eq`/`colorbalance` trong `ffmpeg_local_renderer.py`; thêm subcommand thứ 19 `cli.py export-srt` và tích hợp vào `cli.py run`; viết TDD tests.

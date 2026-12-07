@@ -1538,3 +1538,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **SRT Generator (`pipeline/srt_generator.py`):** Filters `tracks.audio_timeline` for `track_type == "tts"` with non-empty `tts_text`, formats SubRip (`HH:MM:SS,mmm`) timestamps with natural line wrapping, and writes `sequence-subtitles.srt`.
 - **HTML Preview & Web Studio (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`):** Embeds `subtitles` JSON (`[{start, end, text}]`) and renders a synchronized `<div id="subtitle-overlay">` typography layer over the Canvas during playback and scrubbing.
 - **FFmpeg Burn-in & CLI (`pipeline/ffmpeg_local_renderer.py`, `cli.py`):** Escapes `.srt` paths safely for libavfilter and appends `subtitles=...` after `xfade` and `eq`/`colorbalance` when `sequence-subtitles.srt` exists; adds the 19th CLI subcommand `export-srt` and integrates SRT generation into `cli.py run`.
+
+---
+
+## Smart Audio Mixing: Auto-Ducking & NLE Volume Keyframing (`v2.9.0`)
+
+- **Audio Mix Schema & State (`pipeline/schemas/sequence-state.schema.json`, `pipeline/state_manager.py`):** Adds `global_locks.audio_mix_settings` (`enable_auto_ducking`, `ducking_attenuation_db: -12.0`, `ducking_attack_sec: 0.2`, `ducking_release_sec: 0.5`) initialized by default in `build_sequence_state`.
+- **NLE Volume Keyframing (`pipeline/nle_exporter.py`):** Detects temporal overlaps between `bgm` (`A3`) and `tts` (`A1`) cues and emits FCP7 XML `<filter><effect><name>Audio Levels</name>` with 4 `<keyframe>` entries (`start - attack`, `start`, `end`, `end + release`) on BGM `<clipitem>`s.
+- **FFmpeg Sidechain Ducking (`pipeline/ffmpeg_local_renderer.py`):** Applies `sidechaincompress` (`threshold=0.08:ratio=4:attack=200:release=500`) + `amix` in `build_audio_mux_cmd` when `enable_auto_ducking` is enabled and both `bgm` and `tts` WAVs exist, preserving all video filters (`xfade`, `eq`, `colorbalance`, `subtitles`).

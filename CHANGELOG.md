@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v2.9.0 — Smart Audio Mixing (Auto-Ducking & NLE Volume Keyframing) (2026-12-07, VERSION 2.9.0)
+
+#### Added & Changed
+- **Audio Mix Schema & State Manager (`pipeline/schemas/sequence-state.schema.json`, `pipeline/state_manager.py`)**: Bổ sung khối cấu hình `audio_mix_settings` (`enable_auto_ducking: true`, `ducking_attenuation_db: -12.0`, `ducking_attack_sec: 0.2`, `ducking_release_sec: 0.5`) vào `global_locks` của `sequence-state.json` và khởi tạo mặc định trong `build_sequence_state`.
+- **NLE Volume Keyframing (`pipeline/nle_exporter.py`)**: Khi `enable_auto_ducking` bật, quét giao cắt thời gian giữa `bgm` (A3) và `tts` (A1), tự động sinh `<filter><effect><name>Audio Levels</name>...<parameter>...<keyframe>` với 4 keyframe (0 dB tại `start - attack`, `-12 dB` tại `start`, `-12 dB` tại `end`, 0 dB tại `end + release`) trên `<clipitem>` của BGM.
+- **FFmpeg Sidechain Ducking (`pipeline/ffmpeg_local_renderer.py`)**: Bổ sung `build_audio_mux_cmd`, `_load_audio_mix_metadata`, và `_resolve_cue_wav`; khi `enable_auto_ducking` bật và có cặp track `bgm` + `tts`, trộn âm thanh bằng filter `sidechaincompress` (`[bgm][tts_sc]sidechaincompress=threshold=0.08:ratio=4:attack=200:release=500[bgm_ducked];[bgm_ducked][tts_mix]amix...`) trong khi bảo toàn toàn bộ filter hình ảnh (`xfade`, `eq`, `colorbalance`, `subtitles`).
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_state_manager.py`, `pipeline/tests/test_nle_exporter.py`, và `pipeline/tests/test_ffmpeg_local_renderer.py`.
+
 ### v2.8.0 — Subtitles Engine & Dynamic Typography (2026-12-07, VERSION 2.8.0)
 
 #### Added & Changed

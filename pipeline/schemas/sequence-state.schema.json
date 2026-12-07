@@ -60,6 +60,15 @@
             "saturation": { "type": "number" },
             "warmth": { "type": "number" }
           }
+        },
+        "audio_mix_settings": {
+          "type": ["object", "null"],
+          "properties": {
+            "enable_auto_ducking": { "type": "boolean", "default": true },
+            "ducking_attenuation_db": { "type": "number", "maximum": 0.0, "default": -12.0 },
+            "ducking_attack_sec": { "type": "number", "minimum": 0.0, "default": 0.2 },
+            "ducking_release_sec": { "type": "number", "minimum": 0.0, "default": 0.5 }
+          }
         }
       }
     },

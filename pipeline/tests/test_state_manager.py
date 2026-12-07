@@ -158,6 +158,20 @@ class TestStateManager(unittest.TestCase):
             self.assertAlmostEqual(cg["warmth"], 0.08)
             self.assertAlmostEqual(cg["contrast"], 1.12)
 
+    def test_build_sequence_state_initializes_audio_mix_settings_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "SCENE_002"
+            s_path = Path(tmp) / "script.json"
+            s_path.write_text(SCRIPT02_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+            self.composer.compose_scene(s_path, out_dir, "kling")
+            state = json.loads((out_dir / "sequence-state.json").read_text(encoding="utf-8"))
+            self.sm.validate_sequence_state(state)
+            mix = state["global_locks"].get("audio_mix_settings")
+            self.assertIsNotNone(mix)
+            self.assertTrue(mix["enable_auto_ducking"])
+            self.assertEqual(mix["ducking_attenuation_db"], -12.0)
+            self.assertEqual(mix["ducking_attack_sec"], 0.2)
+            self.assertEqual(mix["ducking_release_sec"], 0.5)
 
 
 if __name__ == "__main__":

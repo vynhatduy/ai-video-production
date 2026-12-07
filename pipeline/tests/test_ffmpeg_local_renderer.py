@@ -483,6 +483,54 @@ class EditorialFiltersTests(Base):
         # Subtitles must come after eq in the filtergraph
         self.assertLess(concat_cmd.index("eq=contrast=1.1"), concat_cmd.index("subtitles="))
 
+    def test_build_audio_mux_cmd_uses_sidechaincompress_when_ducking_enabled(self):
+        audio_dir = self.dir / "audio"
+        audio_dir.mkdir(parents=True, exist_ok=True)
+        tts_wav = audio_dir / "AUD_TTS.wav"
+        bgm_wav = audio_dir / "AUD_BGM.wav"
+        tts_wav.write_bytes(b"RIFF")
+        bgm_wav.write_bytes(b"RIFF")
+        master_wav = audio_dir / "master-audio.wav"
+        master_wav.write_bytes(b"RIFF")
+
+        cues = [
+            {"audio_id": "AUD_TTS", "track_type": "tts", "start_sec": 0.5, "end_sec": 1.5, "asset_path": "audio/AUD_TTS.wav"},
+            {"audio_id": "AUD_BGM", "track_type": "bgm", "start_sec": 0.0, "end_sec": 2.0, "asset_path": "audio/AUD_BGM.wav"},
+        ]
+        mix_settings = {
+            "enable_auto_ducking": True,
+            "ducking_attenuation_db": -12.0,
+            "ducking_attack_sec": 0.2,
+            "ducking_release_sec": 0.5,
+        }
+        cmd = rend.build_audio_mux_cmd(
+            "ffmpeg",
+            self.out / "silent-sequence.mp4",
+            self.out / "final-sequence.mp4",
+            master_audio=master_wav,
+            audio_cues=cues,
+            audio_mix_settings=mix_settings,
+            base_dir=self.dir,
+        )
+        cmd_str = " ".join(cmd)
+        self.assertIn("-filter_complex", cmd)
+        self.assertIn("sidechaincompress=", cmd_str)
+        self.assertIn("attack=200", cmd_str)
+        self.assertIn("release=500", cmd_str)
+        self.assertIn("amix=", cmd_str)
+
+        cmd_off = rend.build_audio_mux_cmd(
+            "ffmpeg",
+            self.out / "silent-sequence.mp4",
+            self.out / "final-sequence.mp4",
+            master_audio=master_wav,
+            audio_cues=cues,
+            audio_mix_settings={**mix_settings, "enable_auto_ducking": False},
+            base_dir=self.dir,
+        )
+        self.assertNotIn("sidechaincompress", " ".join(cmd_off))
+        self.assertIn(str(master_wav), cmd_off)
+
 
 if __name__ == "__main__":
     unittest.main()

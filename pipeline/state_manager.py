@@ -48,6 +48,12 @@ def _resolve_portable_path(raw: str | Path, base_dir: Path | None = None) -> Pat
     return repo_cand
 DEFAULT_SCHEMA_PATH = REPO / "pipeline" / "schemas" / "sequence-state.schema.json"
 ORCHESTRATOR_PATH = REPO / "pipeline" / "orchestrate_sequence.py"
+DEFAULT_AUDIO_MIX_SETTINGS = {
+    "enable_auto_ducking": True,
+    "ducking_attenuation_db": -12.0,
+    "ducking_attack_sec": 0.2,
+    "ducking_release_sec": 0.5,
+}
 
 
 def _load(name: str, path: Path):
@@ -294,6 +300,10 @@ def build_sequence_state(
         except Exception:
             color_grade = None
 
+    audio_mix_settings = copy.deepcopy(DEFAULT_AUDIO_MIX_SETTINGS)
+    if isinstance(manifest.get("audio_mix_settings"), dict):
+        audio_mix_settings.update(manifest["audio_mix_settings"])
+
     state: dict = {
         "schema_version": "1.0",
         "sequence_id": manifest.get("sequence_id"),
@@ -306,6 +316,7 @@ def build_sequence_state(
             "environment_id": first_meta.get("environment_id"),
             "lighting_preset": lighting_preset,
             "color_grade": color_grade,
+            "audio_mix_settings": audio_mix_settings,
         },
         "tracks": {
             "shots": tracks_shots,

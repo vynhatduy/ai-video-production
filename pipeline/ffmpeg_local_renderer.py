@@ -543,6 +543,139 @@ def _load_editorial_metadata(manifest_path: Path) -> tuple[dict | None, dict[str
     return color_grade, transitions
 
 
+def _load_audio_mix_metadata(
+    manifest_path: Path, audio_manifest: str | Path | None = None
+) -> tuple[list[dict], dict | None]:
+    """Load audio cues and audio_mix_settings from sequence-state.json or audio-manifest.json."""
+    base_dir = manifest_path.parent
+    cues: list[dict] = []
+    mix_settings: dict | None = None
+    state_path = base_dir / "sequence-state.json"
+    if state_path.is_file():
+        st = json.loads(state_path.read_text(encoding="utf-8"))
+        mix_settings = (st.get("global_locks") or {}).get("audio_mix_settings")
+        cues = list((st.get("tracks") or {}).get("audio_timeline") or [])
+    if not cues:
+        am_path = Path(audio_manifest) if audio_manifest else (base_dir / "audio-manifest.json")
+        if am_path.is_file():
+            am_data = json.loads(am_path.read_text(encoding="utf-8"))
+            cues = list(am_data.get("cues") or [])
+    return cues, mix_settings
+
+
+def _resolve_cue_wav(cue: dict, base_dir: Path | None = None) -> Path | None:
+    """Resolve the WAV file path for an audio cue."""
+    for key in ("wav_path", "asset_path"):
+        raw = cue.get(key)
+        if not raw:
+            continue
+        p = Path(raw)
+        if p.is_file():
+            return p
+        candidates = [REPO / raw]
+        if base_dir is not None:
+            candidates.insert(0, base_dir / p.name)
+            candidates.insert(0, base_dir / raw)
+        for cand in candidates:
+            if cand.is_file():
+                return cand
+    return None
+
+
+def build_audio_mux_cmd(
+    ffmpeg: str,
+    video_in: Path,
+    final_out: Path,
+    *,
+    master_audio: Path | None = None,
+    audio_cues: list[dict] | None = None,
+    audio_mix_settings: dict | None = None,
+    base_dir: Path | None = None,
+) -> list[str]:
+    """Build FFmpeg audio mux command, applying sidechaincompress ducking when enabled."""
+    mix_cfg = audio_mix_settings or {}
+    enable_ducking = bool(mix_cfg.get("enable_auto_ducking", True))
+    if enable_ducking and audio_cues:
+        tts_items: list[tuple[dict, Path]] = []
+        bgm_items: list[tuple[dict, Path]] = []
+        other_items: list[tuple[dict, Path]] = []
+        for cue in audio_cues:
+            wav = _resolve_cue_wav(cue, base_dir)
+            if wav is None:
+                continue
+            ttype = (cue.get("track_type") or "").lower()
+            if ttype == "tts":
+                tts_items.append((cue, wav))
+            elif ttype == "bgm":
+                bgm_items.append((cue, wav))
+            else:
+                other_items.append((cue, wav))
+
+        if tts_items and bgm_items:
+            all_items = tts_items + bgm_items + other_items
+            cmd = [ffmpeg, "-y", "-i", str(video_in)]
+            for _, wav in all_items:
+                cmd += ["-i", str(wav)]
+
+            filter_parts: list[str] = []
+            tts_labels: list[str] = []
+            bgm_labels: list[str] = []
+            other_labels: list[str] = []
+            for idx, (cue, _) in enumerate(all_items, start=1):
+                delay_ms = max(0, round(float(cue.get("start_sec", 0.0)) * 1000.0))
+                lbl = f"[a{idx}]"
+                if delay_ms > 0:
+                    filter_parts.append(f"[{idx}:a]adelay={delay_ms}|{delay_ms}{lbl}")
+                else:
+                    filter_parts.append(f"[{idx}:a]anull{lbl}")
+                if idx <= len(tts_items):
+                    tts_labels.append(lbl)
+                elif idx <= len(tts_items) + len(bgm_items):
+                    bgm_labels.append(lbl)
+                else:
+                    other_labels.append(lbl)
+
+            if len(tts_labels) == 1:
+                filter_parts.append(f"{tts_labels[0]}asplit=2[tts_sc][tts_mix]")
+            else:
+                filter_parts.append(
+                    f"{''.join(tts_labels)}amix=inputs={len(tts_labels)}:duration=longest:normalize=0[tts_raw]"
+                )
+                filter_parts.append("[tts_raw]asplit=2[tts_sc][tts_mix]")
+
+            if len(bgm_labels) == 1:
+                bgm_in = bgm_labels[0]
+            else:
+                filter_parts.append(
+                    f"{''.join(bgm_labels)}amix=inputs={len(bgm_labels)}:duration=longest:normalize=0[bgm_raw]"
+                )
+                bgm_in = "[bgm_raw]"
+
+            attack_ms = max(0.01, round(float(mix_cfg.get("ducking_attack_sec", 0.2)) * 1000.0, 2))
+            release_ms = max(0.01, round(float(mix_cfg.get("ducking_release_sec", 0.5)) * 1000.0, 2))
+            attenuation_db = float(mix_cfg.get("ducking_attenuation_db", -12.0))
+            ratio = max(1.0, min(20.0, round(abs(attenuation_db) / 3.0, 2)))
+            filter_parts.append(
+                f"{bgm_in}[tts_sc]sidechaincompress=threshold=0.08:ratio={ratio:g}:attack={attack_ms:g}:release={release_ms:g}[bgm_ducked]"
+            )
+
+            mix_inputs = ["[bgm_ducked]", "[tts_mix]"] + other_labels
+            filter_parts.append(
+                f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=longest:normalize=0[aout]"
+            )
+            cmd += [
+                "-filter_complex", ";".join(filter_parts),
+                "-map", "0:v", "-map", "[aout]",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", str(final_out),
+            ]
+            return cmd
+
+    return [
+        ffmpeg, "-y", "-i", str(video_in), "-i", str(master_audio),
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", str(final_out),
+    ]
+
+
 def escape_ffmpeg_filter_path(path: Path | str) -> str:
     """Escape special characters in a file path for FFmpeg libavfilter subtitles."""
     s = str(path).replace("\\", "\\\\").replace(":", "\\\\:").replace("'", "\\\\\\'")
@@ -807,13 +940,20 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
     if result.returncode != 0:
         raise RenderError(f"ffmpeg loi o buoc concat: {result.stderr}")
     if master_audio is not None:
-        mux_cmd = [
-            ffmpeg, "-y", "-i", str(concat_out), "-i", str(master_audio),
-            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", str(final),
-        ]
+        audio_cues, audio_mix_settings = _load_audio_mix_metadata(manifest_path, audio_manifest)
+        mux_cmd = build_audio_mux_cmd(
+            ffmpeg,
+            concat_out,
+            final,
+            master_audio=master_audio,
+            audio_cues=audio_cues,
+            audio_mix_settings=audio_mix_settings,
+            base_dir=manifest_path.parent,
+        )
         mux_res = runner(mux_cmd, capture_output=True, text=True)
         if mux_res.returncode != 0:
             raise RenderError(f"ffmpeg loi o buoc mux audio: {mux_res.stderr}")
+        report["audio_ducking"] = "-filter_complex" in mux_cmd
     report.update({"status": "rendered", "concat": {"mode": mode, "reasons": reasons},
                    "final": str(final), "message": f"Da render {final}"})
     if ffprobe:

@@ -220,7 +220,59 @@ class TestNLEExporter(unittest.TestCase):
             self.assertEqual(a1_clip.findtext("start"), "36")  # 1.5 * 24
             self.assertEqual(a1_clip.findtext("end"), "66")    # 2.75 * 24
 
+    def test_auto_ducking_generates_four_bgm_keyframes_around_tts(self):
+        nle = _load_nle()
+        state = _sample_state()
+        state["global_locks"] = {
+            "characters": [],
+            "environment_id": None,
+            "lighting_preset": None,
+            "audio_mix_settings": {
+                "enable_auto_ducking": True,
+                "ducking_attenuation_db": -12.0,
+                "ducking_attack_sec": 0.2,
+                "ducking_release_sec": 0.5,
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            res = nle.export_nle_xml(state, Path(tmp) / "nle")
+            root = ET.parse(res["xml_path"]).getroot()
+            a3_track = root.findall("sequence/media/audio/track")[2]
+            bgm_clip = a3_track.find("clipitem")
+            self.assertIsNotNone(bgm_clip)
+            effect = bgm_clip.find("filter/effect")
+            self.assertIsNotNone(effect)
+            self.assertEqual(effect.findtext("name"), "Audio Levels")
+            kfs = effect.findall("parameter/keyframe")
+            self.assertEqual(len(kfs), 4)
+            whens = [int(kf.findtext("when")) for kf in kfs]
+            vals = [float(kf.findtext("value")) for kf in kfs]
+            self.assertEqual(whens, [7, 12, 36, 48])
+            self.assertAlmostEqual(vals[0], 1.0, places=3)
+            self.assertAlmostEqual(vals[1], 0.2512, places=3)
+            self.assertAlmostEqual(vals[2], 0.2512, places=3)
+            self.assertAlmostEqual(vals[3], 1.0, places=3)
 
+    def test_auto_ducking_disabled_emits_no_bgm_keyframes(self):
+        nle = _load_nle()
+        state = _sample_state()
+        state["global_locks"] = {
+            "characters": [],
+            "environment_id": None,
+            "lighting_preset": None,
+            "audio_mix_settings": {
+                "enable_auto_ducking": False,
+                "ducking_attenuation_db": -12.0,
+                "ducking_attack_sec": 0.2,
+                "ducking_release_sec": 0.5,
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            res = nle.export_nle_xml(state, Path(tmp) / "nle")
+            root = ET.parse(res["xml_path"]).getroot()
+            a3_track = root.findall("sequence/media/audio/track")[2]
+            bgm_clip = a3_track.find("clipitem")
+            self.assertIsNone(bgm_clip.find("filter/effect/parameter/keyframe"))
 
 
 if __name__ == "__main__":
