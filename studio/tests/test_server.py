@@ -195,6 +195,90 @@ class TestStudioServer(unittest.TestCase):
                 if proc.stderr:
                     proc.stderr.close()
 
+    def test_render_and_render_status_endpoints(self):
+        import time
+
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            fake_mp4 = Path(tmp) / "fake_final.mp4"
+            fake_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+
+            def fake_render_runner(session_obj, job_id, update_cb):
+                total = int(session_obj.state.get("total_frames", 138))
+                update_cb(stage="comfyui", progress=35, current_frame=10, total_frames=total, message="Đang sinh frame 10/138")
+                time.sleep(0.05)
+                update_cb(stage="ffmpeg_mux", progress=85, current_frame=total, total_frames=total, message="Đang mux audio...")
+                return fake_mp4
+
+            server = srv_mod.create_studio_server(
+                state_path, port=0, render_runner=fake_render_runner
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{port}"
+
+                # Idle before any job
+                code_idle, st_idle = _http_json(f"{base}/api/render-status")
+                self.assertEqual(code_idle, 200)
+                self.assertEqual(st_idle["status"], "idle")
+
+                # Start render
+                code_start, res_start = _http_json(
+                    f"{base}/api/render", method="POST", payload={}
+                )
+                self.assertEqual(code_start, 202)
+                self.assertIn("job_id", res_start)
+                job_id = res_start["job_id"]
+
+                # Poll until done
+                final_st = None
+                for _ in range(40):
+                    code_s, st = _http_json(f"{base}/api/render-status?job_id={job_id}")
+                    self.assertEqual(code_s, 200)
+                    self.assertEqual(st["job_id"], job_id)
+                    if st["status"] == "done":
+                        final_st = st
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(final_st)
+                self.assertEqual(final_st["progress"], 100)
+                self.assertIn("video_url", final_st)
+
+                # Fetch rendered video bytes
+                with urllib.request.urlopen(f"{base}{final_st['video_url']}", timeout=5) as vresp:
+                    self.assertEqual(vresp.status, 200)
+                    self.assertEqual(vresp.read(), b"\x00\x00\x00\x18ftypmp42")
+
+                # Unknown job_id -> 404
+                code_404, _ = _http_json(f"{base}/api/render-status?job_id=nonexistent")
+                self.assertEqual(code_404, 404)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_index_html_has_render_button_and_video_overlay_logic(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            server = srv_mod.create_studio_server(state_path, port=0)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn("btn-render", html)
+                self.assertIn("Render Real Video", html)
+                self.assertIn("/api/render", html)
+                self.assertIn("/api/render-status", html)
+                self.assertIn("ai-video-overlay", html)
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

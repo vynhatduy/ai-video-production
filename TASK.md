@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/llm-live-render-bridge`
+
+Task hiện tại (v2.1.0): Triển khai Real LLM Integration (`studio/chat_agent.py` OpenAI-compatible API + `.env` fallback), Live ComfyUI & FFmpeg Render Bridge (`POST /api/render`, `GET /api/render-status`, `GET /api/render-video`, nút `Render Real Video` + `<video>` overlay trong `studio/static/index.html`), và `.env.example` trong `scripts/setup_env.py`.
+
+---
+
 # TASK.md — Branch `muse/local-web-studio-agent`
 
 Task hiện tại (v2.0.0): Triển khai Milestone 3 — Local Web Studio & JSON-Patch AI Agent (`studio/server.py`, `studio/chat_agent.py`, `studio/static/index.html`) và subcommand thứ 17 `cli.py studio <sequence-state.json> [--port 8080]`.

@@ -16,3 +16,5 @@ pipeline/output/preview-approved.json
 *.preview.html
 # Install log rieng tung may (scripts/setup_env.py ghi)
 .install-manifest.json
+# Local secrets / env vars (keep .env.example tracked)
+.env
