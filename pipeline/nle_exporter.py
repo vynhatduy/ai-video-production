@@ -99,6 +99,70 @@ def _add_transitionitem(
     ET.SubElement(eff, "mediatype").text = "video"
 
 
+def _compute_bgm_ducking_keyframes(
+    bgm_cue: dict,
+    tts_cues: list[dict],
+    fps: int,
+    mix_settings: dict,
+) -> list[tuple[int, float]]:
+    """Compute (frame, linear_level) keyframes for a BGM clip around overlapping TTS cues."""
+    if not mix_settings.get("enable_auto_ducking", True):
+        return []
+    bgm_start = float(bgm_cue["start_sec"])
+    bgm_end = float(bgm_cue["end_sec"])
+    clip_dur_frames = max(1, round((bgm_end - bgm_start) * fps))
+    attenuation_db = float(mix_settings.get("ducking_attenuation_db", -12.0))
+    attack_sec = max(0.0, float(mix_settings.get("ducking_attack_sec", 0.2)))
+    release_sec = max(0.0, float(mix_settings.get("ducking_release_sec", 0.5)))
+    duck_level = round(min(1.0, max(0.0, 10.0 ** (attenuation_db / 20.0))), 4)
+    base_level = 1.0
+
+    keyframes: list[tuple[int, float]] = []
+    for tts in tts_cues:
+        tts_start = float(tts["start_sec"])
+        tts_end = float(tts["end_sec"])
+        if tts_end <= tts_start:
+            continue
+        if tts_end <= bgm_start or tts_start >= bgm_end:
+            continue
+        t1 = max(bgm_start, tts_start - attack_sec)
+        t2 = max(bgm_start, tts_start)
+        t3 = min(bgm_end, tts_end)
+        t4 = min(bgm_end, tts_end + release_sec)
+        points = [
+            (t1, base_level),
+            (t2, duck_level),
+            (t3, duck_level),
+            (t4, base_level),
+        ]
+        for t_val, lvl in points:
+            frame = max(0, min(clip_dur_frames, round((t_val - bgm_start) * fps)))
+            keyframes.append((frame, lvl))
+    keyframes.sort(key=lambda item: item[0])
+    return keyframes
+
+
+def _add_audio_levels_filter(clip: ET.Element, keyframes: list[tuple[int, float]]) -> None:
+    """Attach FCP7 XML Audio Levels filter with volume keyframes to an audio clipitem."""
+    flt = ET.SubElement(clip, "filter")
+    eff = ET.SubElement(flt, "effect")
+    ET.SubElement(eff, "name").text = "Audio Levels"
+    ET.SubElement(eff, "effectid").text = "audiolevels"
+    ET.SubElement(eff, "effectcategory").text = "audiolevels"
+    ET.SubElement(eff, "effecttype").text = "audiolevels"
+    ET.SubElement(eff, "mediatype").text = "audio"
+    param = ET.SubElement(eff, "parameter")
+    ET.SubElement(param, "name").text = "Level"
+    ET.SubElement(param, "parameterid").text = "level"
+    ET.SubElement(param, "valuemin").text = "0"
+    ET.SubElement(param, "valuemax").text = "3.98109"
+    ET.SubElement(param, "value").text = "1"
+    for frame, lvl in keyframes:
+        kf = ET.SubElement(param, "keyframe")
+        ET.SubElement(kf, "when").text = str(frame)
+        ET.SubElement(kf, "value").text = f"{lvl:g}"
+
+
 def _add_audio_clipitem(
     track: ET.Element,
     track_num: int,
@@ -106,6 +170,7 @@ def _add_audio_clipitem(
     cue: dict,
     fps: int,
     rel_path: str,
+    ducking_keyframes: list[tuple[int, float]] | None = None,
 ) -> None:
     audio_id = cue["audio_id"]
     start = round(float(cue["start_sec"]) * fps)
@@ -131,6 +196,8 @@ def _add_audio_clipitem(
     media_el = ET.SubElement(file_el, "media")
     aud_el = ET.SubElement(media_el, "audio")
     ET.SubElement(aud_el, "channelcount").text = "1"
+    if ducking_keyframes:
+        _add_audio_levels_filter(clip, ducking_keyframes)
 
 
 def export_nle_xml(
@@ -223,6 +290,8 @@ def export_nle_xml(
             track_buckets[2].append(cue)
 
     track_els = {1: a1_track, 2: a2_track, 3: a3_track}
+    mix_settings = (state.get("global_locks") or {}).get("audio_mix_settings") or {}
+    tts_cues = track_buckets[1]
     audio_clips = 0
     for tnum in (1, 2, 3):
         for idx, cue in enumerate(track_buckets[tnum], start=1):
@@ -235,7 +304,12 @@ def export_nle_xml(
                 dst_wav = media_audio_dir / filename
                 if os.path.abspath(src_wav) != os.path.abspath(dst_wav):
                     shutil.copy2(src_wav, dst_wav)
-            _add_audio_clipitem(track_els[tnum], tnum, idx, cue, fps, rel_audio)
+            kfs = (
+                _compute_bgm_ducking_keyframes(cue, tts_cues, fps, mix_settings)
+                if tnum == 3
+                else None
+            )
+            _add_audio_clipitem(track_els[tnum], tnum, idx, cue, fps, rel_audio, ducking_keyframes=kfs)
             audio_clips += 1
 
     ET.indent(xmeml, space="  ")
