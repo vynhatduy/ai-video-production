@@ -1388,3 +1388,13 @@ scripts/tests`. Toàn suite 431 test (430 pass + 1 skip), exit 0.
   - `python3 cli.py prompt-pack show <theme>`
   - `python3 cli.py prompt-pack init-script <theme> -o <output.script.json>`
 - **Theme Application (`--theme <theme>`):** Supported on `cli.py compile`, `cli.py compose`, and `cli.py run` to enrich `global_scene_lock`, `temporal_phase_prompts`, `physics_negative_constraints`, and `comfyui_profile_override` while preserving physical coordinates, contacts, and `initial_state_cue`.
+
+
+---
+
+## Sequence State & Semantic Patch Engine (`v1.9.0-alpha.1`)
+
+- **Unified State (`sequence-state.json`):** Validated against `pipeline/schemas/sequence-state.schema.json` and generated alongside `sequence-manifest.json` by `orchestrate_sequence.py` (`sequence`, `compose`, `run`). Includes `tracks.shots`, `tracks.handoffs`, `tracks.audio_timeline`, `global_locks`, and `audit_status` (`state_hash`).
+- **CLI Subcommand (`patch`):**
+  - `python3 cli.py patch <sequence-state.json> --ops <patch-ops.json> [--strict]`
+  - Runs Safety Loop: `Patch -> Handoff Propagation -> Audio Re-sync -> Physics Audit` (with automatic rollback on physics errors when `--strict` is enabled) and syncs changes back to blueprints, manifest, render payloads, and `sequence-preview.html`.

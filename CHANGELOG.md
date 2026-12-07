@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Phase 7 (core) — Sequence State & Semantic Patch Engine (2026-12-07, VERSION 1.9.0-alpha.1)
+
+#### Added
+- `pipeline/schemas/sequence-state.schema.json`: JSON Schema Draft 2020-12 hợp nhất toàn bộ trạng thái chuỗi (`tracks.shots`, `tracks.handoffs`, `tracks.audio_timeline`, `global_locks`, `audit_status` + SHA-256 `state_hash`).
+- `pipeline/state_manager.py`: `build_sequence_state()`, `validate_sequence_state()`, `compute_state_hash()`, `sync_state_to_disk()` — đóng gói `sequence-state.json` (tự khởi tạo gợi ý `foley` cho event có `contacts` hoạt động) và đồng bộ ngược ra `*.blueprint.json`, `sequence-manifest.json`, `render-payload.json`.
+- `pipeline/patch_engine.py`: Semantic Patch Engine + Safety Loop (`apply_patches_with_safety_loop`: Patch → Handoff Propagation → Audio Re-sync → Physics Audit, hỗ trợ `--strict` rollback giữ nguyên `state_hash` cũ khi có lỗi vật lý). Hỗ trợ 7 operations: `update_event_duration`, `update_pose_target`, `update_prop_kinematics`, `apply_theme`, `add_audio_cue`, `move_audio_cue`, `remove_audio_cue`.
+- Tích hợp tự động xuất `sequence-state.json` trong `orchestrate_sequence.py` (`sequence` / `compose` / `run`) và thêm subcommand thứ 14 `cli.py patch <sequence-state.json> --ops <patch-ops.json> [--strict]`.
+- 8 test mới trong `pipeline/tests/test_state_manager.py` và `pipeline/tests/test_patch_engine.py`.
+
 ### Phase 6 — Theme Prompt Pattern Library (2026-12-07, VERSION 1.8.0)
 
 #### Added

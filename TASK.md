@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/sequence-state-patch-engine`
+
+Task hiện tại (v1.9.0-alpha.1): Triển khai Sequence State (`sequence-state.json`), Semantic Patch Engine + Safety Loop (`pipeline/patch_engine.py`) và subcommand thứ 14 `cli.py patch`.
+
+---
+
 # TASK.md — Branch `muse/prompt-pattern-library`
 
 Task hiện tại (v1.8.0): Triển khai Theme Prompt Pattern Library (`prompt-library/`), tích hợp `--theme` vào `compile` / `compose` / `run` và subcommand thứ 13 `cli.py prompt-pack` (`list`, `show`, `init-script`).

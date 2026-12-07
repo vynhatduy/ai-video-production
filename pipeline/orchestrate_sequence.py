@@ -255,7 +255,8 @@ def _process_transition(modules, source: dict, target: dict,
 def orchestrate(blueprint_paths, model: str = "both",
                output_dir: str | Path | None = None,
                manifest_name: str = MANIFEST_NAME,
-               theme: str | dict | None = None) -> dict:
+               theme: str | dict | None = None,
+               write_state: bool = True) -> dict:
     """Run the full sequence; returns the manifest dict.
 
     ``blueprint_paths`` are ordered shot files. ``model`` is
@@ -319,6 +320,9 @@ def orchestrate(blueprint_paths, model: str = "both",
     manifest["overall_status"] = "PASS"
     manifest["generated_at"] = datetime.now(timezone.utc).isoformat()
     _write_json(manifest_path, manifest)
+    if write_state:
+        sm = _load_module("state_manager", REPO / "pipeline" / "state_manager.py")
+        sm.build_sequence_state(manifest_path, out_dir / "sequence-state.json")
     return manifest
 
 

@@ -181,6 +181,11 @@ def build_parser() -> argparse.ArgumentParser:
     pp_init = pp_sub.add_parser("init-script", help="khoi tao nhanh scene-script.json theo theme")
     pp_init.add_argument("theme", help="ten theme hoac pack_id")
     pp_init.add_argument("-o", "--output", required=True, help="duong dan file *.script.json dau ra")
+
+    pt = sub.add_parser("patch", help="ap dung patch co cau truc vao sequence-state.json qua Safety Loop")
+    pt.add_argument("state", help="input sequence-state.json")
+    pt.add_argument("--ops", required=True, help="file JSON chua danh sach patch operations")
+    pt.add_argument("--strict", action="store_true", help="tu dong rollback neu gap loi vat ly")
     return parser
 
 
@@ -605,6 +610,61 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
                 return 2
             print(f"Wrote starter script ({script['theme']} / {script['scene_id']}): {args.output}")
             return 0
+
+    if args.command == "patch":
+        sm = _load("state_manager", "pipeline/state_manager.py")
+        pe = _load("patch_engine", "pipeline/patch_engine.py")
+        gen = _load("html_preview_generator", "generation-adapter/html_preview_generator.py")
+        state_path = Path(args.state)
+        ops_path = Path(args.ops)
+        if not state_path.is_file():
+            print(f"ERROR: state not found: {state_path}", file=sys.stderr)
+            return 2
+        if not ops_path.is_file():
+            print(f"ERROR: ops file not found: {ops_path}", file=sys.stderr)
+            return 2
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            raw_ops = json.loads(ops_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        ops = raw_ops["ops"] if isinstance(raw_ops, dict) and "ops" in raw_ops else raw_ops
+        if not isinstance(ops, list):
+            print("ERROR: ops JSON must be a list or {\"ops\": [...]}", file=sys.stderr)
+            return 2
+        try:
+            new_state, report = pe.apply_patches_with_safety_loop(
+                state, ops, strict=args.strict
+            )
+        except (pe.PatchError, ValueError) as exc:
+            print(f"PATCH: ERROR -- {exc}", file=sys.stderr)
+            return 2
+        if report["rolled_back"]:
+            print(
+                f"PATCH: ROLLED BACK (--strict) -- {report['audit_errors']} physics error(s); "
+                f"state_hash={report['state_hash']}",
+                file=sys.stderr,
+            )
+            return 1
+        out_dir = state_path.parent
+        sm.sync_state_to_disk(new_state, out_dir)
+        manifest_path = out_dir / "sequence-manifest.json"
+        html_path = out_dir / "sequence-preview.html"
+        if manifest_path.is_file():
+            gen.write_preview(manifest_path, html_path, manifest_display=str(manifest_path))
+        print(
+            f"PATCH: PASS -- {report['ops_applied']} op(s), "
+            f"total_frames={new_state['total_frames']}, "
+            f"total_duration_sec={new_state['total_duration_sec']}s, "
+            f"audit={report['audit_status']} ({report['audit_errors']} errors, {report['audit_warnings']} warnings)"
+        )
+        print(f"  synced_handoffs: {report['synced_handoffs']}")
+        print(f"  synced_audio_cues: {report['synced_audio_cues']}")
+        print(f"  state_hash: {report['state_hash']}")
+        if html_path.is_file():
+            print(f"  preview: {html_path}")
+        return 0
 
     if args.command == "render":
         ex = _load("render_executor", "pipeline/render_executor.py")

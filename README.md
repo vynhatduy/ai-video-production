@@ -52,6 +52,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Chạy thử tay: `export-comfyui --profile` với ControlNet bật exit 0, workflow 14 node đúng như trên; pre-flight `--check` trên bundle mới: file check pass, chỉ báo lỗi rõ `ComfyUI server chưa bật` (exit 1) vì không có ComfyUI thật. Toàn suite 405 test (404 pass + 1 skip), exit 0 — làm thẳng trên GitHub (gateway moma-dev 502) nhưng chạy test trên bản clone để kiểm chứng.
 - Còn lại: gắn `ControlNetApplyAdvanced` vào Wan I2V có chạy đúng trên ComfyUI thật hay không VẪN CHƯA KIỂM CHỨNG — bắt buộc verify trên ComfyUI thật sau khi merge.
 
+## Phase 7 (core) — đã xong (v1.9.0-alpha.1, 2026-12-07, chưa push)
+
+- Sequence State (`pipeline/schemas/sequence-state.schema.json` + `pipeline/state_manager.py`): hợp nhất `tracks.shots`, `tracks.handoffs`, `tracks.audio_timeline`, `global_locks`, `audit_status` (`state_hash` SHA-256) vào `sequence-state.json`, tự động xuất kèm khi chạy `sequence` / `compose` / `run`.
+- Semantic Patch Engine + Safety Loop (`pipeline/patch_engine.py`): hỗ trợ `update_event_duration`, `update_pose_target`, `update_prop_kinematics`, `apply_theme`, `add_audio_cue`, `move_audio_cue`, `remove_audio_cue`; tự động Handoff Propagation → Audio Re-sync → Physics Audit (`--strict` rollback khi có lỗi vật lý).
+- Subcommand thứ 14: `python3 cli.py patch <sequence-state.json> --ops <patch-ops.json> [--strict]`.
+
 ## Phase 6 — đã xong (v1.8.0, 2026-12-07, chưa push)
 
 - Theme Prompt Pattern Library (`prompt-library/`): JSON Schema `prompt-library/schemas/prompt-pack.schema.json` + 4 bộ prompt mẫu trong `prompt-library/packs/` (`indoor-lifestyle`, `commercial-product`, `dynamic-action`, `cinematic-atmospheric`).
