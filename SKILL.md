@@ -1464,3 +1464,12 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Natural Parser (`prompt-library/natural_parser.py`):** Rule-based NLP parser (`parse_natural_prompt`) mapping Vietnamese/English natural language prompts to one of the 4 theme packs, ordered motion-library templates (`sit_to_stand`, `walk_segment`, `reach_and_grasp`), `character_id`, and `props`.
 - **Script Generator (`prompt-library/script_generator.py`):** `generate_script_from_prompt` assembles a schema-valid `scene-script.json` with continuous `A -> B -> C` coordinates so `scene_composer.py` and `handoff_transformer.py` pass without geometric discontinuities.
 - **CLI Subcommand (`generate`):** `python3 cli.py generate "<prompt>" [--output-dir <dir>] [--scene-id SCENE_050] [--auto-run]` generates `scene-script.json` and, with `--auto-run`, executes `Compose -> Audit -> Blueprint -> Audio -> Preview -> ComfyUI Export -> FFmpeg Mux` end-to-end.
+
+---
+
+## Local Web Studio & JSON-Patch AI Agent (`v2.0.0`)
+
+- **Backend Server (`studio/server.py`):** Stdlib `http.server.ThreadingHTTPServer` exposing `GET /api/state`, `GET /api/preview`, `POST /api/patch` (via `patch_engine.apply_patches_with_safety_loop`), `POST /api/undo`, `POST /api/redo`, `POST /api/chat`, and static files under `studio/static/`.
+- **AI Chat Agent (`studio/chat_agent.py`):** `parse_chat_to_patches` translates natural-language Vietnamese/English edit instructions into structured Domain Patch Operations (`apply_theme`, `update_event_duration`, `update_prop_kinematics`, `update_pose_target`, `remove_audio_cue`).
+- **Web Studio UI (`studio/static/index.html`):** Interactive 3-pane studio with 2D Canvas + Web Audio API preview, Multi-track Timeline (`Shots`, `Motion Phases`, `Audio Cues`), and AI Chatbox with Undo/Redo and live reload.
+- **CLI Subcommand (`studio`):** `python3 cli.py studio <sequence-state.json> [--port 8080]` launches the local studio server.

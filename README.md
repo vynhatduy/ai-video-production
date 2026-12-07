@@ -194,3 +194,11 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 - Unified CLI subcommand thứ 16 `generate`:
   `python3 cli.py generate "Một người đứng dậy, đi tới bàn và cầm cốc, phong cách cinematic" --output-dir composer/output/SCENE_050 --auto-run`
   tự động chạy `Generate -> Compose -> Audit -> Blueprint -> Audio -> Preview -> ComfyUI Export -> FFmpeg Mux` ra `.mp4` có âm thanh.
+
+## Milestone 3 — Local Web Studio & JSON-Patch AI Agent (v2.0.0)
+
+- `studio/server.py`: Local HTTP API server (`GET /api/state`, `GET /api/preview`, `POST /api/patch`, `POST /api/undo`, `POST /api/redo`, `POST /api/chat`).
+- `studio/chat_agent.py`: AI Chat Agent chuyển đổi yêu cầu ngôn ngữ tự nhiên thành `Domain Patch Operations` chạy qua Safety Loop (`Patch -> Handoff -> Audit -> Audio`).
+- `studio/static/index.html`: Giao diện Web Studio 3 khu vực (2D Canvas/Preview, Multi-track Timeline, AI Chatbox).
+- Unified CLI subcommand thứ 17 `studio`:
+  `python3 cli.py studio <sequence-state.json> [--port 8080]`
