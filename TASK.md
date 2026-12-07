@@ -303,3 +303,12 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - `install_packages` ghi manifest `installed` ngay cả khi `pip install` trả lỗi (chưa kiểm tra returncode) — cần verify lại bằng `--scan` sau khi cài thật.
 - Torch trên Apple Silicon dùng profile CPU (chưa kiểm chứng MPS thật); `--install` chưa có cờ `--yes` cho chạy không tương tác.
 - Lưu ý mở cũ còn nguyên: gắn `ControlNetApplyAdvanced` vào Wan I2V chưa kiểm chứng trên ComfyUI thật; `--timeout` của `render` chưa nối vào client live; `--live` chưa từng chạy thật; test `render` ghi đè `pipeline/output/render-report.json` mỗi lần chạy suite (khôi phục bằng `git checkout` trước commit); frame AI thật chưa kiểm chứng; frame kích thước lẻ sẽ lỗi ffmpeg exit 4.
+
+## Patch v1.7.1 — Phát hiện hệ điều hành (XONG, 2026-12-01, VERSION 1.7.1)
+
+### Phát hiện OS + hành vi theo OS [x]
+- `detect_os` (system/machine inject được, os-release chỉ đọc trên Linux): Linux (distro/version), macOS, Windows, hệ lạ → `unknown`; `venv_python_path` (bin/python vs Scripts/python.exe); `ffmpeg_install_hint` theo distro (apt/dnf/pacman/zypper/brew/winget); `select_profile` ép CPU trên macOS (kể cả `--force-gpu`) + `note`; `detect_hardware` bỏ qua probe GPU trên macOS; cờ `--os` (+ `--os=`) giả lập, sai → exit 2; manifest ghi thêm `os`; `.gitignore` thêm `.install-manifest.json`; wrapper `install.bat` / `uninstall.bat` mới.
+- Chạy thử tay: `--scan` trên server exit 0, dòng `He dieu hanh: Linux (Linux Mint 22.3, x86_64)`; `--scan --os windows` → `Windows (x86_64)`; `--scan --os macos` → `macOS (x86_64)`.
+- Test: 21 test mới, TDD đỏ → xanh (RED: 18 lỗi AttributeError `detect_os` + 2 fail; GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
+- SKILL.md §21, README.md (mục Patch v1.7.1 + `scripts/` trong cấu trúc), CHANGELOG.md (mục Patch v1.7.1), TASK.md (mục này), VERSION 1.7.0 → 1.7.1.
+- Branch `muse/os-detection-setup` từ `ae8cb7e` (main sau merge PR #3 + PR #4); commit: test RED, implement GREEN, docs (xem `git log`).

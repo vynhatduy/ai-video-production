@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trinh quan ly moi truong & cai dat — v1.7.0.
+"""Trinh quan ly moi truong & cai dat — v1.7.1.
 
 Chi dung thu vien chuan Python (sys, os, shutil, subprocess, json,
 pathlib, platform, re, datetime) de chay duoc ngay tren may moi
@@ -13,6 +13,7 @@ Che do:
   --uninstall doc manifest + quet thuc te, hoi xac nhan, go sach
               roi quet lai
   --force-cpu / --force-gpu  ghi de profile phan cung
+  --os <linux|macos|windows> gia lap OS khac (mac dinh tu phat hien)
 
 Exit code: 0 ok, 1 loi nghiep vu, 2 sai cach dung / thieu file.
 """
@@ -62,6 +63,101 @@ SYSTEM_TOOLS = [
     ("ffprobe", ["-version"]),
 ]
 
+_OS_SYSTEM_MAP = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}
+_OS_DISPLAY = {"linux": "Linux", "macos": "macOS", "windows": "Windows"}
+_OS_OVERRIDE = {"linux": "Linux", "macos": "Darwin", "windows": "Windows"}
+_FFMPEG_BY_DISTRO_ID = {
+    "ubuntu": "sudo apt install ffmpeg",
+    "debian": "sudo apt install ffmpeg",
+    "linuxmint": "sudo apt install ffmpeg",
+    "pop": "sudo apt install ffmpeg",
+    "fedora": "sudo dnf install ffmpeg",
+    "rhel": "sudo dnf install ffmpeg",
+    "centos": "sudo dnf install ffmpeg",
+    "rocky": "sudo dnf install ffmpeg",
+    "almalinux": "sudo dnf install ffmpeg",
+    "arch": "sudo pacman -S ffmpeg",
+    "manjaro": "sudo pacman -S ffmpeg",
+    "opensuse-leap": "sudo zypper install ffmpeg",
+    "opensuse-tumbleweed": "sudo zypper install ffmpeg",
+    "sles": "sudo zypper install ffmpeg",
+}
+
+
+def _parse_os_release(text):
+    """Parse /etc/os-release thanh dict (bo dau nhay)."""
+    fields = {}
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        fields[key.strip()] = value.strip().strip('"').strip("'")
+    return fields
+
+
+def detect_os(system=None, machine=None,
+              os_release_path="/etc/os-release", os_release_text=None):
+    """Phat hien he dieu hanh + distro (Linux) + kien truc.
+
+    Tra dict {"system", "os": "linux"|"macos"|"windows"|"unknown",
+              "distro", "distro_id", "distro_version", "machine",
+              "display"}. Tham so system/machine/os_release_text de
+    test/gia lap; mac dinh doc tu may that.
+    """
+    system = system if system is not None else platform.system()
+    machine = machine if machine is not None else platform.machine()
+    os_key = _OS_SYSTEM_MAP.get(system, "unknown")
+    distro = distro_id = distro_version = None
+    if os_key == "linux":
+        text = os_release_text
+        if text is None:
+            try:
+                text = Path(os_release_path).read_text()
+            except OSError:
+                text = ""
+        fields = _parse_os_release(text)
+        distro = fields.get("NAME") or None
+        distro_id = (fields.get("ID") or "").lower() or None
+        distro_version = fields.get("VERSION_ID") or None
+    display_name = _OS_DISPLAY.get(os_key, system)
+    detail = f"{distro} {distro_version}".strip() if distro else ""
+    if detail:
+        display = f"{display_name} ({detail}, {machine})"
+    else:
+        display = f"{display_name} ({machine})"
+    return {"system": system, "os": os_key, "distro": distro,
+            "distro_id": distro_id, "distro_version": distro_version,
+            "machine": machine, "display": display}
+
+
+def ffmpeg_install_hint(os_info):
+    """Goi y lenh cai ffmpeg theo OS/distro."""
+    os_info = os_info or detect_os()
+    key = os_info.get("os")
+    if key == "windows":
+        return "winget install ffmpeg"
+    if key == "macos":
+        return "brew install ffmpeg"
+    if key == "linux":
+        hint = _FFMPEG_BY_DISTRO_ID.get(os_info.get("distro_id") or "")
+        if hint:
+            return hint
+    return ("cai ffmpeg bang trinh quan ly goi cua he dieu hanh "
+            "(apt / dnf / pacman / brew / winget)")
+
+
+def venv_python_path(project_root, os_info=None):
+    """Duong dan python cua .venv theo OS.
+
+    Linux/macOS: .venv/bin/python; Windows: .venv/Scripts/python.exe.
+    """
+    os_info = os_info or detect_os()
+    root = Path(project_root)
+    if os_info.get("os") == "windows":
+        return root / VENV_DIR / "Scripts" / "python.exe"
+    return root / VENV_DIR / "bin" / "python"
+
 
 def _run(cmd, **kwargs):
     """Runner mac dinh: subprocess.run, tra CompletedProcess.
@@ -76,39 +172,44 @@ def _run(cmd, **kwargs):
         return subprocess.CompletedProcess(cmd, 1, "", str(exc))
 
 
-def _venv_python(project_root):
+def _venv_python(project_root, os_info=None):
     """Tra duong dan python cua .venv neu ton tai that, nguoc lai None."""
-    candidate = Path(project_root) / VENV_DIR / "bin" / "python"
+    candidate = venv_python_path(project_root, os_info)
     return str(candidate) if candidate.is_file() else None
 
 
-def detect_hardware(run_cmd=_run, system=None, machine=None):
+def detect_hardware(run_cmd=_run, system=None, machine=None, os_info=None):
     """Phat hien phan cung: nvidia > amd > mps > cpu.
 
     Tra dict {"kind": "nvidia"|"amd"|"mps"|"cpu",
               "cuda_version": str|None, "detail": str}.
+    Chi probe nvidia-smi/rocm-smi tren Linux/Windows; macOS dung MPS.
     """
+    if os_info is not None:
+        system = os_info.get("system", system)
+        machine = os_info.get("machine", machine)
     system = system if system is not None else platform.system()
     machine = machine if machine is not None else platform.machine()
 
-    result = run_cmd(["nvidia-smi"])
-    if result.returncode == 0 and "NVIDIA-SMI" in (result.stdout or ""):
-        match = re.search(r"CUDA Version:\s*([0-9.]+)", result.stdout)
-        return {
-            "kind": "nvidia",
-            "cuda_version": match.group(1) if match else None,
-            "detail": (result.stdout or "").strip().splitlines()[0]
-            if result.stdout else "nvidia-smi",
-        }
+    if system != "Darwin":
+        result = run_cmd(["nvidia-smi"])
+        if result.returncode == 0 and "NVIDIA-SMI" in (result.stdout or ""):
+            match = re.search(r"CUDA Version:\s*([0-9.]+)", result.stdout)
+            return {
+                "kind": "nvidia",
+                "cuda_version": match.group(1) if match else None,
+                "detail": (result.stdout or "").strip().splitlines()[0]
+                if result.stdout else "nvidia-smi",
+            }
 
-    result = run_cmd(["rocm-smi", "--showdriverversion"])
-    if result.returncode == 0:
-        return {
-            "kind": "amd",
-            "cuda_version": None,
-            "detail": (result.stdout or "").strip().splitlines()[0]
-            if result.stdout else "rocm-smi",
-        }
+        result = run_cmd(["rocm-smi", "--showdriverversion"])
+        if result.returncode == 0:
+            return {
+                "kind": "amd",
+                "cuda_version": None,
+                "detail": (result.stdout or "").strip().splitlines()[0]
+                if result.stdout else "rocm-smi",
+            }
 
     if system == "Darwin" and machine == "arm64":
         return {"kind": "mps", "cuda_version": None,
@@ -165,14 +266,24 @@ def scan_packages(python_exe, hardware_kind="cpu", run_cmd=_run):
     return packages
 
 
-def select_profile(hardware, force=None):
-    """Chon profile cai dat theo phan cung (force ghi de).
+def select_profile(hardware, force=None, os_info=None):
+    """Chon profile cai dat theo phan cung + OS (force ghi de).
+
+    macOS khong co wheel CUDA nen luon ep ban CPU (ke ca khi
+    --force-gpu), ghi ro ly do trong "note".
 
     Tra {"variant": "gpu"|"cpu", "torch_index_url": str,
-         "packages": [{"name","spec","variant"}]}.
+         "packages": [{"name","spec","variant"}], "note": str|None}.
     """
+    os_info = os_info or detect_os()
     kind = hardware.get("kind", "cpu")
-    variant = force or ("gpu" if kind == "nvidia" else "cpu")
+    note = None
+    if os_info.get("os") == "macos":
+        variant = "cpu"
+        note = ("macOS khong co wheel CUDA — dung ban CPU "
+                "(MPS neu co, khong dung cu121)")
+    else:
+        variant = force or ("gpu" if kind == "nvidia" else "cpu")
     torch_index_url = GPU_INDEX_URL if variant == "gpu" else CPU_INDEX_URL
     packages = []
     for name in CORE_PACKAGES:
@@ -182,7 +293,7 @@ def select_profile(hardware, force=None):
             "variant": variant if name in TORCH_FAMILY else "any",
         })
     return {"variant": variant, "torch_index_url": torch_index_url,
-            "packages": packages}
+            "packages": packages, "note": note}
 
 
 def build_install_plan(profile, scanned):
@@ -201,13 +312,14 @@ def build_install_plan(profile, scanned):
     return plan
 
 
-def ensure_venv(project_root, python_exe, input_fn=input, run_cmd=_run):
+def ensure_venv(project_root, python_exe, input_fn=input, run_cmd=_run,
+                os_info=None):
     """Dam bao co .venv; hoi xac nhan truoc khi tao moi.
 
     Tra duong dan python se dung de cai goi.
     """
     root = Path(project_root)
-    existing = _venv_python(root)
+    existing = _venv_python(root, os_info)
     if existing:
         return existing
     venv_path = root / VENV_DIR
@@ -215,7 +327,7 @@ def ensure_venv(project_root, python_exe, input_fn=input, run_cmd=_run):
         f"Tao moi truong ao .venv tai {venv_path}? [y/N]: ")
     if str(answer).strip().lower() == "y":
         run_cmd([python_exe, "-m", "venv", str(venv_path)])
-        return str(venv_path / "bin" / "python")
+        return str(venv_python_path(root, os_info))
     return python_exe
 
 
@@ -228,7 +340,8 @@ def _pip_install_cmd(python_exe, pkg, torch_index_url=None):
 
 def install_packages(plan, python_exe, manifest_path,
                      input_fn=input, run_cmd=_run,
-                     torch_index_url=None, venv_created_by_script=False):
+                     torch_index_url=None, venv_created_by_script=False,
+                     os_info=None):
     """Cai tung goi trong plan, hoi y/n rieng tung goi.
 
     Goí da cai san: ghi "pre_existing", khong hoi, khong cai lai.
@@ -252,6 +365,7 @@ def install_packages(plan, python_exe, manifest_path,
         manifest.get("venv_created_by_script", False)
         or venv_created_by_script)
     manifest["installed_at"] = datetime.datetime.now().isoformat()
+    manifest["os"] = (os_info or detect_os())["os"]
 
     entries = []
     for pkg in plan:
@@ -288,15 +402,16 @@ def install_packages(plan, python_exe, manifest_path,
     return entries
 
 
-def scan(project_root, run_cmd=_run, out=None):
+def scan(project_root, run_cmd=_run, out=None, os_info=None):
     """Quet toan bo trang thai, in bao cao, tra report dict."""
     out = out if out is not None else sys.stdout
     root = Path(project_root)
-    hardware = detect_hardware(run_cmd=run_cmd)
+    os_info = os_info or detect_os()
+    hardware = detect_hardware(run_cmd=run_cmd, os_info=os_info)
     tools = {}
     for name, args in SYSTEM_TOOLS:
         tools[name] = probe_tool(name, args, run_cmd=run_cmd)
-    python_exe = _venv_python(root) or "python3"
+    python_exe = _venv_python(root, os_info) or "python3"
     packages = scan_packages(python_exe, hardware["kind"],
                              run_cmd=run_cmd)
     local = {
@@ -307,9 +422,10 @@ def scan(project_root, run_cmd=_run, out=None):
     }
     report = {"hardware": hardware, "tools": tools,
               "packages": packages, "local": local,
-              "python_exe": python_exe}
+              "python_exe": python_exe, "os": os_info}
 
     print("=== SCAN ===", file=out)
+    print(f"He dieu hanh: {os_info['display']}", file=out)
     print(f"Phan cung: {hardware['kind']}"
           + (f" (CUDA {hardware['cuda_version']})"
              if hardware.get("cuda_version") else "")
@@ -319,6 +435,9 @@ def scan(project_root, run_cmd=_run, out=None):
         state = f"[OK - {tool['version']}]" if tool["available"] \
             else "[MISSING]"
         print(f"  {name}: {state}", file=out)
+    if not tools["ffmpeg"]["available"]:
+        print(f"  Goi y cai ffmpeg: {ffmpeg_install_hint(os_info)}",
+              file=out)
     for pkg in packages:
         if pkg["status"] == "installed":
             state = f"[INSTALLED - {pkg['version']}]"
@@ -336,7 +455,8 @@ def scan(project_root, run_cmd=_run, out=None):
     return report
 
 
-def do_uninstall(project_root, input_fn=input, run_cmd=_run, out=None):
+def do_uninstall(project_root, input_fn=input, run_cmd=_run, out=None,
+                 os_info=None):
     """Go cai dat theo manifest. Tra exit code."""
     out = out if out is not None else sys.stdout
     root = Path(project_root)
@@ -382,14 +502,15 @@ def do_uninstall(project_root, input_fn=input, run_cmd=_run, out=None):
     print(f"Da xoa {manifest_path}.", file=out)
 
     print("Quet lai sau khi go:", file=out)
-    scan(root, run_cmd=run_cmd, out=out)
+    scan(root, run_cmd=run_cmd, out=out, os_info=os_info)
     return 0
 
 
 def _usage(out):
     print("Dung: python3 scripts/setup_env.py "
           "[--scan|--install|--uninstall] "
-          "[--force-cpu|--force-gpu]", file=out)
+          "[--force-cpu|--force-gpu] "
+          "[--os <linux|macos|windows>]", file=out)
 
 
 def main(argv=None, project_root=None, run_cmd=_run,
@@ -402,7 +523,10 @@ def main(argv=None, project_root=None, run_cmd=_run,
 
     mode = "scan"
     force = None
-    for arg in argv:
+    os_override = None
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
         if arg == "--scan":
             mode = "scan"
         elif arg == "--install":
@@ -413,23 +537,47 @@ def main(argv=None, project_root=None, run_cmd=_run,
             force = "cpu"
         elif arg == "--force-gpu":
             force = "gpu"
+        elif arg == "--os":
+            if i + 1 >= len(argv):
+                print("Thieu gia tri cho --os (linux|macos|windows)",
+                      file=out)
+                _usage(out)
+                return 2
+            i += 1
+            os_override = argv[i]
+        elif arg.startswith("--os="):
+            os_override = arg[len("--os="):]
         else:
             print(f"Tham so khong ro: {arg}", file=out)
             _usage(out)
             return 2
+        i += 1
+
+    os_info = None
+    if os_override is not None:
+        if os_override not in _OS_OVERRIDE:
+            print(f"He dieu hanh khong ro: {os_override} "
+                  "(linux|macos|windows)", file=out)
+            _usage(out)
+            return 2
+        os_info = detect_os(system=_OS_OVERRIDE[os_override])
 
     # Moi lan chay deu quet lai toan bo tu dau.
-    report = scan(root, run_cmd=run_cmd, out=out)
+    report = scan(root, run_cmd=run_cmd, out=out, os_info=os_info)
     if mode == "scan":
         return 0
 
     if mode == "install":
-        profile = select_profile(report["hardware"], force=force)
+        profile = select_profile(report["hardware"], force=force,
+                                 os_info=report["os"])
         print(f"Profile cai dat: {profile['variant']} "
               f"(torch index: {profile['torch_index_url']})", file=out)
+        if profile.get("note"):
+            print(f"Luu y: {profile['note']}", file=out)
         venv_existed_before = (root / VENV_DIR).exists()
         python_exe = ensure_venv(root, report["python_exe"],
-                                 input_fn=input_fn, run_cmd=run_cmd)
+                                 input_fn=input_fn, run_cmd=run_cmd,
+                                 os_info=report["os"])
         venv_created = (not venv_existed_before
                         and (root / VENV_DIR).exists())
         scanned = scan_packages(python_exe,
@@ -439,13 +587,14 @@ def main(argv=None, project_root=None, run_cmd=_run,
         install_packages(plan, python_exe, root / MANIFEST_NAME,
                          input_fn=input_fn, run_cmd=run_cmd,
                          torch_index_url=profile["torch_index_url"],
-                         venv_created_by_script=venv_created)
+                         venv_created_by_script=venv_created,
+                         os_info=report["os"])
         print("Hoan tat cai dat. Xem chi tiet trong "
               f"{MANIFEST_NAME}.", file=out)
         return 0
 
     return do_uninstall(root, input_fn=input_fn, run_cmd=run_cmd,
-                        out=out)
+                        out=out, os_info=report["os"])
 
 
 if __name__ == "__main__":

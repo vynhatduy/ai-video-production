@@ -88,6 +88,22 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Toàn suite 431 test (430 pass + 1 skip), tăng từ 405 (+26 test mới `scripts/tests/test_setup_env.py`), exit 0.
 - Còn lại: `install_packages` ghi manifest `installed` ngay cả khi `pip install` trả lỗi (chưa kiểm tra returncode — cần verify lại bằng `--scan` sau khi cài thật); torch trên Apple Silicon dùng profile CPU (chưa kiểm chứng MPS thật); `--install` chưa có cờ `--yes` cho chạy không tương tác (test dùng `input_fn` inject).
 
+## Patch v1.7.1 — phát hiện hệ điều hành (OS detection, 2026-12-01)
+
+- `scripts/setup_env.py` tự phát hiện OS (`detect_os`: `platform.system()` + `/etc/os-release` trên Linux → distro/version, kèm kiến trúc `platform.machine()`); `--scan` in dòng `He dieu hanh: Linux (Linux Mint 22.3, x86_64)` (server thật).
+- Hành vi theo OS:
+
+  | | Linux | macOS | Windows |
+  |---|---|---|---|
+  | Python của `.venv` | `.venv/bin/python` | `.venv/bin/python` | `.venv\Scripts\python.exe` |
+  | Torch GPU | cu121 khi có NVIDIA | không có wheel CUDA → ép CPU (kể cả `--force-gpu`), ghi rõ lý do | cu121 khi có NVIDIA |
+  | Gợi ý cài ffmpeg khi thiếu | `sudo apt install ffmpeg` (Debian/Ubuntu), `dnf` (Fedora), `pacman` (Arch), `zypper` (openSUSE) | `brew install ffmpeg` | `winget install ffmpeg` |
+  | Probe GPU | `nvidia-smi` / `rocm-smi` | bỏ qua, dùng MPS (Apple Silicon) | `nvidia-smi` / `rocm-smi` |
+  | Wrapper | `install.sh` / `uninstall.sh` | `install.sh` / `uninstall.sh` | `install.bat` / `uninstall.bat` (mới) |
+
+- Cờ `--os <linux|macos|windows>` để giả lập OS khác khi test (mặc định tự phát hiện); `--os` sai → exit 2. Manifest `.install-manifest.json` ghi thêm trường `os` (để uninstall/scan sau này biết manifest này từ OS nào); `.install-manifest.json` đã thêm vào `.gitignore` (file nhật ký riêng từng máy, không commit).
+- 21 test mới (tổng `scripts/tests/test_setup_env.py` 47 test): detect OS/distro (Ubuntu 22.04, macOS arm64, Windows AMD64, hệ lạ → `unknown`), đường dẫn venv theo OS, gợi ý ffmpeg theo distro, macOS ép CPU dù `--force-gpu`, macOS bỏ qua probe GPU, scan in đúng dòng OS + gợi ý ffmpeg, `--os` ghi đè/sai, manifest ghi đúng `os`. Toàn suite 452 test (451 pass + 1 skip), exit 0.
+
 ## Dựng video cục bộ: xem trước rồi mới render (FFmpeg, không gọi API cloud)
 
 ```bash
@@ -165,7 +181,7 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 
 - `asset-management/`, `continuity/`, `generation/`, `motion-blueprint/`, `post-production/`, `quality-control/`, `shot-system/`, `templates/`, `workflows/` — xem chi tiết trong `CLAUDE.md`.
 - `motion-blueprint/` gồm: `schemas/`, `examples/`, `motion/`, `physics/`, `pose/`, `validation/`.
-- `scripts/` gồm: `setup_env.py` (quét/cài/gỡ môi trường, v1.7.0) + `tests/test_setup_env.py`.
+- `scripts/` gồm: `setup_env.py` (quét/cài/gỡ môi trường + phát hiện OS, v1.7.1) + `tests/test_setup_env.py`; wrapper `install.sh` / `uninstall.sh` (Unix) và `install.bat` / `uninstall.bat` (Windows).
 
 ## Quy tắc làm việc
 

@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Patch v1.7.1 — OS detection (2026-12-01, VERSION 1.7.1)
+
+#### Added
+- Phát hiện hệ điều hành trong `scripts/setup_env.py` (`detect_os`, stdlib thuần): `platform.system()` → Linux/macOS/Windows/unknown; Linux đọc thêm `/etc/os-release` (distro + version); kèm kiến trúc `platform.machine()`; `--scan` in dòng `He dieu hanh: Linux (Linux Mint 22.3, x86_64)` (server thật) và đưa `os` vào report dict.
+- Hành vi theo OS: đường dẫn python của `.venv` (`.venv/bin/python` trên Linux/macOS, `.venv/Scripts/python.exe` trên Windows); Torch CUDA (`cu121`) chỉ trên Linux/Windows có GPU NVIDIA — macOS không có wheel CUDA nên luôn ép CPU kể cả `--force-gpu`, ghi rõ lý do trong `note` của profile; `detect_hardware` bỏ qua probe `nvidia-smi`/`rocm-smi` trên macOS (đi thẳng MPS).
+- Gợi ý cài ffmpeg khi `--scan` thấy thiếu, theo OS/distro: `sudo apt install ffmpeg` (Debian/Ubuntu), `sudo dnf install ffmpeg` (Fedora), `sudo pacman -S ffmpeg` (Arch), `sudo zypper install ffmpeg` (openSUSE), `brew install ffmpeg` (macOS), `winget install ffmpeg` (Windows).
+- Cờ `--os <linux|macos|windows>` (hoặc `--os=<...>`) để giả lập OS khác khi test; giá trị lạ → exit 2. `.install-manifest.json` ghi thêm trường `os` lúc cài; file này đã thêm vào `.gitignore`.
+- Wrapper Windows `install.bat` / `uninstall.bat` gọi `python scripts\setup_env.py --install|--uninstall %*`.
+- 21 test mới (tổng `scripts/tests/test_setup_env.py` 47 test, TDD đỏ → xanh). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 ### Phase 7 — Audio Timeline Synthesis, HTML Web Audio Preview & FFmpeg Audio Mux (2026-12-07, VERSION 1.9.0)
 
 #### Added
