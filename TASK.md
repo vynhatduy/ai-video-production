@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/dynamic-lora-injection`
+
+Task hiện tại (v2.3.0): Triển khai Dynamic LoRA Injection & Identity Lock: `generation-adapter/asset_registry.py` + `generation-adapter/examples/asset_registry.json` (`AssetRegistry.get_lora_config`), chèn chuỗi node `LoraLoader` (`"20"`, `"21"`, ...) và `trigger_word` trong `comfyui_exporter.py` từ `global_locks.characters` (`sequence-state.json`), kiểm tra LoRA qua `GET /object_info` trong `run_comfyui_batch.py --check`, và tích hợp `--asset-registry` vào `cli.py export-comfyui` / `cli.py run`.
+
+---
+
 # TASK.md — Branch `muse/video-controlnet-batch`
 
 Task hiện tại (v2.2.0): Triển khai Full Video ControlNet (Frame-by-Frame Guidance): nâng cấp `comfyui_exporter.py` dùng `VHS_LoadImages` nạp toàn bộ chuỗi `conditioning/<shot_id>/cond_%04d.png` (`frame_load_cap=frame_count`), thêm `controlnet_batch_mode` (`"directory"` | `"single"`) vào `comfyui_profile.py` & `default.comfyui-profile.json`, và bổ sung kiểm tra `GET /object_info` cho `VHS_LoadImages` trong `run_comfyui_batch.py --check`.

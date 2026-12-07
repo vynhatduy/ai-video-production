@@ -166,12 +166,20 @@ def build_parser() -> argparse.ArgumentParser:
                     help="ghi de bundle da ton tai (mac dinh: bao loi neu thu muc dich khong rong)")
     ec.add_argument("--profile", default=None,
                     help="duong dan file .comfyui-profile.json (mac dinh: gia tri Phase 3)")
+    ec.add_argument("--asset-registry",
+                    default=str(REPO / "generation-adapter" / "examples" / "asset_registry.json"),
+                    help="duong dan file asset_registry.json de inject LoRA (mac dinh: generation-adapter/examples/asset_registry.json)")
+    ec.add_argument("--sequence-state", default=None,
+                    help="duong dan file sequence-state.json (mac dinh: tu dong tim canh manifest)")
 
     rn = sub.add_parser("run", help="mot lenh: compose -> preview HTML -> export-comfyui (khong goi ComfyUI API, khong render-ffmpeg)")
     rn.add_argument("script", help="scene-script JSON (composer/examples/*.script.json)")
     rn.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
     rn.add_argument("--profile", default=None,
                     help="duong dan file .comfyui-profile.json cho buoc export-comfyui (mac dinh: gia tri Phase 3)")
+    rn.add_argument("--asset-registry",
+                    default=str(REPO / "generation-adapter" / "examples" / "asset_registry.json"),
+                    help="duong dan file asset_registry.json de inject LoRA (mac dinh: generation-adapter/examples/asset_registry.json)")
     rn.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
 
     pp = sub.add_parser("prompt-pack", help="quan ly va khoi tao theme prompt packs (prompt-library)")
@@ -282,7 +290,9 @@ def _resolve_cli_profile(profile_arg):
 
 def _export_comfyui(manifest: Path, out_dir: Path,
                     overwrite: bool = False,
-                    profile=None) -> tuple[int, dict | None]:
+                    profile=None,
+                    asset_registry=None,
+                    sequence_state=None) -> tuple[int, dict | None]:
     """Goi comfyui_exporter.export_comfyui_bundle (nap theo duong dan
     file, giong _load).
 
@@ -310,7 +320,9 @@ def _export_comfyui(manifest: Path, out_dir: Path,
         return 2, None
     try:
         summary = export_fn(manifest, out_dir, overwrite=overwrite,
-                            profile=resolved_profile)
+                            profile=resolved_profile,
+                            asset_registry=asset_registry,
+                            sequence_state=sequence_state)
     except (OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2, None
@@ -338,7 +350,8 @@ def _print_export_ok(out_dir: Path, summary: dict | None) -> None:
         print(f"Luu y: {warning}", file=sys.stderr)
 
 
-def _execute_run_pipeline(src: Path, out_dir: Path, profile=None, theme=None) -> int:
+def _execute_run_pipeline(src: Path, out_dir: Path, profile=None, theme=None,
+                          asset_registry=None) -> int:
     """Shared compose -> audio -> preview -> export-comfyui pipeline."""
     comp = _load("scene_composer", "composer/scene_composer.py")
     resolved_profile, profile_err = _resolve_cli_profile(profile)
@@ -386,7 +399,9 @@ def _execute_run_pipeline(src: Path, out_dir: Path, profile=None, theme=None) ->
     bundle_dir = out_dir / "comfyui-bundle"
     code, summary = _export_comfyui(manifest_path, bundle_dir,
                                     overwrite=True,
-                                    profile=resolved_profile)
+                                    profile=resolved_profile,
+                                    asset_registry=asset_registry,
+                                    sequence_state=state_path if state_path.is_file() else None)
     if code != 0:
         return code
     _print_export_ok(bundle_dir, summary)
@@ -567,7 +582,9 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
                    else _default_export_output_dir(manifest))
         code, summary = _export_comfyui(manifest, out_dir,
                                         overwrite=args.overwrite,
-                                        profile=args.profile)
+                                        profile=args.profile,
+                                        asset_registry=args.asset_registry,
+                                        sequence_state=args.sequence_state)
         if code != 0:
             return code
         _print_export_ok(out_dir, summary)
@@ -592,7 +609,9 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             return 2
         out_dir = (Path(args.output_dir) if args.output_dir
                    else _default_run_output_dir(script_data))
-        code = _execute_run_pipeline(src, out_dir, profile=args.profile, theme=args.theme)
+        code = _execute_run_pipeline(src, out_dir, profile=args.profile,
+                                     theme=args.theme,
+                                     asset_registry=args.asset_registry)
         if code != 0:
             return code
         manifest_path = out_dir / "sequence-manifest.json"

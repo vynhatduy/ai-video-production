@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Tests for generation-adapter/asset_registry.py (TDD)."""
+
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+MODULE_PATH = REPO_ROOT / "generation-adapter" / "asset_registry.py"
+EXAMPLE_REGISTRY_PATH = (
+    REPO_ROOT / "generation-adapter" / "examples" / "asset_registry.json"
+)
+
+
+def _load_module():
+    spec = importlib.util.spec_from_file_location("asset_registry", MODULE_PATH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TestAssetRegistry(unittest.TestCase):
+    def test_example_registry_exists_and_loads(self):
+        mod = _load_module()
+        self.assertTrue(EXAMPLE_REGISTRY_PATH.is_file())
+        reg = mod.load_asset_registry(EXAMPLE_REGISTRY_PATH)
+        self.assertIn("CHAR_PROTAGONIST_01", reg)
+        entry = reg["CHAR_PROTAGONIST_01"]
+        self.assertEqual(entry["type"], "lora")
+        self.assertEqual(entry["filename"], "protagonist_v1.safetensors")
+        self.assertAlmostEqual(entry["strength_model"], 0.85)
+        self.assertAlmostEqual(entry["strength_clip"], 0.85)
+        self.assertEqual(entry["trigger_word"], "1boy, protagonist in standard suit")
+
+    def test_load_default_registry(self):
+        mod = _load_module()
+        reg = mod.load_asset_registry()
+        self.assertIn("CHAR_PROTAGONIST_01", reg)
+
+    def test_load_missing_explicit_path_raises(self):
+        mod = _load_module()
+        with self.assertRaises(FileNotFoundError):
+            mod.load_asset_registry("/tmp/does_not_exist_registry_xyz.json")
+
+    def test_validate_invalid_schema_raises(self):
+        mod = _load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.json"
+            bad.write_text(json.dumps({"CHAR_A": {"type": "lora"}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                mod.load_asset_registry(bad)
+
+            bad_root = Path(tmp) / "bad_root.json"
+            bad_root.write_text(json.dumps([1, 2, 3]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                mod.load_asset_registry(bad_root)
+
+            bad_strength = Path(tmp) / "bad_strength.json"
+            bad_strength.write_text(
+                json.dumps({
+                    "CHAR_A": {
+                        "type": "lora",
+                        "filename": "a.safetensors",
+                        "strength_model": "high",
+                    }
+                }),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                mod.load_asset_registry(bad_strength)
+
+    def test_extract_character_ids_handles_dicts_and_strings(self):
+        mod = _load_module()
+        chars = [
+            {"character_id": "CHAR_PROTAGONIST_01", "role": "primary"},
+            "CHAR_COMPANION_02",
+            {"character_id": "CHAR_PROTAGONIST_01", "role": "duplicate"},
+            {"role": "missing_id"},
+            "",
+        ]
+        self.assertEqual(
+            mod.extract_character_ids(chars),
+            ["CHAR_PROTAGONIST_01", "CHAR_COMPANION_02"],
+        )
+        self.assertEqual(mod.extract_character_ids(None), [])
+
+    def test_resolve_character_loras_preserves_order_and_skips_unknown(self):
+        mod = _load_module()
+        registry = {
+            "CHAR_A": {
+                "type": "lora",
+                "filename": "a.safetensors",
+                "strength_model": 0.8,
+                "strength_clip": 0.75,
+                "trigger_word": "char_a",
+            },
+            "CHAR_B": {
+                "type": "lora",
+                "filename": "b.safetensors",
+                "strength_model": 0.6,
+                "strength_clip": 0.6,
+                "trigger_word": "char_b",
+            },
+            "CHAR_OTHER": {
+                "type": "embedding",
+                "filename": "c.pt",
+            },
+        }
+        chars = [
+            {"character_id": "CHAR_B"},
+            {"character_id": "CHAR_UNKNOWN"},
+            {"character_id": "CHAR_OTHER"},
+            "CHAR_A",
+        ]
+        loras = mod.resolve_character_loras(chars, registry)
+        self.assertEqual(len(loras), 2)
+        self.assertEqual(loras[0]["character_id"], "CHAR_B")
+        self.assertEqual(loras[0]["filename"], "b.safetensors")
+        self.assertEqual(loras[1]["character_id"], "CHAR_A")
+        self.assertEqual(loras[1]["filename"], "a.safetensors")
+
+    def test_load_characters_from_state(self):
+        mod = _load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "sequence-state.json"
+            state_path.write_text(
+                json.dumps({
+                    "schema_version": "1.0",
+                    "global_locks": {
+                        "characters": [
+                            {"character_id": "CHAR_PROTAGONIST_01", "role": "primary"}
+                        ],
+                        "environment_id": "ENV_01",
+                        "lighting_preset": None,
+                    },
+                }),
+                encoding="utf-8",
+            )
+            chars = mod.load_characters_from_state(state_path)
+            self.assertEqual(len(chars), 1)
+            self.assertEqual(chars[0]["character_id"], "CHAR_PROTAGONIST_01")
+
+    def test_asset_registry_class_get_lora_config(self):
+        mod = _load_module()
+        registry = mod.AssetRegistry.from_file(EXAMPLE_REGISTRY_PATH)
+        cfg = registry.get_lora_config("CHAR_PROTAGONIST_01")
+        self.assertIsNotNone(cfg)
+        self.assertEqual(cfg["filename"], "protagonist_v1.safetensors")
+        self.assertAlmostEqual(cfg["strength_model"], 0.85)
+        self.assertAlmostEqual(cfg["strength_clip"], 0.85)
+        self.assertEqual(cfg["trigger_word"], "1boy, protagonist in standard suit")
+        # Safe fallback when character_id is missing or unknown
+        self.assertIsNone(registry.get_lora_config("CHAR_UNKNOWN_99"))
+        self.assertIsNone(registry.get_lora_config(""))
+        # Resolve list of characters via class
+        loras = registry.resolve_characters([
+            {"character_id": "CHAR_PROTAGONIST_01"},
+            {"character_id": "CHAR_UNKNOWN_99"},
+        ])
+        self.assertEqual(len(loras), 1)
+        self.assertEqual(loras[0]["character_id"], "CHAR_PROTAGONIST_01")
+
+
+if __name__ == "__main__":
+    unittest.main()
+

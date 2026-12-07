@@ -1,0 +1,10 @@
+{
+  "CHAR_PROTAGONIST_01": {
+    "type": "lora",
+    "filename": "protagonist_v1.safetensors",
+    "strength_model": 0.85,
+    "strength_clip": 0.85,
+    "trigger_word": "1boy, protagonist in standard suit"
+  }
+}
+

@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### v2.3.0 — Dynamic LoRA Injection & Identity Lock (2026-12-07, VERSION 2.3.0)
+
+#### Added & Changed
+- `generation-adapter/asset_registry.py` & `generation-adapter/examples/asset_registry.json`: Khởi tạo `AssetRegistry` (hàm `get_lora_config(character_id)`, `resolve_characters()`, `load_characters_from_state()`) ánh xạ `character_id` sang file LoRA `.safetensors`, `strength_model`, `strength_clip`, và `trigger_word`.
+- `generation-adapter/drivers/comfyui_exporter.py`: Nâng cấp `build_workflow` & `export_comfyui_bundle` tự động quét `global_locks.characters` từ `sequence-state.json` (hoặc `render-payload` fallback), chèn chuỗi node `LoraLoader` (ID `"20"`, `"21"`, ...) nối tiếp dòng chảy `model`/`clip` từ `UNETLoader`/`CLIPLoader` tới `KSampler` và `CLIPTextEncode`, đồng thời chèn `trigger_word` vào đầu positive prompt.
+- `run_comfyui_batch.py` (`preflight_check` & `--check`): Khi workflow có `LoraLoader`, trích xuất `lora_name` và kiểm tra qua `GET /object_info`, phát cảnh báo non-blocking nếu thiếu file `.safetensors` trong `models/loras/` trên server ComfyUI.
+- `cli.py`: Thêm `--asset-registry` (mặc định `generation-adapter/examples/asset_registry.json`) cho `export-comfyui` và `run`, cùng `--sequence-state` cho `export-comfyui`.
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/tests/test_asset_registry.py` và `generation-adapter/drivers/tests/test_comfyui_lora_injection.py`.
+
 ### v2.2.0 — Full Video ControlNet (Frame-by-Frame Guidance) (2026-12-07, VERSION 2.2.0)
 
 #### Changed & Added

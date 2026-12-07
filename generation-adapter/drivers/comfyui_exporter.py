@@ -182,6 +182,9 @@ _CONDITIONING_MODULE = "unloaded"
 CONDITIONING_RENDERER_PATH = (
     REPO_ROOT / "generation-adapter" / "conditioning_renderer.py"
 )
+ASSET_REGISTRY_MODULE_PATH = (
+    REPO_ROOT / "generation-adapter" / "asset_registry.py"
+)
 
 # Sentinel: phan biet kwarg duoc truyen tuong minh voi mac dinh.
 _UNSET = object()
@@ -535,7 +538,8 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
                    enable_controlnet: bool | None = None,
                    controlnet_batch_mode: str | None = None,
                    conditioning_dir: str | None = None,
-                   reference_image: str | None = None) -> dict:
+                   reference_image: str | None = None,
+                   loras: list[dict] | None = None) -> dict:
     """Build one ComfyUI API-format workflow for a shot.
 
     Node graph (ASSUMPTION -- see module docstring; node ids are
@@ -744,6 +748,38 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
             }
         workflow["9"]["inputs"]["positive"] = ["13", 0]
         workflow["9"]["inputs"]["negative"] = ["13", 1]
+    if loras:
+        cur_model = workflow["9"]["inputs"]["model"]
+        cur_clip = workflow["5"]["inputs"]["clip"]
+        next_id = 20
+        triggers: list[str] = []
+        base_prompt = workflow["5"]["inputs"]["text"]
+        for lora in loras:
+            node_id = str(next_id)
+            next_id += 1
+            workflow[node_id] = {
+                "class_type": "LoraLoader",
+                "inputs": {
+                    "lora_name": lora["filename"],
+                    "strength_model": float(lora.get("strength_model", 1.0)),
+                    "strength_clip": float(lora.get("strength_clip", 1.0)),
+                    "model": cur_model,
+                    "clip": cur_clip,
+                },
+            }
+            cur_model = [node_id, 0]
+            cur_clip = [node_id, 1]
+            tw = (lora.get("trigger_word") or "").strip()
+            if tw and tw not in triggers and tw not in base_prompt:
+                triggers.append(tw)
+        workflow["9"]["inputs"]["model"] = cur_model
+        workflow["5"]["inputs"]["clip"] = cur_clip
+        workflow["6"]["inputs"]["clip"] = cur_clip
+        if triggers:
+            prefix = ", ".join(triggers)
+            workflow["5"]["inputs"]["text"] = (
+                f"{prefix}, {base_prompt}" if base_prompt else prefix
+            )
     return workflow
 
 
@@ -1000,31 +1036,75 @@ def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
         )
     except Exception as exc:  # noqa: BLE001 -- preflight: bao loi ro
         errors.append(f"khong kiem tra duoc ComfyUI {url}: {exc}")
-    if server_ok and require_controlnet and controlnet_batch_mode == "directory":
+    lora_names: list[str] = []
+    workflows_dir = bundle_dir / "workflows"
+    if workflows_dir.is_dir():
+        for wf_path in sorted(workflows_dir.glob("*.comfyui.json")):
+            try:
+                wf_data = json.loads(wf_path.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(wf_data, dict):
+                for node in wf_data.values():
+                    if isinstance(node, dict) and node.get("class_type") == "LoraLoader":
+                        lname = (node.get("inputs") or {}).get("lora_name")
+                        if isinstance(lname, str) and lname and lname not in lora_names:
+                            lora_names.append(lname)
+    need_vhs = server_ok and require_controlnet and controlnet_batch_mode == "directory"
+    if server_ok and (need_vhs or lora_names):
         obj_url = f"{comfyui_url.rstrip('/')}/object_info"
+        obj_info = None
         try:
             with urllib.request.urlopen(obj_url, timeout=5) as resp:
                 status = getattr(resp, "status", 200)
                 body = resp.read().decode("utf-8")
                 if status != 200:
-                    warnings.append(
-                        f"Khong kiem tra duoc custom node 'VHS_LoadImages' qua "
-                        f"{obj_url} (HTTP {status}). Hay cai dat "
-                        "'ComfyUI-VideoHelperSuite' qua ComfyUI Manager."
-                    )
+                    if need_vhs:
+                        warnings.append(
+                            f"Khong kiem tra duoc custom node 'VHS_LoadImages' qua "
+                            f"{obj_url} (HTTP {status}). Hay cai dat "
+                            "'ComfyUI-VideoHelperSuite' qua ComfyUI Manager."
+                        )
+                    if lora_names:
+                        warnings.append(
+                            f"Khong kiem tra duoc LoRA tren ComfyUI qua {obj_url} (HTTP {status})."
+                        )
                 else:
                     obj_info = json.loads(body)
-                    if not isinstance(obj_info, dict) or "VHS_LoadImages" not in obj_info:
-                        warnings.append(
-                            "Thieu custom node 'VHS_LoadImages' tren ComfyUI server. "
-                            "Hay cai dat 'ComfyUI-VideoHelperSuite' qua ComfyUI Manager "
-                            "de chay ControlNet batch."
-                        )
         except Exception as exc:  # noqa: BLE001 -- non-blocking warning
-            warnings.append(
-                f"Khong kiem tra duoc custom node 'VHS_LoadImages' qua {obj_url} "
-                f"({exc}). Hay dam bao da cai 'ComfyUI-VideoHelperSuite' qua ComfyUI Manager."
-            )
+            if need_vhs:
+                warnings.append(
+                    f"Khong kiem tra duoc custom node 'VHS_LoadImages' qua {obj_url} "
+                    f"({exc}). Hay dam bao da cai 'ComfyUI-VideoHelperSuite' qua ComfyUI Manager."
+                )
+            if lora_names:
+                warnings.append(
+                    f"Khong kiem tra duoc LoRA tren ComfyUI qua {obj_url} ({exc})."
+                )
+        if isinstance(obj_info, dict):
+            if need_vhs and "VHS_LoadImages" not in obj_info:
+                warnings.append(
+                    "Thieu custom node 'VHS_LoadImages' tren ComfyUI server. "
+                    "Hay cai dat 'ComfyUI-VideoHelperSuite' qua ComfyUI Manager "
+                    "de chay ControlNet batch."
+                )
+            if lora_names:
+                lora_node_info = obj_info.get("LoraLoader")
+                available_loras: list[str] = []
+                if isinstance(lora_node_info, dict):
+                    req = (lora_node_info.get("input") or {}).get("required") or {}
+                    raw_spec = req.get("lora_name")
+                    if isinstance(raw_spec, list) and raw_spec and isinstance(raw_spec[0], list):
+                        available_loras = [str(x) for x in raw_spec[0]]
+                for lname in lora_names:
+                    if available_loras and lname not in available_loras:
+                        warnings.append(
+                            f"Thieu file LoRA '{lname}' trong models/loras/ cua ComfyUI server."
+                        )
+                    elif not available_loras:
+                        warnings.append(
+                            f"Khong xac minh duoc LoRA '{lname}' trong LoraLoader /object_info."
+                        )
     return {"ok": not errors, "errors": errors, "warnings": warnings}
 
 
@@ -1238,6 +1318,42 @@ def _batch_script_text(bundle_dir: Path, manifest_path: Path,
 
 
 # --------------------------------------------------------------- export
+def _load_asset_registry_module():
+    if not ASSET_REGISTRY_MODULE_PATH.is_file():
+        raise FileNotFoundError(
+            f"khong tim thay asset_registry: {ASSET_REGISTRY_MODULE_PATH}"
+        )
+    spec = importlib.util.spec_from_file_location(
+        "asset_registry", ASSET_REGISTRY_MODULE_PATH
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _resolve_asset_registry(asset_registry):
+    if asset_registry is None:
+        return None
+    mod = _load_asset_registry_module()
+    if isinstance(asset_registry, dict):
+        return mod.AssetRegistry(asset_registry)
+    return mod.AssetRegistry.from_file(asset_registry)
+
+
+def _resolve_state_characters(sequence_state, manifest_dir: Path) -> list | None:
+    if sequence_state is not None:
+        if isinstance(sequence_state, dict):
+            locks = sequence_state.get("global_locks") or {}
+            return locks.get("characters") or []
+        mod = _load_asset_registry_module()
+        return mod.load_characters_from_state(sequence_state)
+    auto_state = manifest_dir / "sequence-state.json"
+    if auto_state.is_file():
+        mod = _load_asset_registry_module()
+        return mod.load_characters_from_state(auto_state)
+    return None
+
+
 def export_comfyui_bundle(manifest_path, output_dir, *,
                           seed=_UNSET,
                           steps=_UNSET,
@@ -1246,6 +1362,8 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
                           scheduler=_UNSET,
                           denoise=_UNSET,
                           profile=None,
+                          asset_registry=None,
+                          sequence_state=None,
                           comfyui_url: str = DEFAULT_COMFYUI_URL,
                           overwrite: bool = False) -> dict:
     """Export a ComfyUI bundle from a sequence manifest.
@@ -1333,6 +1451,17 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
         warnings.append(
             f"manifest overall_status={overall!r} (khong phai PASS)"
         )
+    resolved_registry = _resolve_asset_registry(asset_registry)
+    state_characters = (
+        _resolve_state_characters(sequence_state, manifest_file.parent)
+        if resolved_registry is not None
+        else None
+    )
+    sequence_loras = (
+        resolved_registry.resolve_characters(state_characters)
+        if resolved_registry is not None and state_characters is not None
+        else None
+    )
     prepared = []
     for shot in ordered:
         shot_id = shot["shot_id"]
@@ -1378,6 +1507,7 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
             "shot_id": shot_id,
             "order": shot.get("order", len(prepared) + 1),
             "wan": wan,
+            "lock": lock,
             "payload_path": payload_path,
             "wan_path": wan_path,
             "resolution": resolution,
@@ -1398,6 +1528,7 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
     shots_summary = []
     files: list[str] = []
     total_frames = 0
+    injected_loras_by_id: dict[str, dict] = {}
     for index, item in enumerate(prepared):
         shot_id = item["shot_id"]
         wan = item["wan"]
@@ -1427,6 +1558,16 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
             shot_seed = _seed_for_order(resolved_profile, index)
         else:
             shot_seed = DEFAULT_SEED
+        shot_loras = None
+        if resolved_registry is not None:
+            if sequence_loras is not None:
+                shot_loras = sequence_loras
+            else:
+                shot_loras = resolved_registry.resolve_characters(
+                    item["lock"].get("characters", [])
+                )
+            for lspec in shot_loras:
+                injected_loras_by_id.setdefault(lspec["character_id"], lspec)
         workflow = build_workflow(
             wan, resolution, seed=shot_seed, steps=resolved_steps,
             cfg=resolved_cfg, sampler_name=resolved_sampler,
@@ -1437,6 +1578,7 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
             controlnet_batch_mode=controlnet_batch_mode,
             conditioning_dir=f"conditioning/{shot_id}",
             reference_image=reference_rel,
+            loras=shot_loras,
         )
         workflow_rel = f"workflows/{shot_id}.comfyui.json"
         with open(out_dir / workflow_rel, "w", encoding="utf-8") as fh:
@@ -1521,6 +1663,8 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
         "warnings": warnings,
         "assumptions": list(ASSUMPTIONS),
     }
+    if resolved_registry is not None:
+        summary["loras_injected"] = list(injected_loras_by_id.values())
     with open(out_dir / "manifest.json", "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
@@ -1544,6 +1688,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default=None,
                         help="duong dan file .comfyui-profile.json "
                              "(mac dinh: gia tri Phase 3)")
+    parser.add_argument("--asset-registry", default=None,
+                        help="duong dan file asset_registry.json de inject LoRA")
+    parser.add_argument("--sequence-state", default=None,
+                        help="duong dan file sequence-state.json (global_locks.characters)")
     parser.add_argument("--comfyui-url", default=DEFAULT_COMFYUI_URL)
     parser.add_argument("--overwrite", action="store_true",
                         help="ghi de bundle da ton tai")
@@ -1562,6 +1710,8 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed, steps=args.steps, cfg=args.cfg,
             sampler_name=args.sampler, scheduler=args.scheduler,
             denoise=args.denoise, profile=args.profile,
+            asset_registry=args.asset_registry,
+            sequence_state=args.sequence_state,
             comfyui_url=args.comfyui_url, overwrite=args.overwrite,
         )
     except (ValueError, FileNotFoundError, OSError,
