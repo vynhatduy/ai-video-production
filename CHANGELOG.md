@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.4.0 — Audio-Driven Lip-Sync Engine (2026-12-07, VERSION 3.4.0)
+
+#### Added & Changed
+- **Lip-Sync API Client (`generation-adapter/drivers/lipsync_clients.py`, `scripts/setup_env.py`, `.env.example`)**: Xây dựng `SyncLabsClient` (`POST /v2/lipsync`, hỗ trợ `LIPSYNC_API_KEY` và `LIPSYNC_API_BASE_URL`) nhận `video_path` + `audio_path`, trả về `synced_video_path` (hậu tố `_lipsync.mp4`), xử lý async polling, binary stream, HTTP 401 (`LipSyncAuthError`), timeout retry (`LipSyncTimeoutError`), và cache theo SHA-256 hash của cặp `(video + audio)`.
+- **Pipeline Integration (`pipeline/ffmpeg_local_renderer.py`, `pipeline/render_executor.py`, `pipeline/social_exporter.py`)**: Bổ sung `find_shot_tts_audio` và cờ `lip_sync=True`; tự động route các shot có cue `tts` qua `SyncLabsClient` trước chuỗi filter hậu kỳ (`xfade`, `eq`, `colorbalance`, `subtitles`), cập nhật `concat.txt` và ghi nhận `lip_sync_applied` + `lip_sync.synced_shots` vào `render-report.json`.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`)**: Bổ sung cờ `--lip-sync` cho `cli.py run`, `cli.py export-social`, và `cli.py render-ffmpeg`; thêm checkbox `Enable Lip-Sync` (`#enable-lip-sync`) cạnh `#render-engine` và truyền `lip_sync` qua `POST /api/render`.
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/drivers/tests/test_lipsync_clients.py`, `pipeline/tests/test_lipsync_pipeline.py`, và `studio/tests/test_server.py`.
+
 ### v3.3.0 — Cloud Generative BGM & Smart Social Auto-Framer (Pan & Scan) (2026-12-07, VERSION 3.3.0)
 
 #### Added & Changed

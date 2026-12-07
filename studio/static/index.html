@@ -133,6 +133,7 @@ dd{margin:0;word-break:break-word}
           <option value="cloud_kling">Cloud Kling</option>
           <option value="cloud_wan">Cloud Wan</option>
         </select>
+        <label class="mut" style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="enable-lip-sync"> Enable Lip-Sync</label>
         <button id="btn-render" type="button" class="render-btn">🚀 Render Real Video</button>
         <button id="btn-toggle-overlay" type="button" style="display:none">Ẩn Video AI</button>
       </div>
@@ -633,6 +634,7 @@ dd{margin:0;word-break:break-word}
   var renderFill = $("render-progress-fill");
   var renderStatusText = $("render-status-text");
   var renderEngineSelect = $("render-engine");
+  var enableLipSyncCheckbox = $("enable-lip-sync");
   var btnRender = $("btn-render");
   var shotQaBadges = $("shot-qa-badges");
 
@@ -715,10 +717,11 @@ dd{margin:0;word-break:break-word}
     setOverlayVisible(false);
     try {
       var engine = renderEngineSelect ? renderEngineSelect.value : "local_comfyui";
+      var lipSync = enableLipSyncCheckbox ? Boolean(enableLipSyncCheckbox.checked) : false;
       var res = await fetch("/api/render", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({engine: engine})
+        body: JSON.stringify({engine: engine, lip_sync: lipSync})
       });
       var data = await res.json();
       if (!res.ok || !data.job_id) {
