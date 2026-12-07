@@ -96,6 +96,107 @@ class TestChatAgent(unittest.TestCase):
         self.assertFalse(res["matched"])
         self.assertEqual(res["ops"], [])
 
+    def test_load_llm_config_from_dotenv_and_env_override(self):
+        import os
+        from unittest import mock
+
+        agent = _load("chat_agent", AGENT_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                'LLM_API_KEY="sk-from-dotenv"\n'
+                "LLM_BASE_URL=https://example.invalid/v1\n"
+                "LLM_MODEL=gpt-4o-mini\n",
+                encoding="utf-8",
+            )
+            with mock.patch.dict(os.environ, {}, clear=True):
+                cfg = agent.load_llm_config(env_path=env_file)
+                self.assertEqual(cfg["api_key"], "sk-from-dotenv")
+                self.assertEqual(cfg["base_url"], "https://example.invalid/v1")
+                self.assertEqual(cfg["model"], "gpt-4o-mini")
+
+            with mock.patch.dict(os.environ, {"LLM_API_KEY": "sk-from-env"}, clear=True):
+                cfg2 = agent.load_llm_config(env_path=env_file)
+                self.assertEqual(cfg2["api_key"], "sk-from-env")
+                self.assertEqual(cfg2["base_url"], "https://example.invalid/v1")
+
+    def test_call_llm_for_patches_mock_http(self):
+        import json as _json
+        from unittest import mock
+
+        agent = _load("chat_agent", AGENT_PATH)
+        fake_ops = [
+            {
+                "op": "update_event_duration",
+                "shot_id": "SCENE_002_SHOT_001",
+                "motion_id": "MOT_001",
+                "delta_sec": 0.3,
+            }
+        ]
+        fake_resp = mock.MagicMock()
+        fake_resp.status_code = 200
+        fake_resp.raise_for_status.return_value = None
+        fake_resp.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": "```json\n" + _json.dumps(fake_ops) + "\n```"
+                    }
+                }
+            ]
+        }
+
+        with mock.patch("requests.post", return_value=fake_resp) as m_post:
+            ops = agent.call_llm_for_patches(
+                "Kéo dài hành động đầu thêm 0.3s",
+                self.sample_state,
+                config={
+                    "api_key": "sk-test-123",
+                    "base_url": "https://mock.llm.local/v1",
+                    "model": "gpt-4o-mini",
+                },
+            )
+        self.assertEqual(ops, fake_ops)
+        m_post.assert_called_once()
+        call_url = m_post.call_args[0][0]
+        self.assertEqual(call_url, "https://mock.llm.local/v1/chat/completions")
+        sent_json = m_post.call_args[1]["json"]
+        sys_msg = sent_json["messages"][0]["content"]
+        self.assertIn("update_event_duration", sys_msg)
+        self.assertIn("apply_theme", sys_msg)
+
+    def test_parse_chat_uses_llm_when_key_present_and_falls_back_on_error(self):
+        import json as _json
+        import os
+        from unittest import mock
+
+        agent = _load("chat_agent", AGENT_PATH)
+        fake_ops = [{"op": "apply_theme", "theme": "cinematic-atmospheric"}]
+        fake_resp = mock.MagicMock()
+        fake_resp.raise_for_status.return_value = None
+        fake_resp.json.return_value = {
+            "choices": [{"message": {"content": _json.dumps(fake_ops)}}]
+        }
+
+        with mock.patch.dict(os.environ, {"LLM_API_KEY": "sk-live-mock"}, clear=True):
+            with mock.patch("requests.post", return_value=fake_resp):
+                res = agent.parse_chat_to_patches(
+                    "Cho cảnh có không khí điện ảnh hơn", self.sample_state
+                )
+        self.assertTrue(res["matched"])
+        self.assertEqual(res["ops"], fake_ops)
+        self.assertEqual(res.get("provider"), "llm")
+
+        # Fallback when LLM request fails
+        with mock.patch.dict(os.environ, {"LLM_API_KEY": "sk-live-mock"}, clear=True):
+            with mock.patch("requests.post", side_effect=RuntimeError("network down")):
+                res_fb = agent.parse_chat_to_patches(
+                    "Đổi sang theme quảng cáo", self.sample_state
+                )
+        self.assertTrue(res_fb["matched"])
+        self.assertEqual(res_fb["ops"], [{"op": "apply_theme", "theme": "commercial-product"}])
+        self.assertEqual(res_fb.get("provider"), "rule_based")
+
 
 if __name__ == "__main__":
     unittest.main()

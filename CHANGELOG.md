@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### v2.1.0 — Real LLM Integration & Live ComfyUI Render Bridge (2026-12-07, VERSION 2.1.0)
+
+#### Added
+- `studio/chat_agent.py`: Tích hợp **LLM Provider** chuẩn OpenAI-compatible REST (`requests.post` tới `/chat/completions`), hỗ trợ đọc `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` từ biến môi trường hoặc file `.env` (`load_llm_config`), kèm `PATCH_OPS_SYSTEM_PROMPT` chứa JSON Schema của 7 `Domain Patch Operations`. Tự động fallback về bộ phân tích rule-based nếu chưa cấu hình API Key hoặc khi gọi API lỗi.
+- `studio/server.py`: Bổ sung Live Render Bridge gồm `POST /api/render` (trả HTTP 202 + `job_id`, kích hoạt ngầm `comfyui_exporter` → `run_comfyui_batch.py` / `ffmpeg_local_renderer.py`), `GET /api/render-status` (trả tiến trình `stage`, `progress`, `current_frame`/`total_frames`, `message`, `video_url`), và `GET /api/render-video` (stream file `.mp4` kết quả).
+- `studio/static/index.html`: Thêm nút **"🚀 Render Real Video"**, thanh tiến trình polling `/api/render-status`, và `<video id="ai-video-overlay">` tự động phủ lên trên Canvas animatic khi render hoàn tất (kèm nút bật/tắt `Ẩn/Hiện Video AI`).
+- `scripts/setup_env.py` & `.env.example`: Bổ sung `ensure_env_example()` tự động tạo file `.env.example` chứa `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `COMFYUI_URL` nếu chưa có; thêm `.env` vào `.gitignore`.
+- Unit & integration tests mới (TDD đỏ → xanh) trong `studio/tests/test_chat_agent.py`, `studio/tests/test_server.py`, và `scripts/tests/test_setup_env.py`.
+
 ### Milestone 3 — Local Web Studio & JSON-Patch AI Agent (2026-12-07, VERSION 2.0.0)
 
 #### Added

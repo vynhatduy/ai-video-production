@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Video Production — Local Web Studio v2.0.0</title>
+<title>AI Video Production — Local Web Studio v2.1.0</title>
 <style>
 :root{
   --bg:#0d1117;--panel:#161b22;--panel2:#1c232d;--line:#30363d;
@@ -33,7 +33,15 @@ button.primary:hover:not(:disabled){background:#388bfd}
 /* Area 1: Canvas & Inspector */
 .canvas-area{grid-column:1;grid-row:1;display:grid;grid-template-columns:1.4fr 1fr;gap:1px;background:var(--line);min-height:0}
 .canvas-wrap{background:var(--bg);padding:10px;display:flex;flex-direction:column;min-height:0}
-canvas{width:100%;flex:1;min-height:0;object-fit:contain;background:#080b10;border:1px solid var(--line);border-radius:6px;display:block}
+.canvas-stage{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+canvas{width:100%;height:100%;flex:1;min-height:0;object-fit:contain;background:#080b10;border:1px solid var(--line);border-radius:6px;display:block}
+#ai-video-overlay{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:rgba(8,11,16,0.92);border:2px solid var(--ok);border-radius:6px;display:none;z-index:4}
+.render-bar{display:none;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:var(--mut)}
+.render-bar.active{display:flex}
+.render-progress-track{flex:1;height:6px;background:#21262d;border-radius:4px;overflow:hidden}
+.render-progress-fill{height:100%;width:0%;background:linear-gradient(90deg,#1f6feb,#2ea043);transition:width .25s ease}
+button.render-btn{background:#238636;border-color:#2ea043;color:#fff;font-weight:600}
+button.render-btn:hover:not(:disabled){background:#2ea043}
 .controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;flex-shrink:0}
 .inspector{background:var(--panel2);padding:10px 12px;overflow-y:auto;font-size:12px}
 .inspector h3{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:10px 0 4px}
@@ -96,7 +104,14 @@ dd{margin:0;word-break:break-word}
   <!-- Area 1: Canvas + Inspector -->
   <div class="canvas-area">
     <div class="canvas-wrap">
-      <canvas id="plan" width="900" height="520" aria-label="2D Sequence Canvas"></canvas>
+      <div class="canvas-stage">
+        <canvas id="plan" width="900" height="520" aria-label="2D Sequence Canvas"></canvas>
+        <video id="ai-video-overlay" controls playsinline></video>
+      </div>
+      <div class="render-bar" id="render-bar">
+        <div class="render-progress-track"><div class="render-progress-fill" id="render-progress-fill"></div></div>
+        <span id="render-status-text">0%</span>
+      </div>
       <div class="controls">
         <button id="btn-play" type="button" class="primary">Play</button>
         <button id="btn-prev" type="button">&lt; 1</button>
@@ -108,6 +123,8 @@ dd{margin:0;word-break:break-word}
         <label class="mut"><input type="checkbox" class="track-toggle" value="sfx" checked> sfx</label>
         <label class="mut"><input type="checkbox" class="track-toggle" value="tts" checked> tts</label>
         <label class="mut"><input type="checkbox" class="track-toggle" value="bgm" checked> bgm</label>
+        <button id="btn-render" type="button" class="render-btn">🚀 Render Real Video</button>
+        <button id="btn-toggle-overlay" type="button" style="display:none">Ẩn Video AI</button>
       </div>
     </div>
     <div class="inspector">
@@ -548,6 +565,76 @@ dd{margin:0;word-break:break-word}
   });
   document.querySelectorAll(".track-toggle").forEach(function (cb) {
     cb.addEventListener("change", function () { if (playing && D) scheduleAudioFrom(D.frames[idx].t); });
+  });
+
+  // ---- Live ComfyUI & FFmpeg Render Bridge
+  var renderTimer = null;
+  var videoOverlay = $("ai-video-overlay");
+  var toggleOverlayBtn = $("btn-toggle-overlay");
+  var renderBar = $("render-bar");
+  var renderFill = $("render-progress-fill");
+  var renderStatusText = $("render-status-text");
+  var btnRender = $("btn-render");
+
+  function setOverlayVisible(visible) {
+    videoOverlay.style.display = visible ? "block" : "none";
+    toggleOverlayBtn.textContent = visible ? "Ẩn Video AI" : "Hiện Video AI";
+  }
+
+  toggleOverlayBtn.addEventListener("click", function () {
+    setOverlayVisible(videoOverlay.style.display === "none");
+  });
+
+  async function pollRenderStatus(jobId) {
+    try {
+      var res = await fetch("/api/render-status?job_id=" + encodeURIComponent(jobId));
+      if (!res.ok) return;
+      var st = await res.json();
+      var pct = Math.max(0, Math.min(100, Number(st.progress || 0)));
+      renderFill.style.width = pct + "%";
+      renderStatusText.textContent = pct + "% · " + (st.message || st.status);
+      if (st.status === "done") {
+        clearInterval(renderTimer);
+        renderTimer = null;
+        btnRender.disabled = false;
+        if (st.video_url) {
+          videoOverlay.src = st.video_url + "&t=" + Date.now();
+          toggleOverlayBtn.style.display = "inline-block";
+          setOverlayVisible(true);
+        }
+        addChatMsg("agent", "Render hoàn tất: " + (st.message || "Video đã sẵn sàng."));
+      } else if (st.status === "error") {
+        clearInterval(renderTimer);
+        renderTimer = null;
+        btnRender.disabled = false;
+        addChatMsg("err", "Render thất bại: " + (st.error || st.message));
+      }
+    } catch (err) {
+      addChatMsg("err", "Lỗi kiểm tra tiến trình render: " + err);
+    }
+  }
+
+  btnRender.addEventListener("click", async function () {
+    btnRender.disabled = true;
+    renderBar.classList.add("active");
+    renderFill.style.width = "5%";
+    renderStatusText.textContent = "Đang khởi tạo render...";
+    setOverlayVisible(false);
+    try {
+      var res = await fetch("/api/render", {method: "POST", body: "{}"});
+      var data = await res.json();
+      if (!res.ok || !data.job_id) {
+        btnRender.disabled = false;
+        addChatMsg("err", "Không thể bắt đầu render: " + (data.error || res.status));
+        return;
+      }
+      if (renderTimer) clearInterval(renderTimer);
+      renderTimer = setInterval(function () { pollRenderStatus(data.job_id); }, 800);
+      pollRenderStatus(data.job_id);
+    } catch (err) {
+      btnRender.disabled = false;
+      addChatMsg("err", "Lỗi gọi /api/render: " + err);
+    }
   });
 
   refreshAll(false, false);

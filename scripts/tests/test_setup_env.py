@@ -628,3 +628,23 @@ class OsScanTest(unittest.TestCase):
             data = json.loads(manifest.read_text())
             self.assertEqual(data["os"], "windows")
 
+    def test_ensure_env_example_creates_only_if_missing(self):
+        se = load_setup_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            buf = io.StringIO()
+            created = se.ensure_env_example(root, out=buf)
+            self.assertTrue(created)
+            env_ex = root / ".env.example"
+            self.assertTrue(env_ex.is_file())
+            text = env_ex.read_text(encoding="utf-8")
+            self.assertIn("LLM_API_KEY=", text)
+            self.assertIn("LLM_BASE_URL=", text)
+            self.assertIn("COMFYUI_URL=", text)
+
+            # Should not overwrite existing .env.example
+            env_ex.write_text("CUSTOM=1\n", encoding="utf-8")
+            created2 = se.ensure_env_example(root, out=buf)
+            self.assertFalse(created2)
+            self.assertEqual(env_ex.read_text(encoding="utf-8"), "CUSTOM=1\n")
+

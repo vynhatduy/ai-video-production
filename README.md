@@ -202,3 +202,9 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 - `studio/static/index.html`: Giao diện Web Studio 3 khu vực (2D Canvas/Preview, Multi-track Timeline, AI Chatbox).
 - Unified CLI subcommand thứ 17 `studio`:
   `python3 cli.py studio <sequence-state.json> [--port 8080]`
+
+## Real LLM Integration & Live ComfyUI Render Bridge (v2.1.0)
+
+- `studio/chat_agent.py`: Hỗ trợ gọi API LLM chuẩn OpenAI-compatible (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` từ env/`.env`) để sinh `Domain Patch Operations`, tự động fallback về rule-based khi không có key hoặc lỗi mạng.
+- `studio/server.py` & `studio/static/index.html`: Bổ sung `POST /api/render`, `GET /api/render-status`, `GET /api/render-video`, nút **"🚀 Render Real Video"**, thanh tiến trình và lớp `<video>` AI đè lên Canvas animatic khi hoàn thành.
+- `scripts/setup_env.py`: Tự động sinh `.env.example` mẫu (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `COMFYUI_URL`) nếu chưa có.

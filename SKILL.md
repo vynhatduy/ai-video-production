@@ -1473,3 +1473,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **AI Chat Agent (`studio/chat_agent.py`):** `parse_chat_to_patches` translates natural-language Vietnamese/English edit instructions into structured Domain Patch Operations (`apply_theme`, `update_event_duration`, `update_prop_kinematics`, `update_pose_target`, `remove_audio_cue`).
 - **Web Studio UI (`studio/static/index.html`):** Interactive 3-pane studio with 2D Canvas + Web Audio API preview, Multi-track Timeline (`Shots`, `Motion Phases`, `Audio Cues`), and AI Chatbox with Undo/Redo and live reload.
 - **CLI Subcommand (`studio`):** `python3 cli.py studio <sequence-state.json> [--port 8080]` launches the local studio server.
+
+---
+
+## Real LLM Integration & Live ComfyUI Render Bridge (`v2.1.0`)
+
+- **LLM Chat Provider (`studio/chat_agent.py`):** `load_llm_config` reads `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` from env or `.env`; `call_llm_for_patches` calls OpenAI-compatible `/chat/completions` via `requests` with `PATCH_OPS_SYSTEM_PROMPT` JSON Schema and falls back to the deterministic rule-based parser when unconfigured or on error.
+- **Live Render Bridge (`studio/server.py` & `studio/static/index.html`):** `POST /api/render` starts a background ComfyUI (`run_comfyui_batch.py`) + FFmpeg (`ffmpeg_local_renderer.py`) job returning `job_id`; `GET /api/render-status` reports live frame/mux progress; `GET /api/render-video` streams the rendered MP4; UI adds **"🚀 Render Real Video"** button, progress bar, and `<video id="ai-video-overlay">` over the animatic canvas.
+- **Env Setup (`scripts/setup_env.py`):** `ensure_env_example` creates `.env.example` (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `COMFYUI_URL`) if missing.

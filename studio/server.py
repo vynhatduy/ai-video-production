@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Lightweight Local Web Studio HTTP Server (v2.0.0).
+"""Lightweight Local Web Studio HTTP Server (v2.1.0).
 
 Uses Python stdlib ``http.server.ThreadingHTTPServer`` to expose:
-- ``GET  /api/state``   -> current sequence-state.json
-- ``GET  /api/preview`` -> timeline/canvas/audio payload from html_preview_generator
-- ``POST /api/patch``   -> apply Domain Patch Operations via Safety Loop
-- ``POST /api/undo``    -> restore previous state snapshot
-- ``POST /api/redo``    -> restore undone state snapshot
-- ``POST /api/chat``    -> parse natural language edit request via chat_agent
+- ``GET  /api/state``         -> current sequence-state.json
+- ``GET  /api/preview``       -> timeline/canvas/audio payload from html_preview_generator
+- ``POST /api/patch``         -> apply Domain Patch Operations via Safety Loop
+- ``POST /api/undo``          -> restore previous state snapshot
+- ``POST /api/redo``          -> restore undone state snapshot
+- ``POST /api/chat``          -> parse natural language edit request via chat_agent
+- ``POST /api/render``        -> start background ComfyUI + FFmpeg render job
+- ``GET  /api/render-status`` -> poll render job progress
+- ``GET  /api/render-video``  -> stream rendered MP4 video
 - ``GET  /`` & ``/static/*`` -> serve studio/static/
 """
 from __future__ import annotations
@@ -16,12 +19,16 @@ import copy
 import importlib.util
 import json
 import mimetypes
+import os
+import subprocess
 import sys
 import threading
+import time
+import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 REPO = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO / "studio" / "static"
@@ -30,6 +37,8 @@ PATCH_ENGINE_PATH = REPO / "pipeline" / "patch_engine.py"
 PREVIEW_GEN_PATH = REPO / "generation-adapter" / "html_preview_generator.py"
 AUDIO_ENGINE_PATH = REPO / "pipeline" / "audio_engine.py"
 CHAT_AGENT_PATH = REPO / "studio" / "chat_agent.py"
+COMFYUI_EXPORTER_PATH = REPO / "generation-adapter" / "drivers" / "comfyui_exporter.py"
+FFMPEG_RENDERER_PATH = REPO / "pipeline" / "ffmpeg_local_renderer.py"
 
 
 def _load(name: str, path: Path):
@@ -45,7 +54,7 @@ def _load(name: str, path: Path):
 class StudioSession:
     """Thread-safe in-memory state + undo/redo snapshots backed by disk."""
 
-    def __init__(self, state_path: str | Path) -> None:
+    def __init__(self, state_path: str | Path, render_runner=None) -> None:
         self.state_path = Path(state_path).resolve()
         if not self.state_path.is_file():
             raise FileNotFoundError(f"Sequence state not found: {self.state_path}")
@@ -54,6 +63,9 @@ class StudioSession:
         self.undo_stack: list[dict] = []
         self.redo_stack: list[dict] = []
         self._lock = threading.Lock()
+        self.render_jobs: dict[str, dict] = {}
+        self.latest_render_job_id: str | None = None
+        self._render_runner = render_runner or self._default_render_runner
 
     def _sync_disk(self) -> None:
         sm = _load("state_manager", STATE_MANAGER_PATH)
@@ -128,6 +140,186 @@ class StudioSession:
         with self._lock:
             return agent.parse_chat_to_patches(message, self.state)
 
+    def _update_render_job(self, job_id: str, **fields) -> None:
+        with self._lock:
+            job = self.render_jobs.get(job_id)
+            if job is not None:
+                job.update(fields)
+
+    def _default_render_runner(self, _session, job_id: str, update_cb) -> Path:
+        with self._lock:
+            self._sync_disk()
+            manifest_path = self.state_dir / "sequence-manifest.json"
+            total_frames = int(self.state.get("total_frames", 0))
+
+        update_cb(
+            stage="exporting",
+            progress=15,
+            current_frame=0,
+            total_frames=total_frames,
+            message="Đang xuất ComfyUI bundle...",
+        )
+        bundle_dir = self.state_dir / "comfyui-bundle"
+        video_dir = self.state_dir / "video"
+        exporter = _load("comfyui_exporter", COMFYUI_EXPORTER_PATH)
+        exporter.export_comfyui_bundle(manifest_path, bundle_dir)
+        batch_script = bundle_dir / "run_comfyui_batch.py"
+
+        comfyui_url = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").strip()
+        check_res = subprocess.run(
+            [sys.executable, str(batch_script), "--check", "--comfyui-url", comfyui_url],
+            cwd=str(REPO),
+            capture_output=True,
+            text=True,
+        )
+
+        if check_res.returncode == 0:
+            update_cb(
+                stage="comfyui",
+                progress=30,
+                current_frame=0,
+                total_frames=total_frames,
+                message=f"Đang gửi workflow tới ComfyUI ({comfyui_url})...",
+            )
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(batch_script),
+                    "--comfyui-url",
+                    comfyui_url,
+                    "--output-dir",
+                    str(video_dir),
+                ],
+                cwd=str(REPO),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            frames_root = bundle_dir / "frames"
+            while proc.poll() is None:
+                done_frames = len(list(frames_root.glob("shot-*/*.png"))) if frames_root.is_dir() else 0
+                pct = 30 + int(50 * min(1.0, done_frames / max(1, total_frames)))
+                update_cb(
+                    stage="comfyui",
+                    progress=pct,
+                    current_frame=min(done_frames, total_frames),
+                    total_frames=total_frames,
+                    message=f"Đang sinh frame {min(done_frames, total_frames)}/{total_frames}...",
+                )
+                time.sleep(0.5)
+            _, stderr = proc.communicate()
+            if proc.returncode != 0:
+                raise RuntimeError(f"run_comfyui_batch.py failed ({proc.returncode}): {stderr.strip()}")
+        else:
+            update_cb(
+                stage="ffmpeg_mux",
+                progress=65,
+                current_frame=total_frames,
+                total_frames=total_frames,
+                message="ComfyUI offline — đang render local + mux audio bằng FFmpeg...",
+            )
+            renderer = _load("ffmpeg_local_renderer", FFMPEG_RENDERER_PATH)
+            renderer.render(manifest_path, video_dir, skip_approval=True)
+
+        update_cb(
+            stage="ffmpeg_mux",
+            progress=90,
+            current_frame=total_frames,
+            total_frames=total_frames,
+            message="Đang hoàn thiện file video MP4...",
+        )
+        final_mp4 = video_dir / "final.mp4"
+        if not final_mp4.is_file():
+            mp4s = sorted(video_dir.glob("*.mp4"))
+            if not mp4s:
+                raise FileNotFoundError(f"Không tìm thấy file video .mp4 trong {video_dir}")
+            final_mp4 = mp4s[0]
+        return final_mp4
+
+    def start_render(self) -> dict:
+        job_id = f"render_{uuid.uuid4().hex[:8]}"
+        with self._lock:
+            total_frames = int(self.state.get("total_frames", 0))
+            job = {
+                "job_id": job_id,
+                "status": "queued",
+                "stage": "queued",
+                "progress": 0,
+                "current_frame": 0,
+                "total_frames": total_frames,
+                "message": "Đã xếp hàng render...",
+                "video_url": None,
+                "video_path": None,
+                "error": None,
+            }
+            self.render_jobs[job_id] = job
+            self.latest_render_job_id = job_id
+
+        def _worker() -> None:
+            self._update_render_job(job_id, status="running", stage="starting", progress=5, message="Bắt đầu render...")
+            try:
+                video_path = self._render_runner(
+                    self,
+                    job_id,
+                    lambda **kw: self._update_render_job(job_id, status="running", **kw),
+                )
+                with self._lock:
+                    tot = int(self.state.get("total_frames", 0))
+                    self.render_jobs[job_id].update(
+                        {
+                            "status": "done",
+                            "stage": "done",
+                            "progress": 100,
+                            "current_frame": tot,
+                            "total_frames": tot,
+                            "message": "Hoàn tất render video!",
+                            "video_path": str(video_path),
+                            "video_url": f"/api/render-video?job_id={job_id}",
+                            "error": None,
+                        }
+                    )
+            except Exception as exc:  # noqa: BLE001
+                self._update_render_job(
+                    job_id,
+                    status="error",
+                    stage="error",
+                    error=str(exc),
+                    message=f"Lỗi render: {exc}",
+                )
+
+        t = threading.Thread(target=_worker, daemon=True)
+        t.start()
+        return {"job_id": job_id, "status": "queued"}
+
+    def get_render_status(self, job_id: str | None = None) -> dict | None:
+        with self._lock:
+            if job_id is None:
+                if self.latest_render_job_id is None:
+                    return {
+                        "job_id": None,
+                        "status": "idle",
+                        "stage": "idle",
+                        "progress": 0,
+                        "current_frame": 0,
+                        "total_frames": int(self.state.get("total_frames", 0)),
+                        "message": "Chưa có tiến trình render.",
+                        "video_url": None,
+                        "error": None,
+                    }
+                job_id = self.latest_render_job_id
+            job = self.render_jobs.get(job_id)
+            if job is None:
+                return None
+            return {k: v for k, v in job.items() if k != "video_path"}
+
+    def get_render_video_path(self, job_id: str | None = None) -> Path | None:
+        with self._lock:
+            jid = job_id or self.latest_render_job_id
+            if not jid or jid not in self.render_jobs:
+                return None
+            vp = self.render_jobs[jid].get("video_path")
+            return Path(vp) if vp else None
+
 
 def _make_handler(session: StudioSession, static_root: Path):
     class StudioHandler(BaseHTTPRequestHandler):
@@ -171,6 +363,30 @@ def _make_handler(session: StudioSession, static_root: Path):
                     self._send_json(HTTPStatus.OK, session.get_preview())
                 except Exception as exc:  # noqa: BLE001
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+            if path == "/api/render-status":
+                qs = parse_qs(parsed.query)
+                job_id = qs.get("job_id", [None])[0]
+                st = session.get_render_status(job_id)
+                if st is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown job_id: {job_id}"})
+                    return
+                self._send_json(HTTPStatus.OK, st)
+                return
+            if path == "/api/render-video":
+                qs = parse_qs(parsed.query)
+                job_id = qs.get("job_id", [None])[0]
+                vp = session.get_render_video_path(job_id)
+                if vp is None or not vp.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Rendered video not found"})
+                    return
+                data = vp.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
                 return
             if path in ("/", "/index.html"):
                 self._serve_file(static_root / "index.html")
@@ -237,6 +453,11 @@ def _make_handler(session: StudioSession, static_root: Path):
                 self._send_json(HTTPStatus.OK, res)
                 return
 
+            if path == "/api/render":
+                res = session.start_render()
+                self._send_json(HTTPStatus.ACCEPTED, res)
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
     return StudioHandler
@@ -251,9 +472,10 @@ def create_studio_server(
     host: str = "127.0.0.1",
     port: int = 8080,
     static_dir: str | Path | None = None,
+    render_runner=None,
 ) -> ThreadingHTTPServer:
     """Create and bind a ThreadingHTTPServer for the Local Web Studio."""
-    session = StudioSession(state_path)
+    session = StudioSession(state_path, render_runner=render_runner)
     static_root = Path(static_dir) if static_dir else STATIC_DIR
     handler = _make_handler(session, static_root)
     return _ReusableThreadingHTTPServer((host, int(port)), handler)

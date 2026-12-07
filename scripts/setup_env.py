@@ -29,6 +29,28 @@ from pathlib import Path
 
 MANIFEST_NAME = ".install-manifest.json"
 VENV_DIR = ".venv"
+ENV_EXAMPLE_NAME = ".env.example"
+ENV_EXAMPLE_TEMPLATE = (
+    "# AI Video Production — Environment Variables\n"
+    "# Copy this file to .env and fill in your credentials.\n\n"
+    "# OpenAI-compatible LLM API for Web Studio AI Chat Agent\n"
+    "LLM_API_KEY=\n"
+    "LLM_BASE_URL=https://api.openai.com/v1\n"
+    "LLM_MODEL=gpt-4o-mini\n\n"
+    "# Local or remote ComfyUI server URL for Live Render Bridge\n"
+    "COMFYUI_URL=http://127.0.0.1:8188\n"
+)
+
+
+def ensure_env_example(project_root, out=None):
+    """Tao file .env.example mau o thu muc goc neu chua co. Tra True neu tao moi."""
+    out = out if out is not None else sys.stdout
+    target = Path(project_root) / ENV_EXAMPLE_NAME
+    if target.is_file():
+        return False
+    target.write_text(ENV_EXAMPLE_TEMPLATE, encoding="utf-8")
+    print(f"Da tao {ENV_EXAMPLE_NAME} mau tai {target}", file=out)
+    return True
 
 CORE_PACKAGES = [
     "jsonschema",
@@ -589,6 +611,7 @@ def main(argv=None, project_root=None, run_cmd=_run,
                          torch_index_url=profile["torch_index_url"],
                          venv_created_by_script=venv_created,
                          os_info=report["os"])
+        ensure_env_example(root, out=out)
         print("Hoan tat cai dat. Xem chi tiet trong "
               f"{MANIFEST_NAME}.", file=out)
         return 0
