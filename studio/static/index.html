@@ -116,6 +116,7 @@ dd{margin:0;word-break:break-word}
         <div class="render-progress-track"><div class="render-progress-fill" id="render-progress-fill"></div></div>
         <span id="render-status-text">0%</span>
       </div>
+      <div id="shot-qa-badges" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:12px;"></div>
       <div class="controls">
         <button id="btn-play" type="button" class="primary">Play</button>
         <button id="btn-prev" type="button">&lt; 1</button>
@@ -622,6 +623,39 @@ dd{margin:0;word-break:break-word}
   var renderStatusText = $("render-status-text");
   var renderEngineSelect = $("render-engine");
   var btnRender = $("btn-render");
+  var shotQaBadges = $("shot-qa-badges");
+
+  function renderShotQABadges(shotsProgress) {
+    if (!shotQaBadges) return;
+    if (!Array.isArray(shotsProgress) || shotsProgress.length === 0) {
+      shotQaBadges.innerHTML = "";
+      return;
+    }
+    shotQaBadges.innerHTML = shotsProgress.map(function (sp) {
+      var sid = sp.shot_id || "shot";
+      var label = sid + ": " + (sp.status || "queued");
+      var bg = "#334155";
+      var fg = "#e2e8f0";
+      if (sp.status === "qa_retrying") {
+        var r = sp.qa_retries || 1;
+        var m = sp.max_retries || 2;
+        label = "\ud83d\udd34 " + sid + " \u00b7 Vision: FAIL (Auto-retrying " + r + "/" + m + "...)";
+        bg = "#7f1d1d";
+        fg = "#fecaca";
+      } else if (sp.qa_status === "PASS") {
+        label = "\ud83d\udfe2 " + sid + " \u00b7 Vision: PASS";
+        bg = "#14532d";
+        fg = "#bbf7d0";
+      } else if (sp.qa_status === "FAIL") {
+        label = "\ud83d\udd34 " + sid + " \u00b7 Vision: FAIL";
+        bg = "#7f1d1d";
+        fg = "#fecaca";
+      } else if (sp.qa_status === "SKIPPED") {
+        label = "\u26aa " + sid + " \u00b7 Vision: SKIPPED";
+      }
+      return '<span style="padding:2px 8px;border-radius:999px;background:' + bg + ';color:' + fg + ';">' + label + "</span>";
+    }).join("");
+  }
 
   function setOverlayVisible(visible) {
     videoOverlay.style.display = visible ? "block" : "none";
@@ -640,6 +674,7 @@ dd{margin:0;word-break:break-word}
       var pct = Math.max(0, Math.min(100, Number(st.progress || 0)));
       renderFill.style.width = pct + "%";
       renderStatusText.textContent = pct + "% · " + (st.message || st.status);
+      renderShotQABadges(st.shots_progress);
       if (st.status === "done") {
         clearInterval(renderTimer);
         renderTimer = null;

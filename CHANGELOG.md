@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.1.0 — Vision-based Quality Assurance (QA) & Auto-Correction Loop (2026-12-07, VERSION 3.1.0)
+
+#### Added & Changed
+- **Vision QA Evaluator (`pipeline/vision_qa_evaluator.py`)**: Xây dựng `VisionQAEvaluator` trích xuất nhanh 3–4 frame cách đều từ `.mp4` bằng `ffmpeg` (`subprocess`), mã hóa Base64 và gửi request multimodal tới Vision LLM (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`), đối chiếu với `physics_negative_constraints` và `visual_prompt`, trả về JSON có cấu trúc `{"status": "PASS" | "FAIL", "reason": "...", "confidence": 0.0-1.0}`.
+- **Auto-Retry Loop (`pipeline/render_executor.py`)**: Tích hợp kiểm tra `VisionQAEvaluator` vào `execute_cloud_render` ngay sau khi tải `.mp4`; nếu `FAIL` và chưa vượt `max_retries` (mặc định = 2), xóa `.mp4` hỏng, sinh `seed` ngẫu nhiên mới ghi đè vào `render-payload.json` + request payload và tự động gọi lại `submit_task`; nếu hết `max_retries` vẫn `FAIL`, giữ lại bản cuối và gắn cờ `qa_status: "FAIL"` trong `render-report.json`.
+- **Web Studio & HTML Preview (`studio/server.py`, `studio/static/index.html`)**: Bổ sung endpoint `GET /api/render-report` và hiển thị badge trạng thái Vision QA theo từng shot (`🟢 Vision: PASS`, `🔴 Vision: FAIL (Auto-retrying 1/2...)`, `🔴 Vision: FAIL`).
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_vision_qa_evaluator.py`, `pipeline/tests/test_vision_qa_retry.py`, và `studio/tests/test_server.py`.
+
 ### v3.0.0 — Cloud AI Video Engine (Native API Integration) (2026-12-07, VERSION 3.0.0)
 
 #### Added & Changed

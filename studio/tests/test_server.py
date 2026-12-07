@@ -380,6 +380,68 @@ class TestStudioServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_render_report_endpoint_returns_qa_status(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+
+            def fake_cloud_runner(session, job_id, update_cb):
+                out_dir = session.state_dir / "video"
+                out_dir.mkdir(parents=True, exist_ok=True)
+                final_mp4 = out_dir / "final.mp4"
+                final_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+                report = {
+                    "executor_version": "1.1.0",
+                    "mode": "cloud",
+                    "engine": "cloud_kling",
+                    "overall_status": "PASS",
+                    "shots": [
+                        {"shot_id": "SCENE_001_SHOT_001", "status": "completed", "qa_status": "PASS", "qa_retries": 1},
+                        {"shot_id": "SCENE_001_SHOT_002", "status": "completed", "qa_status": "FAIL", "qa_retries": 2},
+                    ],
+                }
+                (out_dir / "render-report.json").write_text(json.dumps(report), encoding="utf-8")
+                update_cb(
+                    stage="done",
+                    progress=100,
+                    shots_progress=report["shots"],
+                    render_report=report,
+                    message="Done",
+                )
+                return final_mp4
+
+            server = srv_mod.create_studio_server(
+                state_path,
+                port=0,
+                render_runner=fake_cloud_runner,
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with mock.patch.dict(os.environ, {"KLING_API_KEY": "secret-kling"}):
+                    code_start, res_start = _http_json(
+                        f"{base}/api/render",
+                        method="POST",
+                        payload={"engine": "cloud_kling"},
+                    )
+                self.assertEqual(code_start, 202)
+                job_id = res_start["job_id"]
+                for _ in range(40):
+                    _, st = _http_json(f"{base}/api/render-status?job_id={job_id}")
+                    if st["status"] == "done":
+                        break
+                    time.sleep(0.02)
+                code_rep, rep = _http_json(f"{base}/api/render-report?job_id={job_id}")
+                self.assertEqual(code_rep, 200)
+                self.assertEqual(rep["shots"][0]["qa_status"], "PASS")
+                self.assertEqual(rep["shots"][1]["qa_status"], "FAIL")
+                self.assertEqual(rep["shots"][1]["qa_retries"], 2)
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

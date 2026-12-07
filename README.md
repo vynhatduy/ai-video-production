@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.1.0 — Vision-based Quality Assurance (QA) & Auto-Correction Loop (2026-12-07)
+
+- **Vision QA Evaluator (`pipeline/vision_qa_evaluator.py`):** Trích xuất 3–4 frame cách đều từ `.mp4` bằng `ffmpeg`, mã hóa Base64 và gửi tới Vision LLM (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`) đối chiếu `physics_negative_constraints` + `visual_prompt`, ép trả về JSON `{"status": "PASS"|"FAIL", "reason": "...", "confidence": 0.0-1.0}`.
+- **Auto-Retry Loop (`pipeline/render_executor.py`):** Tự động kiểm tra QA sau khi tải `.mp4`; khi `FAIL` và chưa quá `max_retries=2`, xóa `.mp4` hỏng, sinh `seed` mới ghi vào `render-payload.json` và gọi lại `submit_task`; nếu hết `max_retries` vẫn `FAIL`, giữ bản cuối và đánh dấu `qa_status: "FAIL"` trong `render-report.json`.
+- **Web Studio (`studio/server.py`, `studio/static/index.html`):** Bổ sung `GET /api/render-report` và badge trạng thái Vision QA (`🟢 Vision: PASS` / `🔴 Vision: FAIL (Auto-retrying 1/2...)`).
+
 ## v3.0.0 — Cloud AI Video Engine: Native API Integration (2026-12-07)
 
 - **Cloud API Clients (`generation-adapter/drivers/cloud_clients.py`):** Triển khai `KlingAPIClient` và `WanAPIClient` (`requests`) hỗ trợ `submit_task`, `poll_task_status` (`queued`/`running`/`completed`/`failed` + `%` + `video_url`), `download_video` (chunk stream), xử lý HTTP 401 và retry khi timeout.

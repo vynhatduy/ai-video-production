@@ -100,6 +100,7 @@ import copy
 import importlib.util
 import json
 import os
+import random
 import sys
 import threading
 import time
@@ -113,6 +114,7 @@ REPO = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_NAME = "render-report.json"
 DRIVER_PATH = REPO / "generation-adapter/drivers/video_model_driver.py"
 CLOUD_CLIENTS_PATH = REPO / "generation-adapter/drivers/cloud_clients.py"
+VISION_QA_PATH = REPO / "pipeline/vision_qa_evaluator.py"
 
 EXECUTOR_VERSION = "1.1.0"
 SUPPORTED_MODELS = ("kling", "wan")
@@ -793,6 +795,49 @@ def _process_shot(shot: dict, model: str, mode: str,
 
 
 _CLOUD_CLIENTS_MODULE = None
+_VISION_QA_MODULE = None
+
+
+def _load_vision_qa():
+    """Load vision_qa_evaluator.py by file path (no package import)."""
+    global _VISION_QA_MODULE
+    if _VISION_QA_MODULE is not None:
+        return _VISION_QA_MODULE
+    if not VISION_QA_PATH.is_file():
+        raise RenderError(f"vision qa evaluator not found: {VISION_QA_PATH}")
+    spec = importlib.util.spec_from_file_location(
+        "vision_qa_evaluator", VISION_QA_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _VISION_QA_MODULE = module
+    return module
+
+
+def _extract_qa_context(shot: dict, request_payload: dict, manifest_dir: Path | None):
+    """Extract (physics_negative_constraints, visual_prompt, render_payload_path) for a shot."""
+    rp_raw = shot.get("render_payload_path")
+    rp_path = _resolve_manifest_path(rp_raw, manifest_dir)
+    constraints: list = []
+    prompts: list[str] = []
+    if rp_path and rp_path.is_file():
+        try:
+            rp_data = _read_json_file(str(rp_path))
+            constraints = rp_data.get("physics_negative_constraints") or []
+            for seg in rp_data.get("temporal_phase_prompts") or []:
+                if isinstance(seg, dict) and seg.get("prompt"):
+                    prompts.append(str(seg["prompt"]).strip())
+        except (RenderError, OSError):
+            pass
+    else:
+        rp_path = None
+    if not constraints and request_payload.get("negative_prompt"):
+        constraints = [str(request_payload["negative_prompt"])]
+    if not prompts:
+        if request_payload.get("prompt"):
+            prompts.append(str(request_payload["prompt"]))
+        elif request_payload.get("scene_prompt"):
+            prompts.append(str(request_payload["scene_prompt"]))
+    return constraints, "\n".join(prompts), rp_path
 
 
 def _load_cloud_clients():
@@ -833,6 +878,12 @@ def _format_shots_summary(shots_state: list[dict]) -> str:
         pct = int(st.get("progress", 0))
         if status == "downloading":
             parts.append(f"Shot {idx}: đang tải...")
+        elif status == "qa_checking":
+            parts.append(f"Shot {idx}: Vision QA...")
+        elif status == "qa_retrying":
+            retries = st.get("qa_retries", 0)
+            m_ret = st.get("max_retries", 2)
+            parts.append(f"Shot {idx}: Vision FAIL (Auto-retrying {retries}/{m_ret}...)")
         elif status == "failed":
             parts.append(f"Shot {idx}: lỗi")
         else:
@@ -850,8 +901,10 @@ def execute_cloud_render(
     poll_interval: float = 1.0,
     max_poll_attempts: int = 120,
     max_workers: int = 4,
+    max_retries: int = 2,
+    vision_evaluator=None,
 ) -> dict:
-    """Execute parallel cloud video rendering (submit, poll, download) for all shots."""
+    """Execute parallel cloud video rendering (submit, poll, download, Vision QA) for all shots."""
     if engine not in CLOUD_ENGINE_CONFIG:
         raise RenderError(
             f"engine must be one of {tuple(CLOUD_ENGINE_CONFIG)}, got {engine!r}"
@@ -877,10 +930,17 @@ def execute_cloud_render(
         cc_mod = _load_cloud_clients()
         client = getattr(cc_mod, cfg["client_cls"])()
 
+    evaluator = vision_evaluator
+    if evaluator is None:
+        qa_mod = _load_vision_qa()
+        if qa_mod.load_llm_config().get("api_key"):
+            evaluator = qa_mod.VisionQAEvaluator()
+
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest_dir = Path(manifest_path).resolve().parent
     shots = manifest["shots"]
+    allowed_retries = max(0, int(max_retries))
 
     state_lock = threading.Lock()
     shots_state = [
@@ -892,6 +952,12 @@ def execute_cloud_render(
             "task_id": None,
             "video_url": None,
             "local_video_path": None,
+            "qa_status": None,
+            "qa_reason": None,
+            "qa_confidence": None,
+            "qa_retries": 0,
+            "max_retries": allowed_retries,
+            "seed": None,
             "error": None,
         }
         for i, s in enumerate(shots)
@@ -924,51 +990,121 @@ def execute_cloud_render(
         if val_errors:
             raise RenderError(f"{shot_id}: {model} request invalid: {'; '.join(val_errors)}")
 
-        task_id = client.submit_task(request_payload, resolved_key)
-        with state_lock:
-            shots_state[idx]["task_id"] = task_id
-            shots_state[idx]["status"] = "queued"
-        _emit("cloud_submit")
-
-        video_url = None
-        for _ in range(max_poll_attempts):
-            poll_res = client.poll_task_status(task_id, resolved_key)
-            status = poll_res.get("status", "running")
-            pct = int(poll_res.get("progress", 0))
-            with state_lock:
-                shots_state[idx]["status"] = status
-                shots_state[idx]["progress"] = pct
-                if poll_res.get("video_url"):
-                    shots_state[idx]["video_url"] = poll_res["video_url"]
-                if poll_res.get("error"):
-                    shots_state[idx]["error"] = poll_res["error"]
-            _emit("cloud_poll")
-            if status == "completed":
-                video_url = poll_res.get("video_url")
-                break
-            if status == "failed":
-                raise RenderError(
-                    f"{shot_id}: cloud render failed: {poll_res.get('error') or 'unknown error'}"
-                )
-            if poll_interval > 0:
-                time.sleep(poll_interval)
-        else:
-            raise RenderError(f"{shot_id}: cloud render timed out after {max_poll_attempts} polls")
-
-        if not video_url:
-            raise RenderError(f"{shot_id}: completed without video_url")
-
-        with state_lock:
-            shots_state[idx]["status"] = "downloading"
-        _emit("cloud_download")
-
+        constraints, visual_prompt, rp_path = _extract_qa_context(
+            shot, request_payload, manifest_dir
+        )
         local_file = out_dir / f"{shot_id}.mp4"
-        client.download_video(video_url, local_file)
-        with state_lock:
-            shots_state[idx]["status"] = "completed"
-            shots_state[idx]["progress"] = 100
-            shots_state[idx]["local_video_path"] = str(local_file)
-        _emit("cloud_download")
+
+        for attempt in range(allowed_retries + 1):
+            task_id = client.submit_task(request_payload, resolved_key)
+            with state_lock:
+                shots_state[idx]["task_id"] = task_id
+                shots_state[idx]["status"] = "queued"
+                if "seed" in request_payload:
+                    shots_state[idx]["seed"] = request_payload["seed"]
+            _emit("cloud_submit")
+
+            video_url = None
+            for _ in range(max_poll_attempts):
+                poll_res = client.poll_task_status(task_id, resolved_key)
+                status = poll_res.get("status", "running")
+                pct = int(poll_res.get("progress", 0))
+                with state_lock:
+                    shots_state[idx]["status"] = status
+                    shots_state[idx]["progress"] = pct
+                    if poll_res.get("video_url"):
+                        shots_state[idx]["video_url"] = poll_res["video_url"]
+                    if poll_res.get("error"):
+                        shots_state[idx]["error"] = poll_res["error"]
+                _emit("cloud_poll")
+                if status == "completed":
+                    video_url = poll_res.get("video_url")
+                    break
+                if status == "failed":
+                    raise RenderError(
+                        f"{shot_id}: cloud render failed: {poll_res.get('error') or 'unknown error'}"
+                    )
+                if poll_interval > 0:
+                    time.sleep(poll_interval)
+            else:
+                raise RenderError(f"{shot_id}: cloud render timed out after {max_poll_attempts} polls")
+
+            if not video_url:
+                raise RenderError(f"{shot_id}: completed without video_url")
+
+            with state_lock:
+                shots_state[idx]["status"] = "downloading"
+            _emit("cloud_download")
+
+            client.download_video(video_url, local_file)
+
+            if evaluator is None:
+                with state_lock:
+                    shots_state[idx]["status"] = "completed"
+                    shots_state[idx]["progress"] = 100
+                    shots_state[idx]["local_video_path"] = str(local_file)
+                    shots_state[idx]["qa_status"] = "SKIPPED"
+                    shots_state[idx]["qa_reason"] = "LLM_API_KEY not configured"
+                _emit("cloud_download")
+                break
+
+            with state_lock:
+                shots_state[idx]["status"] = "qa_checking"
+                shots_state[idx]["local_video_path"] = str(local_file)
+            _emit("qa_checking")
+
+            qa_res = evaluator.evaluate(
+                local_file,
+                physics_negative_constraints=constraints,
+                visual_prompt=visual_prompt,
+                shot_id=shot_id,
+            )
+            qa_status = str(qa_res.get("status", "FAIL")).upper()
+            qa_reason = str(qa_res.get("reason") or "")
+            qa_conf = qa_res.get("confidence")
+
+            if qa_status == "PASS":
+                with state_lock:
+                    shots_state[idx]["status"] = "completed"
+                    shots_state[idx]["progress"] = 100
+                    shots_state[idx]["local_video_path"] = str(local_file)
+                    shots_state[idx]["qa_status"] = "PASS"
+                    shots_state[idx]["qa_reason"] = qa_reason
+                    shots_state[idx]["qa_confidence"] = qa_conf
+                _emit("qa_pass")
+                break
+
+            if attempt < allowed_retries:
+                if local_file.is_file():
+                    local_file.unlink()
+                new_seed = random.randint(1, 2_147_483_647)
+                request_payload["seed"] = new_seed
+                if rp_path is not None and rp_path.is_file():
+                    rp_data = _read_json_file(str(rp_path))
+                    rp_data["seed"] = new_seed
+                    _write_json(rp_path, rp_data)
+                with state_lock:
+                    shots_state[idx]["status"] = "qa_retrying"
+                    shots_state[idx]["progress"] = 0
+                    shots_state[idx]["local_video_path"] = None
+                    shots_state[idx]["qa_status"] = "FAIL"
+                    shots_state[idx]["qa_reason"] = qa_reason
+                    shots_state[idx]["qa_confidence"] = qa_conf
+                    shots_state[idx]["qa_retries"] = attempt + 1
+                    shots_state[idx]["seed"] = new_seed
+                _emit("qa_retry")
+            else:
+                with state_lock:
+                    shots_state[idx]["status"] = "completed"
+                    shots_state[idx]["progress"] = 100
+                    shots_state[idx]["local_video_path"] = str(local_file)
+                    shots_state[idx]["qa_status"] = "FAIL"
+                    shots_state[idx]["qa_reason"] = qa_reason
+                    shots_state[idx]["qa_confidence"] = qa_conf
+                    shots_state[idx]["qa_retries"] = allowed_retries
+                _emit("qa_fail")
+                break
+
         return shots_state[idx]
 
     with ThreadPoolExecutor(max_workers=min(max_workers, max(1, len(shots)))) as pool:
@@ -988,7 +1124,7 @@ def execute_cloud_render(
                 _emit("cloud_error")
 
     overall_ok = all(s["status"] == "completed" for s in shots_state)
-    return {
+    report = {
         "executor_version": EXECUTOR_VERSION,
         "mode": "cloud",
         "engine": engine,
@@ -1002,6 +1138,8 @@ def execute_cloud_render(
         "errors": errors,
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
+    _write_json(out_dir / DEFAULT_OUTPUT_NAME, report)
+    return report
 
 
 def execute(manifest_path: str | Path, model: str | None = None,
