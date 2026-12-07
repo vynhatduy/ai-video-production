@@ -129,7 +129,8 @@ def _frame_count(duration_sec: float, fps: float) -> int:
     return round(duration_sec * fps)
 
 def _process_shot(modules, blueprint_path: Path, blueprint: dict,
-                  order: int, models: list, output_dir: Path) -> dict:
+                  order: int, models: list, output_dir: Path,
+                  theme: str | dict | None = None) -> dict:
     """Steps 1-2 + 4-5 for one shot; raises OrchestrationError on failure."""
     metadata = blueprint["metadata"]
     shot_id = metadata["shot_id"]
@@ -178,7 +179,7 @@ def _process_shot(modules, blueprint_path: Path, blueprint: dict,
     payload_path = output_dir / f"shot-{tag}.render-payload.json"
     try:
         payload = modules["compiler"].compile_blueprint_file(
-            blueprint_path, payload_path)
+            blueprint_path, payload_path, theme=theme)
     except (ValueError, OSError) as exc:
         raise OrchestrationError(
             f"{shot_id}: render-payload compilation failed: {exc}") from exc
@@ -253,7 +254,9 @@ def _process_transition(modules, source: dict, target: dict,
 
 def orchestrate(blueprint_paths, model: str = "both",
                output_dir: str | Path | None = None,
-               manifest_name: str = MANIFEST_NAME) -> dict:
+               manifest_name: str = MANIFEST_NAME,
+               theme: str | dict | None = None,
+               write_state: bool = True) -> dict:
     """Run the full sequence; returns the manifest dict.
 
     ``blueprint_paths`` are ordered shot files. ``model`` is
@@ -284,6 +287,8 @@ def orchestrate(blueprint_paths, model: str = "both",
         "overall_status": "FAIL",
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
+    if theme is not None:
+        manifest["theme"] = theme if isinstance(theme, str) else theme.get("theme")
     blueprints: list[dict] = []
     try:
         for order, path in enumerate(paths):
@@ -295,7 +300,7 @@ def orchestrate(blueprint_paths, model: str = "both",
                     f"cannot read blueprint {path}: {exc}") from exc
             blueprints.append(blueprint)
             manifest["shots"].append(_process_shot(
-                modules, path, blueprint, order, models, out_dir))
+                modules, path, blueprint, order, models, out_dir, theme=theme))
         scene_ids = {b["metadata"].get("scene_id")
                      for b in blueprints}
         manifest["sequence_id"] = (
@@ -315,6 +320,9 @@ def orchestrate(blueprint_paths, model: str = "both",
     manifest["overall_status"] = "PASS"
     manifest["generated_at"] = datetime.now(timezone.utc).isoformat()
     _write_json(manifest_path, manifest)
+    if write_state:
+        sm = _load_module("state_manager", REPO / "pipeline" / "state_manager.py")
+        sm.build_sequence_state(manifest_path, out_dir / "sequence-state.json")
     return manifest
 
 

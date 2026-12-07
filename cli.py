@@ -114,6 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("blueprint", help="input *.blueprint.json")
     c.add_argument("--model", choices=["kling", "wan", "both"], default="both")
     c.add_argument("--output-dir", default=None, help="mac dinh: thu muc hien tai")
+    c.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
 
     s = sub.add_parser("sequence", help="chay chuoi shot: validate + audit + handoff + compile + manifest")
     s.add_argument("blueprints", nargs="+", help="blueprint files in shot order")
@@ -147,6 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     rf.add_argument("--bo-qua-duyet", action="store_true", help="bo qua chot duyet (in canh bao)")
     rf.add_argument("--frames-dir", default=None, help="thu muc frame that (<dir>/shot-001/frame_0000.png...); mac dinh: ve frame animatic")
     rf.add_argument("--hud-overlay", choices=["none", "static", "dynamic"], default="none", help="HUD: none (mac dinh), static (drawtext) hoac dynamic (Pillow composite)")
+    rf.add_argument("--audio-manifest", default=None, help="duong dan audio-manifest.json (mac dinh: tu tim ben canh manifest)")
 
     co = sub.add_parser("compose", help="ghep scene-script thanh blueprint chain + manifest (qua Scene Composer)")
     co.add_argument("script", help="scene-script JSON (composer/examples/*.script.json)")
@@ -154,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     co.add_argument("--models", nargs="+", choices=["kling", "wan"],
                     default=["kling", "wan"],
                     help="mac dinh: ca hai model (both)")
+    co.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
 
     ec = sub.add_parser("export-comfyui", help="xuat ComfyUI bundle tu sequence-manifest.json")
     ec.add_argument("manifest", help="input sequence-manifest.json")
@@ -169,6 +172,25 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
     rn.add_argument("--profile", default=None,
                     help="duong dan file .comfyui-profile.json cho buoc export-comfyui (mac dinh: gia tri Phase 3)")
+    rn.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
+
+    pp = sub.add_parser("prompt-pack", help="quan ly va khoi tao theme prompt packs (prompt-library)")
+    pp_sub = pp.add_subparsers(dest="prompt_pack_command")
+    pp_sub.add_parser("list", help="liet ke cac theme prompt pack")
+    pp_show = pp_sub.add_parser("show", help="xem chi tiet mot theme prompt pack")
+    pp_show.add_argument("theme", help="ten theme hoac pack_id")
+    pp_init = pp_sub.add_parser("init-script", help="khoi tao nhanh scene-script.json theo theme")
+    pp_init.add_argument("theme", help="ten theme hoac pack_id")
+    pp_init.add_argument("-o", "--output", required=True, help="duong dan file *.script.json dau ra")
+
+    pt = sub.add_parser("patch", help="ap dung patch co cau truc vao sequence-state.json qua Safety Loop")
+    pt.add_argument("state", help="input sequence-state.json")
+    pt.add_argument("--ops", required=True, help="file JSON chua danh sach patch operations")
+    pt.add_argument("--strict", action="store_true", help="tu dong rollback neu gap loi vat ly")
+
+    au = sub.add_parser("audio", help="sinh file am thanh cuc bo (.wav) va audio-manifest.json tu sequence-state.json")
+    au.add_argument("state", help="input sequence-state.json")
+    au.add_argument("--output-dir", default=None, help="mac dinh: thu muc chua sequence-state.json")
     return parser
 
 
@@ -189,7 +211,7 @@ _COMPOSE_USAGE_MARKERS = (
     "shot phai la dict", "khong thuoc scene", "shot_id lap lai",
     "phai tang dan", "template khong ton tai", "khong build duoc",
     "params phai la dict", "params thua", "thieu param bat buoc",
-    "o scene props", "model phai la",
+    "o scene props", "model phai la", "theme khong hop le",
 )
 
 
@@ -396,7 +418,7 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         tag = _shot_tag(shot_id, 0)
         payload_path = out_dir / f"shot-{tag}.render-payload.json"
         try:
-            comp.compile_blueprint_file(src, payload_path)
+            comp.compile_blueprint_file(src, payload_path, theme=args.theme)
         except (ValueError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2
@@ -449,7 +471,7 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         model = ("both" if set(args.models) == {"kling", "wan"}
                  else args.models[0])
         try:
-            manifest = comp.compose_scene(src, out_dir, model)
+            manifest = comp.compose_scene(src, out_dir, model, theme=args.theme)
         except comp.ComposerError as exc:
             code = _compose_error_code(exc)
             print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
@@ -514,7 +536,7 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             print(f"ERROR: {profile_err}", file=sys.stderr)
             return 2
         try:
-            manifest = comp.compose_scene(src, out_dir, "both")
+            manifest = comp.compose_scene(src, out_dir, "both", theme=args.theme)
         except comp.ComposerError as exc:
             code = _compose_error_code(exc)
             print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
@@ -529,7 +551,18 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         print(f"COMPOSE: PASS -- {manifest['shot_count']} shots, "
               f"{manifest['total_frames']} frames, "
               f"{manifest['total_duration_sec']}s -> {out_dir}")
-        # Buoc 2: preview HTML (de user mo duyet ngay).
+        # Buoc 2: sinh audio cuc bo tu sequence-state.json.
+        state_path = out_dir / "sequence-state.json"
+        if state_path.is_file():
+            ae = _load("audio_engine", "pipeline/audio_engine.py")
+            try:
+                au_manifest = ae.synthesize_sequence_audio(state_path, out_dir)
+                print(f"AUDIO: PASS -- {au_manifest['cue_count']} cues, "
+                      f"{au_manifest['total_duration_sec']}s -> {au_manifest['master_wav_path']}")
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                print(f"ERROR: khong sinh duoc audio: {exc}", file=sys.stderr)
+                return 1
+        # Buoc 3: preview HTML (de user mo duyet ngay).
         manifest_path = out_dir / "sequence-manifest.json"
         html_path = out_dir / "sequence-preview.html"
         gen = _load("html_preview_generator",
@@ -557,6 +590,114 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
               f"{bundle_dir} roi chay workflow tung shot; hoac render cuc bo "
               f"bang 'python3 cli.py render-ffmpeg {manifest_path} "
               "--bo-qua-duyet'.")
+        return 0
+
+    if args.command == "prompt-pack":
+        pm = _load("pack_manager", "prompt-library/pack_manager.py")
+        subcmd = getattr(args, "prompt_pack_command", None)
+        if subcmd is None:
+            parser.error("prompt-pack requires a subcommand: list | show | init-script")
+        if subcmd == "list":
+            packs = pm.list_packs()
+            for p in packs:
+                s = p["recommended_sampler"]
+                cl = p["camera_and_lighting"]
+                print(
+                    f"{p['theme']} ({p['pack_id']}): {p['display_name']} — "
+                    f"{cl['lens']}, {cl['aperture']} | "
+                    f"sampler: steps={s['steps']}, cfg={s['cfg']}, "
+                    f"denoise={s['denoise']}, cn={s['controlnet_strength']}"
+                )
+                print(f"  {p['description']}")
+            return 0
+        if subcmd == "show":
+            try:
+                pack = pm.load_pack(args.theme)
+            except (FileNotFoundError, ValueError) as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+            print(json.dumps(pack, indent=2, ensure_ascii=False))
+            return 0
+        if subcmd == "init-script":
+            try:
+                script = pm.generate_starter_script(args.theme, output_path=args.output)
+            except (FileNotFoundError, ValueError, OSError) as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+            print(f"Wrote starter script ({script['theme']} / {script['scene_id']}): {args.output}")
+            return 0
+
+    if args.command == "patch":
+        sm = _load("state_manager", "pipeline/state_manager.py")
+        pe = _load("patch_engine", "pipeline/patch_engine.py")
+        gen = _load("html_preview_generator", "generation-adapter/html_preview_generator.py")
+        state_path = Path(args.state)
+        ops_path = Path(args.ops)
+        if not state_path.is_file():
+            print(f"ERROR: state not found: {state_path}", file=sys.stderr)
+            return 2
+        if not ops_path.is_file():
+            print(f"ERROR: ops file not found: {ops_path}", file=sys.stderr)
+            return 2
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            raw_ops = json.loads(ops_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        ops = raw_ops["ops"] if isinstance(raw_ops, dict) and "ops" in raw_ops else raw_ops
+        if not isinstance(ops, list):
+            print("ERROR: ops JSON must be a list or {\"ops\": [...]}", file=sys.stderr)
+            return 2
+        try:
+            new_state, report = pe.apply_patches_with_safety_loop(
+                state, ops, strict=args.strict
+            )
+        except (pe.PatchError, ValueError) as exc:
+            print(f"PATCH: ERROR -- {exc}", file=sys.stderr)
+            return 2
+        if report["rolled_back"]:
+            print(
+                f"PATCH: ROLLED BACK (--strict) -- {report['audit_errors']} physics error(s); "
+                f"state_hash={report['state_hash']}",
+                file=sys.stderr,
+            )
+            return 1
+        out_dir = state_path.parent
+        sm.sync_state_to_disk(new_state, out_dir)
+        manifest_path = out_dir / "sequence-manifest.json"
+        html_path = out_dir / "sequence-preview.html"
+        if manifest_path.is_file():
+            gen.write_preview(manifest_path, html_path, manifest_display=str(manifest_path))
+        print(
+            f"PATCH: PASS -- {report['ops_applied']} op(s), "
+            f"total_frames={new_state['total_frames']}, "
+            f"total_duration_sec={new_state['total_duration_sec']}s, "
+            f"audit={report['audit_status']} ({report['audit_errors']} errors, {report['audit_warnings']} warnings)"
+        )
+        print(f"  synced_handoffs: {report['synced_handoffs']}")
+        print(f"  synced_audio_cues: {report['synced_audio_cues']}")
+        print(f"  state_hash: {report['state_hash']}")
+        if html_path.is_file():
+            print(f"  preview: {html_path}")
+        return 0
+
+    if args.command == "audio":
+        ae = _load("audio_engine", "pipeline/audio_engine.py")
+        state_path = Path(args.state)
+        if not state_path.is_file():
+            print(f"ERROR: state not found: {state_path}", file=sys.stderr)
+            return 2
+        out_dir = Path(args.output_dir) if args.output_dir else state_path.parent
+        try:
+            manifest = ae.synthesize_sequence_audio(state_path, out_dir)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print(f"AUDIO: FAIL -- {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"AUDIO: PASS -- {manifest['cue_count']} cues, "
+            f"duration={manifest['total_duration_sec']}s -> {manifest['master_wav_path']}"
+        )
         return 0
 
     if args.command == "render":
@@ -627,7 +768,8 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
     try:
         report = rend.render(manifest, out_dir, script_only=args.script_only, skip_approval=args.bo_qua_duyet,
                              runner=runner or subprocess.run, which=which or shutil.which,
-                             frames_dir=args.frames_dir, hud_overlay=args.hud_overlay)
+                             frames_dir=args.frames_dir, hud_overlay=args.hud_overlay,
+                             audio_manifest=args.audio_manifest)
     except rend.ApprovalError as exc:
         print(str(exc), file=sys.stderr)
         return 3

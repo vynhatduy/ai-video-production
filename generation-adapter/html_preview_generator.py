@@ -33,6 +33,7 @@ Usage:
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import sys
@@ -58,8 +59,43 @@ def _json_for_script(data: dict) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
+def _load_audio_cues(manifest_dir: Path) -> tuple[list[dict], str | None]:
+    audio_manifest = manifest_dir / "audio-manifest.json"
+    cues_raw: list[dict] = []
+    master_sha: str | None = None
+    if audio_manifest.is_file():
+        data = json.loads(audio_manifest.read_text(encoding="utf-8"))
+        cues_raw = data.get("cues", [])
+        master_sha = data.get("master_sha256")
+    else:
+        state_path = manifest_dir / "sequence-state.json"
+        if state_path.is_file():
+            st = json.loads(state_path.read_text(encoding="utf-8"))
+            cues_raw = st.get("tracks", {}).get("audio_timeline", [])
+
+    cues: list[dict] = []
+    for c in cues_raw:
+        wav_file = c.get("wav_path") or c.get("asset_path")
+        wav_b64 = None
+        if wav_file and Path(wav_file).is_file():
+            wav_b64 = base64.b64encode(Path(wav_file).read_bytes()).decode("ascii")
+        cues.append({
+            "audio_id": c.get("audio_id", ""),
+            "track_type": c.get("track_type", "foley"),
+            "shot_id": c.get("shot_id", ""),
+            "sync_to_event_id": c.get("sync_to_event_id"),
+            "start_sec": float(c.get("start_sec", 0.0)),
+            "end_sec": float(c.get("end_sec", 0.0)),
+            "cue_prompt": c.get("cue_prompt", ""),
+            "volume_db": float(c.get("volume_db", -6.0)),
+            "wav_base64": wav_b64,
+        })
+    return cues, master_sha
+
+
 def build_payload(manifest_path: Path, video_dir: str = "video", manifest_display: str | None = None) -> dict:
-    timeline = _load_timeline().build_timeline(Path(manifest_path))
+    m_path = Path(manifest_path)
+    timeline = _load_timeline().build_timeline(m_path)
     commands = _load_timeline().ffmpeg_commands(timeline, video_dir)
     shown = manifest_display or str(manifest_path)
     timeline["ffmpeg_commands"] = [
@@ -67,6 +103,9 @@ def build_payload(manifest_path: Path, video_dir: str = "video", manifest_displa
         f"python3 cli.py render-ffmpeg {shown} --output-dir <thu-muc>/{video_dir}",
         *commands,
     ]
+    audio_cues, master_sha = _load_audio_cues(m_path.parent)
+    timeline["audio_cues"] = audio_cues
+    timeline["audio_manifest_sha256"] = master_sha
     return timeline
 
 
@@ -127,6 +166,12 @@ dd{margin:0;word-break:break-word}
 ul.list{margin:4px 0 0 18px;padding:0}
 textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px solid var(--line);border-radius:6px;font:12px/1.5 ui-monospace,Consolas,monospace;padding:8px;resize:vertical}
 .legend{font-size:12px;color:var(--mut);margin-top:6px}
+#audio-lane{position:relative;height:36px;margin-top:8px;background:#0b0f14;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.audio-cue{position:absolute;top:4px;bottom:4px;border-radius:4px;background:#1f3a5f;border:1px solid var(--acc);color:#cfe8ff;font-size:11px;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.audio-cue.active{background:#2ea043;border-color:#7ee787;color:#fff}
+.audio-cue.tts{background:#4b2b5f;border-color:#c084fc}
+.audio-cue.bgm{background:#2d3745;border-color:#8b98a8}
+.audio-tracks{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut);margin-top:6px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -144,11 +189,21 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
 <input id="timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Thanh tua">
 <div id="handoff-markers"></div>
 </div>
+<div id="audio-lane" aria-label="Audio Track Lane"></div>
 <div class="controls">
 <button id="btn-play" type="button">Play</button>
 <button id="btn-prev" type="button" title="Lùi 1 frame">&lt; 1</button>
 <button id="btn-next" type="button" title="Tiến 1 frame">1 &gt;</button>
 <label class="mut">Tốc độ <select id="speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
+<button id="btn-mute" type="button">Mute</button>
+<label class="mut">Âm lượng <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.85" style="width:80px;vertical-align:middle"></label>
+</div>
+<div class="audio-tracks" id="audio-tracks">
+<span>Tracks:</span>
+<label><input type="checkbox" class="track-toggle" value="foley" checked> foley</label>
+<label><input type="checkbox" class="track-toggle" value="sfx" checked> sfx</label>
+<label><input type="checkbox" class="track-toggle" value="tts" checked> tts</label>
+<label><input type="checkbox" class="track-toggle" value="bgm" checked> bgm</label>
 </div>
 <div id="readout" class="mut"></div>
 </div>
@@ -355,22 +410,129 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
       v.appendChild(row);
     });
     draw(f);
+    var lane = $("audio-lane");
+    if (lane) {
+      var blocks = lane.querySelectorAll(".audio-cue");
+      blocks.forEach(function (b, i) {
+        var c = (D.audio_cues || [])[i];
+        if (!c) return;
+        b.classList.toggle("active", f.t >= c.start_sec && f.t <= c.end_sec);
+      });
+    }
   }
 
-  function setIdx(i) { idx = Math.max(0, Math.min(D.total_frames - 1, i)); update(); }
+  // Web Audio API Sync
+  var audioCtx = null, masterGain = null, activeSources = [], audioBuffers = {}, muted = false;
+  var muteBtn = $("btn-mute"), volSlider = $("volume-slider");
+  function ensureAudioCtx() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = muted ? 0 : Number(volSlider ? volSlider.value : 0.85);
+      masterGain.connect(audioCtx.destination);
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function b64ToBuf(b64) {
+    var bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
+    for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+  function stopAudio() {
+    activeSources.forEach(function (s) { try { s.stop(); } catch (e) {} });
+    activeSources = [];
+  }
+  function trackEnabled(type) {
+    var cb = document.querySelector('.track-toggle[value="' + type + '"]');
+    return cb ? cb.checked : true;
+  }
+  function scheduleAudioFrom(curSec) {
+    stopAudio();
+    if (!playing || muted || !(D.audio_cues && D.audio_cues.length)) return;
+    ensureAudioCtx();
+    if (!audioCtx) return;
+    var spd = Number($("speed").value) || 1;
+    D.audio_cues.forEach(function (c) {
+      if (!trackEnabled(c.track_type) || c.end_sec <= curSec || !c.wav_base64) return;
+      var startCue = function (buf) {
+        if (!playing) return;
+        var src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = spd;
+        src.connect(masterGain);
+        var delay = Math.max(0, (c.start_sec - curSec) / spd);
+        var offset = Math.max(0, curSec - c.start_sec);
+        src.start(audioCtx.currentTime + delay, offset);
+        activeSources.push(src);
+      };
+      if (audioBuffers[c.audio_id]) { startCue(audioBuffers[c.audio_id]); }
+      else {
+        audioCtx.decodeAudioData(b64ToBuf(c.wav_base64), function (buf) {
+          audioBuffers[c.audio_id] = buf;
+          startCue(buf);
+        });
+      }
+    });
+  }
+  function renderAudioLane() {
+    var lane = $("audio-lane");
+    if (!lane) return;
+    clear(lane);
+    var cues = D.audio_cues || [], tot = D.total_duration_sec || 1;
+    if (!cues.length) { lane.appendChild(el("span", "mut", " (không có audio cue)")); return; }
+    cues.forEach(function (c) {
+      var left = Math.max(0, (c.start_sec / tot) * 100);
+      var width = Math.max(2, ((c.end_sec - c.start_sec) / tot) * 100);
+      var div = el("div", "audio-cue " + c.track_type, c.audio_id + ": " + c.cue_prompt);
+      div.style.left = left.toFixed(2) + "%";
+      div.style.width = width.toFixed(2) + "%";
+      div.title = c.audio_id + " [" + c.track_type + "] " + c.start_sec.toFixed(2) + "s-" + c.end_sec.toFixed(2) + "s | sync: " + (c.sync_to_event_id || "none") + " | " + c.cue_prompt;
+      lane.appendChild(div);
+    });
+  }
+  renderAudioLane();
+
+  function setIdx(i) {
+    idx = Math.max(0, Math.min(D.total_frames - 1, i));
+    update();
+    if (playing) scheduleAudioFrom(D.frames[idx].t);
+  }
   function toggle() {
     playing = !playing; btnPlay.textContent = playing ? "Pause" : "Play"; last = 0; acc = 0;
-    if (playing) { if (idx >= D.total_frames - 1) setIdx(0); requestAnimationFrame(tick); }
+    if (playing) {
+      if (idx >= D.total_frames - 1) setIdx(0);
+      scheduleAudioFrom(D.frames[idx].t);
+      requestAnimationFrame(tick);
+    } else {
+      stopAudio();
+    }
   }
   function tick(now) {
     if (!playing) return;
     if (!last) last = now;
     acc += (now - last) * Number($("speed").value); last = now;
     var fps = D.shots[D.frames[idx].shot].fps || fps0, step = 1000 / fps;
-    while (acc >= step) { acc -= step; if (idx < D.total_frames - 1) idx++; else { playing = false; btnPlay.textContent = "Play"; break; } }
+    while (acc >= step) { acc -= step; if (idx < D.total_frames - 1) idx++; else { playing = false; btnPlay.textContent = "Play"; stopAudio(); break; } }
     update();
     if (playing) requestAnimationFrame(tick);
   }
+  if (muteBtn) {
+    muteBtn.addEventListener("click", function () {
+      muted = !muted;
+      muteBtn.textContent = muted ? "Unmute" : "Mute";
+      if (masterGain) masterGain.gain.value = muted ? 0 : Number(volSlider ? volSlider.value : 0.85);
+      if (muted) stopAudio(); else if (playing) scheduleAudioFrom(D.frames[idx].t);
+    });
+  }
+  if (volSlider) {
+    volSlider.addEventListener("input", function () {
+      if (masterGain && !muted) masterGain.gain.value = Number(volSlider.value);
+    });
+  }
+  document.querySelectorAll(".track-toggle").forEach(function (cb) {
+    cb.addEventListener("change", function () { if (playing) scheduleAudioFrom(D.frames[idx].t); });
+  });
   btnPlay.addEventListener("click", toggle);
   $("btn-prev").addEventListener("click", function () { setIdx(idx - 1); });
   $("btn-next").addEventListener("click", function () { setIdx(idx + 1); });

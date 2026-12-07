@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Unit tests for pipeline/audio_engine.py (TDD)."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+AUDIO_ENGINE_PATH = REPO / "pipeline" / "audio_engine.py"
+CLI_PATH = REPO / "cli.py"
+SCRIPT02_PATH = REPO / "composer" / "examples" / "office-coffee-break.script.json"
+
+
+def _load(name: str, path: Path):
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TestAudioEngine(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ae = _load("audio_engine", AUDIO_ENGINE_PATH)
+
+    def test_synthesize_sequence_audio_for_scene002_before_and_after_patch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "SCENE_002"
+            res = subprocess.run(
+                [sys.executable, str(CLI_PATH), "compose", str(SCRIPT02_PATH), "--output-dir", str(out_dir)],
+                cwd=str(REPO),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            state_path = out_dir / "sequence-state.json"
+
+            # Run audio synthesis before patch
+            manifest = self.ae.synthesize_sequence_audio(state_path, out_dir)
+            self.assertTrue((out_dir / "audio-manifest.json").is_file())
+            master_wav = Path(manifest["master_wav_path"])
+            self.assertTrue(master_wav.is_file())
+            with wave.open(str(master_wav), "rb") as wf:
+                self.assertEqual(wf.getframerate(), 44100)
+                self.assertEqual(wf.getnchannels(), 1)
+                self.assertGreater(wf.getnframes(), 0)
+                dur = wf.getnframes() / wf.getframerate()
+                self.assertAlmostEqual(dur, 5.75, places=3)
+
+            for cue in manifest["cues"]:
+                with wave.open(cue["wav_path"], "rb") as wf:
+                    self.assertGreater(wf.getnframes(), 0)
+
+            # Now patch +0.5s on Shot 001 event and re-synthesize audio
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            ev_id = state["tracks"]["shots"][0]["blueprint"]["motion_timeline"][0]["motion_id"]
+            ops_file = Path(tmp) / "ops.json"
+            ops_file.write_text(
+                json.dumps([
+                    {
+                        "op": "update_event_duration",
+                        "shot_id": "SCENE_002_SHOT_001",
+                        "motion_id": ev_id,
+                        "delta_sec": 0.5,
+                    }
+                ]),
+                encoding="utf-8",
+            )
+            res_p = subprocess.run(
+                [sys.executable, str(CLI_PATH), "patch", str(state_path), "--ops", str(ops_file), "--strict"],
+                cwd=str(REPO),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_p.returncode, 0, res_p.stderr)
+
+            manifest2 = self.ae.synthesize_sequence_audio(state_path, out_dir)
+            with wave.open(manifest2["master_wav_path"], "rb") as wf:
+                dur2 = wf.getnframes() / wf.getframerate()
+                self.assertAlmostEqual(dur2, 6.25, places=3)
+
+    def test_tts_and_bgm_synthesis_fallback_offline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "sequence-state.json"
+            state = {
+                "schema_version": "1.0",
+                "sequence_id": "SCENE_099",
+                "fps": 24,
+                "total_frames": 48,
+                "total_duration_sec": 2.0,
+                "active_theme": None,
+                "global_locks": {
+                    "characters": [],
+                    "environment_id": "ENV_TEST",
+                    "lighting_preset": None,
+                },
+                "tracks": {
+                    "shots": [],
+                    "handoffs": [],
+                    "audio_timeline": [
+                        {
+                            "audio_id": "AUD_TTS_01",
+                            "track_type": "tts",
+                            "shot_id": "SCENE_099_SHOT_001",
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 0.1,
+                            "end_sec": 0.9,
+                            "cue_prompt": "Line 1",
+                            "tts_text": "Hello world",
+                            "volume_db": -3.0,
+                            "asset_path": None,
+                        },
+                        {
+                            "audio_id": "AUD_BGM_01",
+                            "track_type": "bgm",
+                            "shot_id": "SCENE_099_SHOT_001",
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 0.0,
+                            "end_sec": 2.0,
+                            "cue_prompt": "Room tone",
+                            "tts_text": None,
+                            "volume_db": -16.0,
+                            "asset_path": None,
+                        },
+                    ],
+                },
+                "audit_status": {
+                    "overall_status": "PASS",
+                    "errors": 0,
+                    "warnings": 0,
+                    "state_hash": "0" * 64,
+                },
+            }
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            manifest = self.ae.synthesize_sequence_audio(
+                state_path, tmp, write_state=False
+            )
+            self.assertEqual(len(manifest["cues"]), 2)
+            for cue in manifest["cues"]:
+                with wave.open(cue["wav_path"], "rb") as wf:
+                    self.assertGreater(wf.getnframes(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -13,6 +13,33 @@
 - Cờ `--os <linux|macos|windows>` (hoặc `--os=<...>`) để giả lập OS khác khi test; giá trị lạ → exit 2. `.install-manifest.json` ghi thêm trường `os` lúc cài; file này đã thêm vào `.gitignore`.
 - Wrapper Windows `install.bat` / `uninstall.bat` gọi `python scripts\setup_env.py --install|--uninstall %*`.
 - 21 test mới (tổng `scripts/tests/test_setup_env.py` 47 test, TDD đỏ → xanh). Toàn suite 452 test (451 pass + 1 skip), exit 0.
+### Phase 7 — Audio Timeline Synthesis, HTML Web Audio Preview & FFmpeg Audio Mux (2026-12-07, VERSION 1.9.0)
+
+#### Added
+- `pipeline/audio_engine.py`: Bộ tổng hợp âm thanh cục bộ chuẩn Python stdlib (`wave`, `struct`, `math`, `random`) không phụ thuộc ML model nặng — `procedural foley` / `sfx` theo `cue_prompt`, `tts` (hỗ trợ OS native `say`/`espeak` hoặc fallback mẫu thoại theo thời lượng), `bgm` ambient pad; trộn thành `audio/master-audio.wav` khớp `total_duration_sec` và xuất `audio-manifest.json` kèm SHA-256.
+- Subcommand thứ 15 trong `cli.py`: `python3 cli.py audio <sequence-state.json> [--output-dir <dir>]` và tích hợp bước `audio` vào `cli.py run` (`compose → audio → preview → export-comfyui`).
+- Nâng cấp `generation-adapter/html_preview_generator.py`: thêm Audio Track Lane (`#audio-lane`), nhúng `wav_base64` trong 1 file HTML tự chứa chạy trực tiếp `file://`, tích hợp Web Audio API (`AudioContext`) đồng bộ 100% Play/Pause/Scrubber/Speed/Mute/Volume và bật/tắt từng track (`foley`, `sfx`, `tts`, `bgm`).
+- Nâng cấp `pipeline/ffmpeg_local_renderer.py` và `render_local_ffmpeg.sh`: tự động phát hiện `audio/master-audio.wav` (hoặc `--audio-manifest`) để mux âm thanh (`-c:v copy -c:a aac -b:a 192k -shortest`) vào `final-sequence.mp4` và ghi nhận `has_audio`, `audio_codec`, `audio_duration_sec` vào `render-report.json` (giữ nguyên render không tiếng nếu không có audio).
+- 4 test mới trong `pipeline/tests/test_audio_engine.py`, `generation-adapter/tests/test_html_preview_audio.py`, và `pipeline/tests/test_ffmpeg_audio_mux.py` (xác minh stream `h264` + `aac` qua `ffprobe`).
+
+### Phase 7 (core) — Sequence State & Semantic Patch Engine (2026-12-07, VERSION 1.9.0-alpha.1)
+
+#### Added
+- `pipeline/schemas/sequence-state.schema.json`: JSON Schema Draft 2020-12 hợp nhất toàn bộ trạng thái chuỗi (`tracks.shots`, `tracks.handoffs`, `tracks.audio_timeline`, `global_locks`, `audit_status` + SHA-256 `state_hash`).
+- `pipeline/state_manager.py`: `build_sequence_state()`, `validate_sequence_state()`, `compute_state_hash()`, `sync_state_to_disk()` — đóng gói `sequence-state.json` (tự khởi tạo gợi ý `foley` cho event có `contacts` hoạt động) và đồng bộ ngược ra `*.blueprint.json`, `sequence-manifest.json`, `render-payload.json`.
+- `pipeline/patch_engine.py`: Semantic Patch Engine + Safety Loop (`apply_patches_with_safety_loop`: Patch → Handoff Propagation → Audio Re-sync → Physics Audit, hỗ trợ `--strict` rollback giữ nguyên `state_hash` cũ khi có lỗi vật lý). Hỗ trợ 7 operations: `update_event_duration`, `update_pose_target`, `update_prop_kinematics`, `apply_theme`, `add_audio_cue`, `move_audio_cue`, `remove_audio_cue`.
+- Tích hợp tự động xuất `sequence-state.json` trong `orchestrate_sequence.py` (`sequence` / `compose` / `run`) và thêm subcommand thứ 14 `cli.py patch <sequence-state.json> --ops <patch-ops.json> [--strict]`.
+- 8 test mới trong `pipeline/tests/test_state_manager.py` và `pipeline/tests/test_patch_engine.py`.
+
+### Phase 6 — Theme Prompt Pattern Library (2026-12-07, VERSION 1.8.0)
+
+#### Added
+- `prompt-library/schemas/prompt-pack.schema.json`: JSON Schema Draft-07 chuẩn hóa cho các bộ prompt mẫu (`pack_id`, `theme`, `camera_and_lighting`, `phase_style_cues`, `negative_prompt_base`, `recommended_sampler`, `default_script_template`).
+- 4 bộ prompt mẫu trong `prompt-library/packs/`: `indoor-lifestyle.pack.json` (`PACK_INDOOR_LIFESTYLE_V1`), `commercial-product.pack.json` (`PACK_COMMERCIAL_PRODUCT_V1`), `dynamic-action.pack.json` (`PACK_DYNAMIC_ACTION_V1`), `cinematic-atmospheric.pack.json` (`PACK_CINEMATIC_ATMOSPHERIC_V1`).
+- `prompt-library/pack_manager.py`: `list_packs()`, `load_pack()`, `validate_pack()`, `apply_pack_to_script()`, `apply_pack_to_payload()`, `generate_starter_script()` — làm giàu `global_scene_lock`, `temporal_phase_prompts`, `physics_negative_constraints` (khử trùng lặp) và xuất `comfyui_profile_override`, giữ nguyên 100% tọa độ, contacts, `initial_state_cue` và tính toàn vẹn vật lý.
+- Tích hợp `--theme <theme>` vào `BlueprintCompiler` (`generation-adapter/blueprint_compiler.py`), `orchestrate_sequence.py`, `SceneComposer` (`composer/scene_composer.py`), và `cli.py` (`compile`, `compose`, `run`).
+- Subcommand thứ 13 trong `cli.py`: `prompt-pack` (`list`, `show <theme>`, `init-script <theme> -o <output.script.json>`).
+- 13 test mới trong `prompt-library/tests/` (`test_pack_manager.py`, `test_prompt_pack_cli.py`), kiểm tra schema validation, giữ nguyên vật lý (`Physics Auditor` 0 error / 0 warning, `strict_match=true`) và toàn bộ lệnh `cli.py prompt-pack`.
 
 ### Phase 5 — Environment & Installer Manager (2026-12-01, VERSION 1.7.0)
 
