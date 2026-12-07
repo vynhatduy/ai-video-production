@@ -1455,3 +1455,12 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **CLI Subcommand (`audio`):** `python3 cli.py audio <sequence-state.json> [--output-dir <dir>]` (and auto-invoked during `cli.py run`).
 - **Web Audio Preview (`generation-adapter/html_preview_generator.py`):** Embeds `wav_base64` into standalone `sequence-preview.html` with an Audio Track Lane and synchronized `AudioContext` playback (Play/Pause/Scrub/Mute/Volume/track toggles).
 - **FFmpeg Mux (`pipeline/ffmpeg_local_renderer.py`):** Automatically muxes `audio/master-audio.wav` into `final-sequence.mp4` (`-c:v copy -c:a aac -b:a 192k -shortest`) when present and records `has_audio`, `audio_codec`, and `audio_duration_sec` in `render-report.json`.
+
+
+---
+
+## Natural Prompt to Audited Script Compiler (`v1.10.0`)
+
+- **Natural Parser (`prompt-library/natural_parser.py`):** Rule-based NLP parser (`parse_natural_prompt`) mapping Vietnamese/English natural language prompts to one of the 4 theme packs, ordered motion-library templates (`sit_to_stand`, `walk_segment`, `reach_and_grasp`), `character_id`, and `props`.
+- **Script Generator (`prompt-library/script_generator.py`):** `generate_script_from_prompt` assembles a schema-valid `scene-script.json` with continuous `A -> B -> C` coordinates so `scene_composer.py` and `handoff_transformer.py` pass without geometric discontinuities.
+- **CLI Subcommand (`generate`):** `python3 cli.py generate "<prompt>" [--output-dir <dir>] [--scene-id SCENE_050] [--auto-run]` generates `scene-script.json` and, with `--auto-run`, executes `Compose -> Audit -> Blueprint -> Audio -> Preview -> ComfyUI Export -> FFmpeg Mux` end-to-end.

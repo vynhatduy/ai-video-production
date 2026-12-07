@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/natural-prompt-compiler`
+
+Task hiện tại (v1.10.0): Triển khai Natural Prompt to Audited Script Compiler (`prompt-library/natural_parser.py`, `prompt-library/script_generator.py`) và subcommand thứ 16 `cli.py generate "<prompt>" [--output-dir <dir>] [--auto-run]`.
+
+---
+
 # TASK.md — Branch `muse/audio-timeline-preview-mux`
 
 Task hiện tại (v1.9.0): Triển khai `pipeline/audio_engine.py` (`cli.py audio`), nâng cấp `html_preview_generator.py` với Web Audio API, và nâng cấp `ffmpeg_local_renderer.py` mux audio AAC vào `final-sequence.mp4`.

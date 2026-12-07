@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Phase 8 — Natural Prompt to Audited Script Compiler (2026-12-07, VERSION 1.10.0)
+
+#### Added
+- `prompt-library/natural_parser.py`: Bộ phân tích prompt ngôn ngữ tự nhiên rule-based (`parse_natural_prompt`), hỗ trợ tiếng Việt (có/không dấu) và tiếng Anh, tự động trích xuất `theme` (map 4 pack trong `prompt-library/packs/`), chuỗi hành động theo thứ tự xuất hiện (`sit_to_stand`, `walk_segment`, `reach_and_grasp`, kèm trích xuất khoảng cách `distance_m`), `character_id`, và `props`.
+- `prompt-library/script_generator.py`: Trình sinh kịch bản (`generate_script_from_prompt`), lắp ráp `scene-script.json` chuẩn schema từ kết quả parser + pack template, tự động tính toán tọa độ nội suy nối tiếp `A -> B -> C` (`-0.61 -> -0.26 -> +distance_m -> +0.56`) để Handoff Transformer và Physics Auditor PASS không vấp.
+- Subcommand thứ 16 trong `cli.py`: `python3 cli.py generate "<prompt>" [--output-dir <dir>] [--scene-id SCENE_050] [--auto-run]` — sinh `scene-script.json` và (khi bật `--auto-run`) tự động nối luồng `Compose -> Audit -> Blueprint -> Audio -> Preview -> ComfyUI Export -> FFmpeg Mux` ra thư mục kết quả hoàn chỉnh kèm `.mp4` có âm thanh.
+- 12 unit & integration tests mới (TDD đỏ → xanh) trong `prompt-library/tests/test_natural_parser.py`, `prompt-library/tests/test_script_generator.py`, và `prompt-library/tests/test_generate_cli.py`.
+
 ### Patch v1.7.1 — OS detection (2026-12-01, VERSION 1.7.1)
 
 #### Added

@@ -191,6 +191,12 @@ def build_parser() -> argparse.ArgumentParser:
     au = sub.add_parser("audio", help="sinh file am thanh cuc bo (.wav) va audio-manifest.json tu sequence-state.json")
     au.add_argument("state", help="input sequence-state.json")
     au.add_argument("--output-dir", default=None, help="mac dinh: thu muc chua sequence-state.json")
+
+    gn = sub.add_parser("generate", help="bien dich prompt ngon ngu tu nhien thanh scene-script.json (va tuy chon --auto-run)")
+    gn.add_argument("prompt", help="prompt ngon ngu tu nhien mo ta chuoi hanh dong va phong cach")
+    gn.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
+    gn.add_argument("--scene-id", default="SCENE_050", help="scene_id dich (mac dinh: SCENE_050)")
+    gn.add_argument("--auto-run", action="store_true", help="tu dong chay compose -> audio -> preview -> comfyui export -> ffmpeg mux")
     return parser
 
 
@@ -325,6 +331,61 @@ def _print_export_ok(out_dir: Path, summary: dict | None) -> None:
               f"{shot.get('workflow')}")
     for warning in summary.get("warnings") or []:
         print(f"Luu y: {warning}", file=sys.stderr)
+
+
+def _execute_run_pipeline(src: Path, out_dir: Path, profile=None, theme=None) -> int:
+    """Shared compose -> audio -> preview -> export-comfyui pipeline."""
+    comp = _load("scene_composer", "composer/scene_composer.py")
+    resolved_profile, profile_err = _resolve_cli_profile(profile)
+    if profile_err is not None:
+        print(f"ERROR: {profile_err}", file=sys.stderr)
+        return 2
+    try:
+        manifest = comp.compose_scene(src, out_dir, "both", theme=theme)
+    except comp.ComposerError as exc:
+        code = _compose_error_code(exc)
+        print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
+        return code
+    except Exception as exc:
+        print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
+        return 1
+    if manifest["overall_status"] != "PASS":
+        print(f"COMPOSE: FAIL -- overall_status="
+              f"{manifest['overall_status']}", file=sys.stderr)
+        return 1
+    print(f"COMPOSE: PASS -- {manifest['shot_count']} shots, "
+          f"{manifest['total_frames']} frames, "
+          f"{manifest['total_duration_sec']}s -> {out_dir}")
+    state_path = out_dir / "sequence-state.json"
+    if state_path.is_file():
+        ae = _load("audio_engine", "pipeline/audio_engine.py")
+        try:
+            au_manifest = ae.synthesize_sequence_audio(state_path, out_dir)
+            print(f"AUDIO: PASS -- {au_manifest['cue_count']} cues, "
+                  f"{au_manifest['total_duration_sec']}s -> {au_manifest['master_wav_path']}")
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print(f"ERROR: khong sinh duoc audio: {exc}", file=sys.stderr)
+            return 1
+    manifest_path = out_dir / "sequence-manifest.json"
+    html_path = out_dir / "sequence-preview.html"
+    gen = _load("html_preview_generator",
+                "generation-adapter/html_preview_generator.py")
+    try:
+        gen.write_preview(manifest_path, html_path,
+                          manifest_display=str(manifest_path))
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"ERROR: khong tao duoc preview: {exc}", file=sys.stderr)
+        return 1
+    print(f"PREVIEW: {html_path}")
+    print("Mo file HTML bang trinh duyet de duyet chuoi shot.")
+    bundle_dir = out_dir / "comfyui-bundle"
+    code, summary = _export_comfyui(manifest_path, bundle_dir,
+                                    overwrite=True,
+                                    profile=resolved_profile)
+    if code != 0:
+        return code
+    _print_export_ok(bundle_dir, summary)
+    return 0
 
 
 def main(argv: list[str] | None = None, runner=None, which=None) -> int:
@@ -508,8 +569,6 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         return 0
 
     if args.command == "run":
-        # Buoc 1: compose (giong nhanh compose; chi chay tiep khi PASS).
-        comp = _load("scene_composer", "composer/scene_composer.py")
         src = Path(args.script)
         if not src.is_file():
             print(f"ERROR: script not found: {src}", file=sys.stderr)
@@ -528,68 +587,55 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             return 2
         out_dir = (Path(args.output_dir) if args.output_dir
                    else _default_run_output_dir(script_data))
-        # Profile chi dung o buoc export-comfyui, nhung validate ngay
-        # tu dau de profile loi thi dung truoc khi compose/preview ghi
-        # file (loi usage -> exit 2).
-        resolved_profile, profile_err = _resolve_cli_profile(args.profile)
-        if profile_err is not None:
-            print(f"ERROR: {profile_err}", file=sys.stderr)
-            return 2
-        try:
-            manifest = comp.compose_scene(src, out_dir, "both", theme=args.theme)
-        except comp.ComposerError as exc:
-            code = _compose_error_code(exc)
-            print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
-            return code
-        except Exception as exc:
-            print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
-            return 1
-        if manifest["overall_status"] != "PASS":
-            print(f"COMPOSE: FAIL -- overall_status="
-                  f"{manifest['overall_status']}", file=sys.stderr)
-            return 1
-        print(f"COMPOSE: PASS -- {manifest['shot_count']} shots, "
-              f"{manifest['total_frames']} frames, "
-              f"{manifest['total_duration_sec']}s -> {out_dir}")
-        # Buoc 2: sinh audio cuc bo tu sequence-state.json.
-        state_path = out_dir / "sequence-state.json"
-        if state_path.is_file():
-            ae = _load("audio_engine", "pipeline/audio_engine.py")
-            try:
-                au_manifest = ae.synthesize_sequence_audio(state_path, out_dir)
-                print(f"AUDIO: PASS -- {au_manifest['cue_count']} cues, "
-                      f"{au_manifest['total_duration_sec']}s -> {au_manifest['master_wav_path']}")
-            except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
-                print(f"ERROR: khong sinh duoc audio: {exc}", file=sys.stderr)
-                return 1
-        # Buoc 3: preview HTML (de user mo duyet ngay).
-        manifest_path = out_dir / "sequence-manifest.json"
-        html_path = out_dir / "sequence-preview.html"
-        gen = _load("html_preview_generator",
-                    "generation-adapter/html_preview_generator.py")
-        try:
-            gen.write_preview(manifest_path, html_path,
-                              manifest_display=str(manifest_path))
-        except (OSError, ValueError, KeyError) as exc:
-            print(f"ERROR: khong tao duoc preview: {exc}", file=sys.stderr)
-            return 1
-        print(f"PREVIEW: {html_path}")
-        print("Mo file HTML bang trinh duyet de duyet chuoi shot.")
-        # Buoc 3: export ComfyUI bundle (dung o day, khong goi ComfyUI
-        # API hay render-ffmpeg that). overwrite=True de chay lai `run`
-        # vao cung thu muc thi bundle duoc lam moi (giong compose ghi de
-        # blueprint/manifest va preview ghi de HTML).
-        bundle_dir = out_dir / "comfyui-bundle"
-        code, summary = _export_comfyui(manifest_path, bundle_dir,
-                                        overwrite=True,
-                                        profile=resolved_profile)
+        code = _execute_run_pipeline(src, out_dir, profile=args.profile, theme=args.theme)
         if code != 0:
             return code
-        _print_export_ok(bundle_dir, summary)
+        manifest_path = out_dir / "sequence-manifest.json"
+        bundle_dir = out_dir / "comfyui-bundle"
         print("Buoc tiep theo (chua chay): mo ComfyUI, import bundle trong "
               f"{bundle_dir} roi chay workflow tung shot; hoac render cuc bo "
               f"bang 'python3 cli.py render-ffmpeg {manifest_path} "
               "--bo-qua-duyet'.")
+        return 0
+
+    if args.command == "generate":
+        if not _SCENE_ID_RE.match(args.scene_id):
+            print(f"ERROR: scene_id khong hop le (can SCENE_<nnn>): {args.scene_id!r}", file=sys.stderr)
+            return 2
+        sg = _load("script_generator", "prompt-library/script_generator.py")
+        out_dir = (Path(args.output_dir) if args.output_dir
+                   else REPO / "composer" / "output" / args.scene_id)
+        script_path = out_dir / "scene-script.json"
+        try:
+            script = sg.generate_script_from_prompt(
+                args.prompt, script_path, scene_id=args.scene_id
+            )
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            print(f"GENERATE: ERROR -- {exc}", file=sys.stderr)
+            return 2
+        print(
+            f"GENERATE: PASS -- theme={script['theme']}, "
+            f"{len(script['shots'])} shots -> {script_path}"
+        )
+        if not args.auto_run:
+            return 0
+        code = _execute_run_pipeline(script_path, out_dir)
+        if code != 0:
+            return code
+        rend = _load("ffmpeg_local_renderer", "pipeline/ffmpeg_local_renderer.py")
+        manifest_path = out_dir / "sequence-manifest.json"
+        video_dir = out_dir / "video"
+        try:
+            report = rend.render(
+                manifest_path, video_dir,
+                script_only=False, skip_approval=True,
+                runner=runner or subprocess.run,
+                which=which or shutil.which,
+            )
+        except rend.RenderError as exc:
+            print(f"MUX: FAIL -- {exc}", file=sys.stderr)
+            return 4
+        print(f"MUX: PASS -- {report['message']}")
         return 0
 
     if args.command == "prompt-pack":
