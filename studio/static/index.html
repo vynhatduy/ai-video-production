@@ -349,6 +349,8 @@ dd{margin:0;word-break:break-word}
   // ---- Multi-track Timeline Rendering
   function renderTracks() {
     var tot = D.total_duration_sec || 1;
+    var planCanvas = $("plan");
+    if (planCanvas) { planCanvas.style.filter = D.color_grade_css || "none"; }
     var laneV2 = $("lane-v2"), laneShots = $("lane-shots"), lanePhases = $("lane-phases"), laneAudio = $("lane-audio");
     if (laneV2) clear(laneV2);
     clear(laneShots); clear(lanePhases); clear(laneAudio);
@@ -368,7 +370,11 @@ dd{margin:0;word-break:break-word}
     var curSec = 0;
     D.shots.forEach(function (sh, si) {
       var left = (curSec / tot) * 100, w = (sh.duration_sec / tot) * 100;
-      var b = el("div", "tl-block tl-shot", sh.shot_id + " (" + sh.duration_sec.toFixed(2) + "s)");
+      var label = sh.shot_id + " (" + sh.duration_sec.toFixed(2) + "s)";
+      if (sh.transition && sh.transition.type === "cross_dissolve" && sh.transition.duration_sec > 0) {
+        label += " · Dissolve " + sh.transition.duration_sec + "s";
+      }
+      var b = el("div", "tl-block tl-shot", label);
       b.style.left = left.toFixed(2) + "%";
       b.style.width = Math.max(2, w).toFixed(2) + "%";
       b.dataset.shotIdx = String(si);
@@ -389,7 +395,10 @@ dd{margin:0;word-break:break-word}
 
     (D.audio_cues || []).forEach(function (c) {
       var al = (c.start_sec / tot) * 100, aw = ((c.end_sec - c.start_sec) / tot) * 100;
-      var ab = el("div", "tl-block tl-audio " + c.track_type, c.audio_id + " (" + c.track_type + ")");
+      var aLabel = c.audio_id + " (" + c.track_type + ")";
+      if (c.j_cut_lead_sec > 0) aLabel = "[J-Cut] " + aLabel;
+      if (c.l_cut_trail_sec > 0) aLabel += " [L-Cut]";
+      var ab = el("div", "tl-block tl-audio " + c.track_type, aLabel);
       ab.style.left = Math.max(0, al).toFixed(2) + "%";
       ab.style.width = Math.max(2, aw).toFixed(2) + "%";
       ab.dataset.startSec = String(c.start_sec);

@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### v2.7.0 — Smart Editorial Transitions (J/L-Cuts, Cross-Dissolve) & Theme Color Grading (2026-12-07, VERSION 2.7.0)
+
+#### Added & Changed
+- **Editorial Schemas & Prompt Packs (`composer/schemas/scene-script.schema.json`, `pipeline/schemas/sequence-state.schema.json`, `prompt-library/schemas/prompt-pack.schema.json`, `prompt-library/packs/*.pack.json`)**:
+  - Hỗ trợ `transition` cho từng shot (`cut`, `cross_dissolve`, `fade_black`, `duration_sec >= 0`) và J-Cut / L-Cut trên `audio_timeline` (`j_cut_lead_sec`, `l_cut_trail_sec` với `apply_jl_cut_to_cue` giới hạn an toàn trong `[0, total_duration_sec]`).
+  - Bổ sung khối `color_grade` (`lut_name`, `contrast`, `saturation`, `warmth`) vào cả 4 Prompt Pack và lưu vào `global_locks.color_grade` của `sequence-state.json`.
+- **NLE Exporter (`pipeline/nle_exporter.py`)**: Xuất thẻ `<transitionitem>` chuẩn FCP7 XML (`Cross Dissolve`, `<alignment>center</alignment>`) giữa 2 `<clipitem>` khi `transition.type == "cross_dissolve"`, đồng thời bảo toàn mốc `<start>`/`<end>` đã mở rộng theo J/L-Cut trên các track audio (`A1`–`A3`).
+- **FFmpeg Renderer (`pipeline/ffmpeg_local_renderer.py`)**: Bổ sung `build_color_grade_filter` (`eq` + `colorbalance`) và `build_editorial_concat_cmd` (`xfade=transition=fade:duration=...:offset=...`), giữ nguyên fast-path `-c copy` khi toàn bộ shot là `"cut"` và không bật color grade.
+- **HTML Preview & Web Studio (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`)**: Hiển thị badge chuyển cảnh (`Dissolve 0.25s`, `J-Cut`, `L-Cut`) và áp dụng CSS `filter: contrast(...) saturate(...) sepia(...)` lên Canvas preview theo `color_grade`.
+- Unit tests mới (TDD đỏ → xanh) trong `prompt-library/tests/test_pack_manager.py`, `pipeline/tests/test_state_manager.py`, `pipeline/tests/test_nle_exporter.py`, `pipeline/tests/test_ffmpeg_local_renderer.py`, và `generation-adapter/tests/test_html_preview_generator.py`.
+
 ### v2.6.0 — Autonomous AI Director: Multi-Camera & Auto B-Roll (2026-12-07, VERSION 2.6.0)
 
 #### Added & Changed

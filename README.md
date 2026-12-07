@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v2.7.0 — Smart Editorial Transitions & Theme Color Grading (2026-12-07)
+
+- **Transitions & J/L-Cuts (`scene-script.schema.json`, `sequence-state.schema.json`, `state_manager.py`):** Hỗ trợ `transition` (`cut`, `cross_dissolve`, `fade_black`) và audio gối đầu/đuôi J-Cut / L-Cut (`j_cut_lead_sec`, `l_cut_trail_sec`) được kẹp an toàn trong `[0, total_duration_sec]`.
+- **Theme Color Grading (`prompt-library/packs/*.pack.json`):** Cả 4 Prompt Pack đều có khối `color_grade` (`lut_name`, `contrast`, `saturation`, `warmth`) lưu vào `global_locks.color_grade`.
+- **NLE & FFmpeg & Preview (`nle_exporter.py`, `ffmpeg_local_renderer.py`, `html_preview_generator.py`, `studio/static/index.html`):** Xuất `<transitionitem>` chuẩn FCP7 XML, filter FFmpeg `xfade` + `eq` + `colorbalance` (giữ fast-path `-c copy` khi không có dissolve/color grade), và badge + CSS Canvas filter trên HTML Preview / Web Studio.
+
 ## v2.6.0 — Autonomous AI Director: Multi-Camera & Auto B-Roll (2026-12-07)
 
 - **Multi-Camera & Auto B-Roll (`composer/schemas/scene-script.schema.json`, `composer/scene_composer.py`):** Hỗ trợ cờ `auto_b_roll: true` ở cấp scene hoặc shot; tự động sinh blueprint B-Roll song song cho các shot tương tác cao (`reach_and_grasp`) kế thừa 100% thời gian, vật lý, pose và contacts nhưng đổi camera sang góc Macro Close-up (`extreme_close_up`, `85mm`), gắn nhãn `track_level: "V2"` trong `sequence-state.json`.

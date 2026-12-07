@@ -102,6 +102,9 @@ def apply_pack_to_script(script_dict: dict, pack: dict) -> dict:
         "visual_style_prefix": cam_light["visual_style_prefix"],
         "recommended_sampler": copy.deepcopy(pack["recommended_sampler"]),
     }
+    if "color_grade" in pack:
+        enriched["prompt_pack"]["color_grade"] = copy.deepcopy(pack["color_grade"])
+        enriched["color_grade"] = copy.deepcopy(pack["color_grade"])
     return enriched
 
 

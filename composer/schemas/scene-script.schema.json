@@ -131,6 +131,22 @@
           "camera": {
             "type": "object"
           },
+          "transition": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["cut", "cross_dissolve", "fade_black"],
+                "default": "cut"
+              },
+              "duration_sec": {
+                "type": "number",
+                "minimum": 0.0,
+                "default": 0.0
+              }
+            }
+          },
           "note": {
             "type": "string"
           }

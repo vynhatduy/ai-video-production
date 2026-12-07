@@ -522,6 +522,101 @@ def build_script(timeline: dict, manifest_name: str, video_rel: str,
     return "\n".join(lines)
 
 
+def _load_editorial_metadata(manifest_path: Path) -> tuple[dict | None, dict[str, dict]]:
+    """Load color_grade and per-shot transitions from sequence-state.json or manifest."""
+    color_grade = None
+    transitions: dict[str, dict] = {}
+    state_path = manifest_path.parent / "sequence-state.json"
+    if state_path.is_file():
+        st = json.loads(state_path.read_text(encoding="utf-8"))
+        color_grade = (st.get("global_locks") or {}).get("color_grade")
+        for s in (st.get("tracks") or {}).get("shots") or []:
+            if s.get("transition"):
+                transitions[s["shot_id"]] = s["transition"]
+    if manifest_path.is_file():
+        m_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if color_grade is None and m_data.get("color_grade"):
+            color_grade = m_data["color_grade"]
+        for s in m_data.get("shots") or []:
+            if s.get("shot_id") not in transitions and s.get("transition"):
+                transitions[s["shot_id"]] = s["transition"]
+    return color_grade, transitions
+
+
+def build_color_grade_filter(color_grade: dict | None) -> str | None:
+    """Build FFmpeg eq + colorbalance filter chain from color_grade dict."""
+    if not color_grade or not isinstance(color_grade, dict):
+        return None
+    contrast = float(color_grade.get("contrast", 1.0))
+    saturation = float(color_grade.get("saturation", 1.0))
+    warmth = float(color_grade.get("warmth", 0.0))
+    parts = [f"eq=contrast={contrast:g}:saturation={saturation:g}"]
+    if abs(warmth) > 1e-6:
+        parts.append(f"colorbalance=rs={warmth:g}:bs={-warmth:g}")
+    return ",".join(parts)
+
+
+def build_editorial_concat_cmd(
+    ffmpeg: str,
+    shot_files: list[Path],
+    shots: list[dict],
+    out_path: Path,
+    fps: int,
+    *,
+    color_grade: dict | None = None,
+    transitions_by_shot: dict[str, dict] | None = None,
+    concat_txt: Path | None = None,
+    mode: str = "copy",
+) -> list[str]:
+    """Build FFmpeg concat command with optional xfade transitions and color grading."""
+    transitions_by_shot = transitions_by_shot or {}
+    cg_filter = build_color_grade_filter(color_grade)
+    has_dissolve = len(shot_files) >= 2 and any(
+        (transitions_by_shot.get(s["shot_id"]) or {}).get("type") == "cross_dissolve"
+        and float((transitions_by_shot.get(s["shot_id"]) or {}).get("duration_sec") or 0.0) > 0
+        for s in shots[:-1]
+    )
+    if has_dissolve:
+        cmd = [ffmpeg, "-y"]
+        for sf in shot_files:
+            cmd += ["-i", str(sf)]
+        filter_parts: list[str] = []
+        prev_label = "[0:v]"
+        offset = 0.0
+        for idx in range(len(shots) - 1):
+            s = shots[idx]
+            dur_s = float(s.get("duration_sec", 0.0))
+            tr = transitions_by_shot.get(s["shot_id"]) or {}
+            tr_dur = float(tr.get("duration_sec") or 0.0) if tr.get("type") == "cross_dissolve" else 0.0
+            if tr_dur <= 0:
+                tr_dur = 0.001
+            offset = round(max(0.0, offset + dur_s - tr_dur), 4)
+            is_last = idx == len(shots) - 2
+            out_label = "[vx]" if (is_last and cg_filter) else ("[vout]" if is_last else f"[v{idx + 1}]")
+            filter_parts.append(
+                f"{prev_label}[{idx + 1}:v]xfade=transition=fade:duration={tr_dur:g}:offset={offset:g}{out_label}"
+            )
+            prev_label = out_label
+        if cg_filter:
+            filter_parts.append(f"[vx]{cg_filter}[vout]")
+        cmd += ["-filter_complex", ";".join(filter_parts), "-map", "[vout]",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), str(out_path)]
+        return cmd
+
+    if cg_filter:
+        return [
+            ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
+            "-vf", cg_filter, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), str(out_path),
+        ]
+
+    if mode == "copy":
+        return [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(out_path)]
+    return [
+        ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), str(out_path),
+    ]
+
+
 def write_concat(timeline: dict, video_dir: Path) -> Path:
     path = Path(video_dir) / "concat.txt"
     path.write_text("".join(f"file '{tl.shot_name(s)}.mp4'\n" for s in timeline["shots"]), encoding="utf-8")
@@ -668,13 +763,21 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         warnings.append("khong co ffprobe: quyet dinh concat dua tren ke hoach trong manifest (fps/do phan giai)")
         probes = [_planned(s) for s in timeline["shots"]]
     mode, reasons = decide_concat(probes)
+    color_grade, transitions_by_shot = _load_editorial_metadata(manifest_path)
     final = output_dir / FINAL_NAME
     concat_out = (output_dir / "silent-sequence.mp4") if master_audio is not None else final
-    if mode == "copy":
-        cmd = [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(output_dir / "concat.txt"), "-c", "copy", str(concat_out)]
-    else:
-        cmd = [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(output_dir / "concat.txt"), "-c:v", "libx264",
-               "-pix_fmt", "yuv420p", "-r", str(timeline["shots"][0]["fps"]), str(concat_out)]
+    shot_files = [output_dir / f"{tl.shot_name(s)}.mp4" for s in timeline["shots"]]
+    cmd = build_editorial_concat_cmd(
+        ffmpeg,
+        shot_files,
+        timeline["shots"],
+        concat_out,
+        timeline["shots"][0]["fps"],
+        color_grade=color_grade,
+        transitions_by_shot=transitions_by_shot,
+        concat_txt=output_dir / "concat.txt",
+        mode=mode,
+    )
     result = runner(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         raise RenderError(f"ffmpeg loi o buoc concat: {result.stderr}")

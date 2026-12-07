@@ -96,6 +96,17 @@
         "scheduler": { "type": "string", "minLength": 1 }
       }
     },
+    "color_grade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lut_name", "contrast", "saturation", "warmth"],
+      "properties": {
+        "lut_name": { "type": "string", "minLength": 1 },
+        "contrast": { "type": "number", "minimum": 0.0, "maximum": 3.0 },
+        "saturation": { "type": "number", "minimum": 0.0, "maximum": 3.0 },
+        "warmth": { "type": "number", "minimum": -1.0, "maximum": 1.0 }
+      }
+    },
     "default_script_template": {
       "type": "object",
       "required": [

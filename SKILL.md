@@ -1522,3 +1522,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Schema & Multi-Camera Composer (`composer/schemas/scene-script.schema.json`, `composer/scene_composer.py`, `pipeline/schemas/sequence-state.schema.json`):** Supports `auto_b_roll: true` at scene or shot level. For high-interaction templates (`reach_and_grasp`), automatically clones a parallel B-Roll blueprint inheriting 100% of timing, physics, poses, and contacts while switching `camera_context` to Macro Close-up (`extreme_close_up`, `lens_mm: 85`), tagged `track_level: "V2"` in `sequence-state.json` (Master defaults to `"V1"`).
 - **NLE Exporter V2 Track (`pipeline/nle_exporter.py`):** Emits a second `<track>` (`V2`) inside `<video>` in `sequence-project.xml` and places B-Roll `<clipitem>` elements with `<start>`/`<end>` synchronized over the Master shot on `V1`.
 - **Timeline Preview (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`):** Renders a **"Video Track 2 (B-Roll)"** lane directly above the Master Video track lane.
+
+---
+
+## Smart Editorial Transitions & Theme Color Grading (`v2.7.0`)
+
+- **Editorial Schemas & Prompt Packs (`composer/schemas/scene-script.schema.json`, `pipeline/schemas/sequence-state.schema.json`, `prompt-library/packs/*.pack.json`):** Supports per-shot `transition` (`cut`, `cross_dissolve`, `fade_black`, `duration_sec`), audio J/L-Cuts (`j_cut_lead_sec`, `l_cut_trail_sec` clamped to `[0, total_duration_sec]`), and per-pack `color_grade` (`lut_name`, `contrast`, `saturation`, `warmth`) propagated into `global_locks.color_grade`.
+- **NLE Exporter (`pipeline/nle_exporter.py`):** Emits FCP7 `<transitionitem>` (`Cross Dissolve`, `center` alignment) between adjacent clips on `cross_dissolve` and preserves J/L-Cut extended `<start>`/`<end>` frames on audio tracks.
+- **FFmpeg Renderer & Preview (`pipeline/ffmpeg_local_renderer.py`, `generation-adapter/html_preview_generator.py`, `studio/static/index.html`):** Applies `eq`/`colorbalance` and `xfade` filters when configured (preserving `-c copy` fast-path otherwise), and renders transition/J/L-Cut badges plus CSS Canvas `filter` in HTML Preview and Web Studio.

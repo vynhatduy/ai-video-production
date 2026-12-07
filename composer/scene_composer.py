@@ -119,6 +119,7 @@ CAMERA_ENUMS = {
     "movement": ("static", "pan", "tilt", "dolly_in", "dolly_out",
                  "tracking"),
 }
+VALID_TRANSITION_TYPES = ("cut", "cross_dissolve", "fade_black")
 B_ROLL_ELIGIBLE_TEMPLATES = ("reach_and_grasp",)
 B_ROLL_CAMERA = {
     "shot_size": "extreme_close_up",
@@ -319,6 +320,19 @@ def _validate_script(script: dict, loader) -> dict:
         prev_num = num
         if "auto_b_roll" in shot and not isinstance(shot["auto_b_roll"], bool):
             raise ComposerError(f"{shot_id}: auto_b_roll phai la boolean")
+        if "transition" in shot and shot["transition"] is not None:
+            tr = shot["transition"]
+            if not isinstance(tr, dict):
+                raise ComposerError(f"{shot_id}: transition phai la dict")
+            tr_type = tr.get("type", "cut")
+            if tr_type not in VALID_TRANSITION_TYPES:
+                raise ComposerError(
+                    f"{shot_id}: transition.type={tr_type!r} khong hop le "
+                    f"(cho phep: {list(VALID_TRANSITION_TYPES)})")
+            if "duration_sec" in tr:
+                dur = _require_number(tr["duration_sec"], f"{shot_id}: transition.duration_sec")
+                if dur < 0:
+                    raise ComposerError(f"{shot_id}: transition.duration_sec phai >= 0")
         template = shot["template"]
         if template not in available:
             raise ComposerError(
@@ -636,6 +650,8 @@ def compose_scene(script_path, output_dir=None, model: str = "both",
     scene_camera = script.get("camera")
     scene_props = script.get("props") or []
     scene_auto_b_roll = bool(script.get("auto_b_roll", False))
+    color_grade = script.get("color_grade") or (script.get("prompt_pack") or {}).get("color_grade")
+    shot_transitions: dict[str, dict] = {}
     blueprint_paths: list[Path] = []
     b_roll_specs: list[dict] = []
     used_shot_ids = {s["shot_id"] for s in script["shots"]}
@@ -645,6 +661,19 @@ def compose_scene(script_path, output_dir=None, model: str = "both",
         shot_id = shot["shot_id"]
         if "auto_b_roll" in shot and not isinstance(shot["auto_b_roll"], bool):
             raise ComposerError(f"{shot_id}: auto_b_roll phai la boolean")
+        if "transition" in shot and shot["transition"] is not None:
+            tr = shot["transition"]
+            if not isinstance(tr, dict):
+                raise ComposerError(f"{shot_id}: transition phai la dict")
+            tr_type = tr.get("type", "cut")
+            if tr_type not in VALID_TRANSITION_TYPES:
+                raise ComposerError(
+                    f"{shot_id}: transition.type={tr_type!r} khong hop le "
+                    f"(cho phep: {list(VALID_TRANSITION_TYPES)})")
+            if "duration_sec" in tr:
+                dur = _require_number(tr["duration_sec"], f"{shot_id}: transition.duration_sec")
+                if dur < 0:
+                    raise ComposerError(f"{shot_id}: transition.duration_sec phai >= 0")
         template = shot["template"]
         params = dict(shot.get("params") or {})
         if handoff is not None:
@@ -700,6 +729,12 @@ def compose_scene(script_path, output_dir=None, model: str = "both",
             json.dump(blueprint, fh, indent=2, ensure_ascii=False)
             fh.write("\n")
         blueprint_paths.append(blueprint_path)
+        if shot.get("transition"):
+            tr = shot["transition"]
+            shot_transitions[shot_id] = {
+                "type": tr.get("type", "cut"),
+                "duration_sec": float(tr.get("duration_sec", 0.0)),
+            }
         shot_b_roll = shot.get("auto_b_roll")
         enable_b_roll = (scene_auto_b_roll if shot_b_roll is None
                          else bool(shot_b_roll))
@@ -727,7 +762,9 @@ def compose_scene(script_path, output_dir=None, model: str = "both",
                     f"handoff {shot_id} -> {next_shot_id}: {exc}") from exc
     return orchestrator.orchestrate(blueprint_paths, model, out_dir,
                                   theme=effective_theme,
-                                  b_roll_specs=b_roll_specs or None)
+                                  b_roll_specs=b_roll_specs or None,
+                                  color_grade=color_grade,
+                                  shot_transitions=shot_transitions or None)
 
 
 def main(argv: list[str] | None = None) -> int:

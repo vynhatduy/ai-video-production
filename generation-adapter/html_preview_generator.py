@@ -88,6 +88,8 @@ def _load_audio_cues(manifest_dir: Path) -> tuple[list[dict], str | None]:
             "end_sec": float(c.get("end_sec", 0.0)),
             "cue_prompt": c.get("cue_prompt", ""),
             "volume_db": float(c.get("volume_db", -6.0)),
+            "j_cut_lead_sec": float(c.get("j_cut_lead_sec") or 0.0),
+            "l_cut_trail_sec": float(c.get("l_cut_trail_sec") or 0.0),
             "wav_base64": wav_b64,
         })
     return cues, master_sha
@@ -115,6 +117,32 @@ def _load_b_roll_shots(manifest_dir: Path, manifest: dict | None = None) -> list
     return b_rolls
 
 
+def _load_editorial(manifest_dir: Path) -> tuple[dict | None, dict[str, dict]]:
+    """Load color_grade and shot transitions from sequence-state.json."""
+    color_grade = None
+    transitions: dict[str, dict] = {}
+    state_path = manifest_dir / "sequence-state.json"
+    if state_path.is_file():
+        st = json.loads(state_path.read_text(encoding="utf-8"))
+        color_grade = (st.get("global_locks") or {}).get("color_grade")
+        for s in st.get("tracks", {}).get("shots", []):
+            if s.get("transition"):
+                transitions[s["shot_id"]] = s["transition"]
+    return color_grade, transitions
+
+
+def _color_grade_css(color_grade: dict | None) -> str:
+    if not color_grade or not isinstance(color_grade, dict):
+        return "none"
+    contrast = float(color_grade.get("contrast", 1.0))
+    saturation = float(color_grade.get("saturation", 1.0))
+    warmth = max(0.0, float(color_grade.get("warmth", 0.0)))
+    parts = [f"contrast({contrast:g})", f"saturate({saturation:g})"]
+    if warmth > 0:
+        parts.append(f"sepia({warmth:g})")
+    return " ".join(parts)
+
+
 def build_payload(manifest_path: Path, video_dir: str = "video", manifest_display: str | None = None) -> dict:
     m_path = Path(manifest_path)
     timeline = _load_timeline().build_timeline(m_path)
@@ -126,16 +154,43 @@ def build_payload(manifest_path: Path, video_dir: str = "video", manifest_displa
         *commands,
     ]
     audio_cues, master_sha = _load_audio_cues(m_path.parent)
+    color_grade, transitions = _load_editorial(m_path.parent)
+    for sh in timeline.get("shots", []):
+        if sh.get("shot_id") in transitions:
+            sh["transition"] = transitions[sh["shot_id"]]
     timeline["audio_cues"] = audio_cues
     timeline["audio_manifest_sha256"] = master_sha
     timeline["b_roll_shots"] = _load_b_roll_shots(m_path.parent)
+    timeline["color_grade"] = color_grade
+    timeline["color_grade_css"] = _color_grade_css(color_grade)
     return timeline
+
+
+def _editorial_badges_html(data: dict) -> str:
+    import html as html_mod
+    badges: list[str] = []
+    for sh in data.get("shots", []):
+        tr = sh.get("transition") or {}
+        if tr.get("type") == "cross_dissolve" and float(tr.get("duration_sec") or 0.0) > 0:
+            dur = float(tr["duration_sec"])
+            badges.append(
+                f'<span class="transition-badge">{html_mod.escape(sh["shot_id"])}: Dissolve {dur:g}s</span>'
+            )
+    for c in data.get("audio_cues", []):
+        if float(c.get("j_cut_lead_sec") or 0.0) > 0:
+            badges.append(f'<span class="jl-badge">{html_mod.escape(c["audio_id"])}: J-Cut</span>')
+        if float(c.get("l_cut_trail_sec") or 0.0) > 0:
+            badges.append(f'<span class="jl-badge">{html_mod.escape(c["audio_id"])}: L-Cut</span>')
+    return "".join(badges)
 
 
 def generate_html(manifest_path: Path, video_dir: str = "video", manifest_display: str | None = None) -> str:
     data = build_payload(Path(manifest_path), video_dir, manifest_display)
-    return TEMPLATE.replace("__SEQ_DATA__", _json_for_script(data)).replace(
-        "__TITLE__", "Sequence preview"
+    return (
+        TEMPLATE.replace("__SEQ_DATA__", _json_for_script(data))
+        .replace("__TITLE__", "Sequence preview")
+        .replace("__CANVAS_FILTER__", data.get("color_grade_css") or "none")
+        .replace("__EDITORIAL_BADGES__", _editorial_badges_html(data))
     )
 
 
@@ -169,7 +224,9 @@ main{display:grid;grid-template-columns:minmax(320px,1.4fr) minmax(300px,1fr);ga
 @media(max-width:900px){main{grid-template-columns:1fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .card h2{font-size:13px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
-canvas{width:100%;height:auto;background:#0b0f14;border-radius:6px;display:block}
+canvas{width:100%;height:auto;background:#0b0f14;border-radius:6px;display:block;filter:__CANVAS_FILTER__}
+.transition-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#3a2459;border:1px solid #a371f7;color:#e9d8fd;font-size:10px;font-weight:600}
+.jl-badge{display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;background:#1f3a5f;border:1px solid #58a6ff;color:#cfe8ff;font-size:10px}
 .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
 button,select{background:#222c39;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
 button:hover{border-color:var(--acc)}
@@ -212,6 +269,7 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
 <h2>Mặt bằng nhìn từ trên xuống</h2>
 <canvas id="plan" width="900" height="560" aria-label="Mặt bằng 2D của chuỗi shot"></canvas>
 <div class="legend" id="legend"></div>
+<div class="legend" id="editorial-badges">__EDITORIAL_BADGES__</div>
 <div class="track-lane-label">Video Track 2 (B-Roll)</div>
 <div id="v2-lane" aria-label="Video Track 2 (B-Roll)"></div>
 <div class="track-lane-label">Video Track 1 (Master)</div>
@@ -432,6 +490,9 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
       row.appendChild(el("span", null, "  physics "));
       row.appendChild(badge(s.validation.physics));
       row.appendChild(el("span", "mut", "  (" + s.validation.physics_errors + " lỗi, " + s.validation.physics_warnings + " cảnh báo)"));
+      if (s.transition && s.transition.type === "cross_dissolve" && s.transition.duration_sec > 0) {
+        row.appendChild(el("span", "transition-badge", "Dissolve " + s.transition.duration_sec + "s"));
+      }
       v.appendChild(row);
     });
     D.transitions.forEach(function (t) {
@@ -535,15 +596,6 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
   }
   renderV2Lane();
   function renderAudioLane() {
-    var v2Lane = $("v2-lane");
-    if (v2Lane) {
-      var v2Blocks = v2Lane.querySelectorAll(".v2-clip");
-      v2Blocks.forEach(function (b, i) {
-        var br = (D.b_roll_shots || [])[i];
-        if (!br) return;
-        b.classList.toggle("active", f.t >= br.start_sec && f.t <= br.end_sec);
-      });
-    }
     var lane = $("audio-lane");
     if (!lane) return;
     clear(lane);
@@ -552,7 +604,10 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
     cues.forEach(function (c) {
       var left = Math.max(0, (c.start_sec / tot) * 100);
       var width = Math.max(2, ((c.end_sec - c.start_sec) / tot) * 100);
-      var div = el("div", "audio-cue " + c.track_type, c.audio_id + ": " + c.cue_prompt);
+      var label = c.audio_id + ": " + c.cue_prompt;
+      if (c.j_cut_lead_sec > 0) label = "[J-Cut] " + label;
+      if (c.l_cut_trail_sec > 0) label = label + " [L-Cut]";
+      var div = el("div", "audio-cue " + c.track_type, label);
       div.style.left = left.toFixed(2) + "%";
       div.style.width = width.toFixed(2) + "%";
       div.title = c.audio_id + " [" + c.track_type + "] " + c.start_sec.toFixed(2) + "s-" + c.end_sec.toFixed(2) + "s | sync: " + (c.sync_to_event_id || "none") + " | " + c.cue_prompt;
