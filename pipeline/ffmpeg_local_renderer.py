@@ -684,11 +684,20 @@ def escape_ffmpeg_filter_path(path: Path | str) -> str:
     return s
 
 
-def build_subtitle_filter(srt_path: Path | str | None) -> str | None:
+TIKTOK_SUBTITLE_STYLE = (
+    "FontSize=24,Bold=1,PrimaryColour=&H00FFFFFF,"
+    "OutlineColour=&H00000000,Outline=2,Alignment=2,MarginV=40"
+)
+
+
+def build_subtitle_filter(srt_path: Path | str | None, style: str | None = None) -> str | None:
     """Build FFmpeg subtitles filter expression from an .srt file path."""
     if not srt_path:
         return None
-    return f"subtitles={escape_ffmpeg_filter_path(srt_path)}"
+    escaped = escape_ffmpeg_filter_path(srt_path)
+    if style == "tiktok":
+        return f"subtitles={escaped}:force_style='{TIKTOK_SUBTITLE_STYLE}'"
+    return f"subtitles={escaped}"
 
 
 def build_color_grade_filter(color_grade: dict | None) -> str | None:
@@ -716,12 +725,14 @@ def build_editorial_concat_cmd(
     concat_txt: Path | None = None,
     mode: str = "copy",
     srt_path: Path | str | None = None,
+    crop_filter: str | None = None,
+    subtitle_style: str | None = None,
 ) -> list[str]:
-    """Build FFmpeg concat command with optional xfade, color grading, and subtitles."""
+    """Build FFmpeg concat command with optional crop, xfade, color grading, and subtitles."""
     transitions_by_shot = transitions_by_shot or {}
     cg_filter = build_color_grade_filter(color_grade)
-    sub_filter = build_subtitle_filter(srt_path)
-    post_filters = [f for f in (cg_filter, sub_filter) if f]
+    sub_filter = build_subtitle_filter(srt_path, style=subtitle_style)
+    post_filters = [f for f in (crop_filter, cg_filter, sub_filter) if f]
     post_chain = ",".join(post_filters) if post_filters else None
     has_dissolve = len(shot_files) >= 2 and any(
         (transitions_by_shot.get(s["shot_id"]) or {}).get("type") == "cross_dissolve"
@@ -778,7 +789,7 @@ def write_concat(timeline: dict, video_dir: Path) -> Path:
 # ------------------------------------------------------------------ main entry
 def render(manifest_path: Path, output_dir: Path, script_only: bool = False, skip_approval: bool = False,
            runner=subprocess.run, which=shutil.which, frames_dir=None, hud_overlay: str = "none",
-           audio_manifest=None) -> dict:
+           audio_manifest=None, crop_filter: str | None = None, subtitle_style: str | None = None) -> dict:
     manifest_path, output_dir = Path(manifest_path), Path(output_dir)
     warnings: list[str] = []
     if hud_overlay not in HUD_OVERLAYS:
@@ -935,6 +946,8 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         concat_txt=output_dir / "concat.txt",
         mode=mode,
         srt_path=srt_file,
+        crop_filter=crop_filter,
+        subtitle_style=subtitle_style,
     )
     result = runner(cmd, capture_output=True, text=True)
     if result.returncode != 0:

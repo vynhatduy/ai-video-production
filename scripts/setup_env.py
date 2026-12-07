@@ -49,6 +49,8 @@ ENV_EXAMPLE_TEMPLATE = (
     "OPENAI_API_BASE_URL=https://api.openai.com/v1\n"
     "ELEVENLABS_API_KEY=\n"
     "ELEVENLABS_API_BASE_URL=https://api.elevenlabs.io/v1\n"
+    "MUSIC_API_KEY=\n"
+    "MUSIC_API_BASE_URL=https://api.suno.ai/v1\n"
 )
 
 

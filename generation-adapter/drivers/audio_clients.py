@@ -194,3 +194,41 @@ class ElevenLabsSFXClient(_BaseCloudAudioClient):
             "Accept": "audio/mpeg",
         }
         return self._post_and_stream(url, headers, payload, output_path)
+
+
+class MusicGenClient(_BaseCloudAudioClient):
+    """Cloud Generative BGM (/v1/music/generate) client (Suno/Udio/MusicGen compatible)."""
+
+    PROVIDER_NAME = "MusicGen"
+    ENV_API_KEY = "MUSIC_API_KEY"
+    ENV_BASE_URL = "MUSIC_API_BASE_URL"
+    DEFAULT_BASE_URL = "https://api.suno.ai/v1"
+
+    def generate_and_download(
+        self,
+        prompt: str,
+        output_path: str | Path,
+        api_key: str | None = None,
+        *,
+        duration_seconds: float | None = None,
+        instrumental: bool = True,
+        style: str | None = None,
+    ) -> Path:
+        key = self._resolve_api_key(api_key)
+        if not (prompt or "").strip():
+            raise ValueError("BGM prompt must not be empty")
+        url = f"{self.base_url}/music/generate"
+        payload: dict[str, Any] = {
+            "prompt": prompt,
+            "instrumental": bool(instrumental),
+        }
+        if duration_seconds is not None:
+            payload["duration_seconds"] = max(1.0, min(240.0, float(duration_seconds)))
+        if style:
+            payload["style"] = style
+        headers = {
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
+        }
+        return self._post_and_stream(url, headers, payload, output_path)

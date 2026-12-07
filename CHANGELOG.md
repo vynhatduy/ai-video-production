@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.3.0 — Cloud Generative BGM & Smart Social Auto-Framer (Pan & Scan) (2026-12-07, VERSION 3.3.0)
+
+#### Added & Changed
+- **Cloud Generative BGM (`generation-adapter/drivers/audio_clients.py`, `pipeline/audio_engine.py`, `scripts/setup_env.py`, `.env.example`)**: Bổ sung `MusicGenClient` (`POST /v1/music/generate`, `MUSIC_API_KEY`, `MUSIC_API_BASE_URL`) dùng `requests`; cập nhật `synthesize_sequence_audio` route các cue `track_type == "bgm"` có `cue_prompt` sang `MusicGenClient`, lưu cache vào `audio/raw/` và ghi `cloud_provider: "musicgen_bgm"`.
+- **Smart Auto-Framer (`pipeline/social_exporter.py`)**: Xây dựng `DynamicAutoFramer` đọc tọa độ `root.position.x` từ `pose_timeline` / `start_pose` / `motion_timeline` trong `sequence-state.json`, ánh xạ sang tọa độ pixel 16:9 (1280x720) và sinh biểu thức FFmpeg `crop=w=405:h=720:x='clip(...)':y=0` trượt mượt mà theo chuyển động nhân vật cho 9:16 (cũng hỗ trợ 1:1, 4:5).
+- **Social Export Pipeline (`pipeline/ffmpeg_local_renderer.py`, `cli.py`)**: Bổ sung `crop_filter` và `subtitle_style="tiktok"` (phụ đề to/đậm `force_style`) vào `build_editorial_concat_cmd` / `render`; bổ sung subcommand thứ 20 `cli.py export-social <sequence-state.json> --format 9:16 --output-dir <dir>` tích hợp trọn bộ Audio/BGM + Dynamic Crop + TikTok Subtitles.
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/tests/test_audio_clients.py`, `pipeline/tests/test_audio_engine.py`, và `pipeline/tests/test_social_exporter.py`.
+
 ### v3.2.0 — Cloud Audio Engine (TTS Voice Cloning & Foley Synthesis) (2026-12-07, VERSION 3.2.0)
 
 #### Added & Changed

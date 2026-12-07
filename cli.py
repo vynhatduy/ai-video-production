@@ -219,6 +219,18 @@ def build_parser() -> argparse.ArgumentParser:
     es = sub.add_parser("export-srt", help="xuat phu de SubRip (.srt) tu sequence-state.json")
     es.add_argument("state", help="input sequence-state.json")
     es.add_argument("--output-dir", "-o", default=None, help="thu muc output (mac dinh: thu muc chua state)")
+
+    soc = sub.add_parser("export-social", help="xuat video doc 9:16 (Pan & Scan + phu de TikTok + audio/BGM)")
+    soc.add_argument("state", help="input sequence-state.json")
+    soc.add_argument("--format", dest="aspect_format", default="9:16",
+                     choices=["9:16", "1:1", "4:5"],
+                     help="ti le khung hinh (mac dinh: 9:16)")
+    soc.add_argument("--output-dir", "-o", default=None,
+                     help="thu muc output (mac dinh: <thu muc state>/social)")
+    soc.add_argument("--script-only", action="store_true",
+                     help="chi xuat frame + script, khong chay ffmpeg")
+    soc.add_argument("--bo-qua-duyet", action="store_true",
+                     help="bo qua kiem tra duyet preview")
     return parser
 
 
@@ -759,6 +771,34 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2
         print(f"EXPORT-SRT: OK -- {res['cue_count']} cue(s) -> {res['srt_path']}")
+        return 0
+
+    if args.command == "export-social":
+        state_path = Path(args.state)
+        if not state_path.is_file():
+            print(f"ERROR: state not found: {state_path}", file=sys.stderr)
+            return 2
+        out_dir = Path(args.output_dir) if args.output_dir else state_path.parent / "social"
+        se = _load("social_exporter", "pipeline/social_exporter.py")
+        try:
+            rep = se.export_social_video(
+                state_path,
+                out_dir,
+                target_aspect=args.aspect_format,
+                script_only=args.script_only,
+                skip_approval=args.bo_qua_duyet,
+            )
+        except (FileNotFoundError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print(f"EXPORT-SOCIAL: ERROR -- {exc}", file=sys.stderr)
+            return 2
+        except Exception as exc:
+            print(f"EXPORT-SOCIAL: FAIL -- {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"EXPORT-SOCIAL: OK -- format={rep['format']} "
+            f"crop={rep['crop_resolution'][0]}x{rep['crop_resolution'][1]} "
+            f"-> {out_dir}"
+        )
         return 0
 
     if args.command == "patch":
