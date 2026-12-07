@@ -13,6 +13,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import random
 import shutil
 import struct
@@ -22,6 +23,16 @@ import wave
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+
+
+def _to_portable_path(path: Path | str, base_dir: Path | None = None) -> str:
+    """Return a relative path (from REPO if inside repo, else from base_dir)."""
+    p = Path(os.path.abspath(path))
+    if p.is_relative_to(REPO):
+        return p.relative_to(REPO).as_posix()
+    if base_dir is not None:
+        return Path(os.path.relpath(p, Path(os.path.abspath(base_dir)))).as_posix()
+    return Path(os.path.relpath(p, REPO)).as_posix()
 STATE_MANAGER_PATH = REPO / "pipeline" / "state_manager.py"
 
 SAMPLE_RATE = 44100
@@ -222,7 +233,7 @@ def synthesize_sequence_audio(
             )
             _write_wav(wav_path, cue_samples)
 
-        cue["asset_path"] = str(wav_path.resolve())
+        cue["asset_path"] = _to_portable_path(wav_path, out_dir)
         start_idx = max(0, round(start_sec * SAMPLE_RATE))
         for j, val in enumerate(cue_samples):
             pos = start_idx + j
@@ -239,7 +250,7 @@ def synthesize_sequence_audio(
             "end_sec": end_sec,
             "cue_prompt": cue.get("cue_prompt", ""),
             "volume_db": float(cue.get("volume_db", -6.0)),
-            "wav_path": str(wav_path.resolve()),
+            "wav_path": _to_portable_path(wav_path, out_dir),
             "sha256": _sha256_file(wav_path),
         })
 
@@ -251,7 +262,7 @@ def synthesize_sequence_audio(
         "total_duration_sec": total_dur,
         "sample_rate": SAMPLE_RATE,
         "channels": CHANNELS,
-        "master_wav_path": str(master_path.resolve()),
+        "master_wav_path": _to_portable_path(master_path, out_dir),
         "master_sha256": _sha256_file(master_path),
         "cue_count": len(manifest_cues),
         "cues": manifest_cues,

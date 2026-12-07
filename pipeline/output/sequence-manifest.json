@@ -13,10 +13,10 @@
       "duration_sec": 1.8,
       "fps": 24,
       "frame_count": 43,
-      "render_payload_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-001.render-payload.json",
+      "render_payload_path": "pipeline/output/shot-001.render-payload.json",
       "request_paths": {
-        "kling": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-001.kling-request.json",
-        "wan": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-001.wan-request.json"
+        "kling": "pipeline/output/shot-001.kling-request.json",
+        "wan": "pipeline/output/shot-001.wan-request.json"
       },
       "validation": {
         "schema": {
@@ -46,10 +46,10 @@
       "duration_sec": 2.4,
       "fps": 24,
       "frame_count": 58,
-      "render_payload_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-002.render-payload.json",
+      "render_payload_path": "pipeline/output/shot-002.render-payload.json",
       "request_paths": {
-        "kling": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-002.kling-request.json",
-        "wan": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-002.wan-request.json"
+        "kling": "pipeline/output/shot-002.kling-request.json",
+        "wan": "pipeline/output/shot-002.wan-request.json"
       },
       "validation": {
         "schema": {
@@ -79,10 +79,10 @@
       "duration_sec": 2.0,
       "fps": 24,
       "frame_count": 48,
-      "render_payload_path": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-003.render-payload.json",
+      "render_payload_path": "pipeline/output/shot-003.render-payload.json",
       "request_paths": {
-        "kling": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-003.kling-request.json",
-        "wan": "/srv/mcp-muse/ai-video-production/pipeline/output/shot-003.wan-request.json"
+        "kling": "pipeline/output/shot-003.kling-request.json",
+        "wan": "pipeline/output/shot-003.wan-request.json"
       },
       "validation": {
         "schema": {
@@ -110,7 +110,7 @@
     {
       "source_shot_id": "SCENE_001_SHOT_001",
       "target_shot_id": "SCENE_001_SHOT_002",
-      "handoff_path": "/srv/mcp-muse/ai-video-production/pipeline/output/handoff-001-to-002.json",
+      "handoff_path": "pipeline/output/handoff-001-to-002.json",
       "strict_match": true,
       "status": "PASS",
       "physics": {
@@ -128,7 +128,7 @@
     {
       "source_shot_id": "SCENE_001_SHOT_002",
       "target_shot_id": "SCENE_001_SHOT_003",
-      "handoff_path": "/srv/mcp-muse/ai-video-production/pipeline/output/handoff-002-to-003.json",
+      "handoff_path": "pipeline/output/handoff-002-to-003.json",
       "strict_match": true,
       "status": "PASS",
       "physics": {
@@ -148,5 +148,5 @@
   "total_frames": 149,
   "shot_count": 3,
   "overall_status": "PASS",
-  "generated_at": "2026-11-30T04:31:47.828519+00:00"
+  "generated_at": "2026-12-07T09:08:19.077936+00:00"
 }

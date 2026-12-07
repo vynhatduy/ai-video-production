@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/nle-export-portability`
+
+Task hiện tại (v2.5.0): Triển khai Path Portability & Professional NLE Export: chuyển toàn bộ đường dẫn trong `orchestrate_sequence.py`, `state_manager.py`, `audio_engine.py`, `render_executor.py` sang đường dẫn tương đối; xây dựng `pipeline/nle_exporter.py` xuất Final Cut Pro 7 XML (`sequence-project.xml`) tách track V1 và A1/A2/A3; tích hợp `cli.py export-nle` + `cli.py run`; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/post-production-engine`
 
 Task hiện tại (v2.4.0): Triển khai Post-Production Engine (Upscale & Frame Interpolation): mở rộng schema `post_processing` trong `generation-adapter/comfyui_profile.py` & `default.comfyui-profile.json` (cùng `cinematic-postproc.comfyui-profile.json`), chèn chuỗi node `UpscaleModelLoader` + `ImageUpscaleWithModel` và `RIFE VFI` sau `VAEDecode` trong `comfyui_exporter.py`, nâng cấp `run_comfyui_batch.py --check` kiểm tra `/object_info`, và viết TDD tests.

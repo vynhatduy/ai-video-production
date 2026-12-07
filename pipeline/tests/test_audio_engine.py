@@ -48,6 +48,8 @@ class TestAudioEngine(unittest.TestCase):
             manifest = self.ae.synthesize_sequence_audio(state_path, out_dir)
             self.assertTrue((out_dir / "audio-manifest.json").is_file())
             master_wav = Path(manifest["master_wav_path"])
+            if not master_wav.is_absolute():
+                master_wav = out_dir / master_wav
             self.assertTrue(master_wav.is_file())
             with wave.open(str(master_wav), "rb") as wf:
                 self.assertEqual(wf.getframerate(), 44100)
@@ -57,7 +59,10 @@ class TestAudioEngine(unittest.TestCase):
                 self.assertAlmostEqual(dur, 5.75, places=3)
 
             for cue in manifest["cues"]:
-                with wave.open(cue["wav_path"], "rb") as wf:
+                cue_wav = Path(cue["wav_path"])
+                if not cue_wav.is_absolute():
+                    cue_wav = out_dir / cue_wav
+                with wave.open(str(cue_wav), "rb") as wf:
                     self.assertGreater(wf.getnframes(), 0)
 
             # Now patch +0.5s on Shot 001 event and re-synthesize audio
@@ -84,7 +89,10 @@ class TestAudioEngine(unittest.TestCase):
             self.assertEqual(res_p.returncode, 0, res_p.stderr)
 
             manifest2 = self.ae.synthesize_sequence_audio(state_path, out_dir)
-            with wave.open(manifest2["master_wav_path"], "rb") as wf:
+            master_wav2 = Path(manifest2["master_wav_path"])
+            if not master_wav2.is_absolute():
+                master_wav2 = out_dir / master_wav2
+            with wave.open(str(master_wav2), "rb") as wf:
                 dur2 = wf.getnframes() / wf.getframerate()
                 self.assertAlmostEqual(dur2, 6.25, places=3)
 
@@ -148,7 +156,10 @@ class TestAudioEngine(unittest.TestCase):
             )
             self.assertEqual(len(manifest["cues"]), 2)
             for cue in manifest["cues"]:
-                with wave.open(cue["wav_path"], "rb") as wf:
+                cue_wav = Path(cue["wav_path"])
+                if not cue_wav.is_absolute():
+                    cue_wav = Path(tmp) / cue_wav
+                with wave.open(str(cue_wav), "rb") as wf:
                     self.assertGreater(wf.getnframes(), 0)
 
 

@@ -47,11 +47,22 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+
+
+def _to_portable_path(path: Path | str, base_dir: Path | None = None) -> str:
+    """Return a relative path (from REPO if inside repo, else from base_dir)."""
+    p = Path(os.path.abspath(path))
+    if p.is_relative_to(REPO):
+        return p.relative_to(REPO).as_posix()
+    if base_dir is not None:
+        return Path(os.path.relpath(p, Path(os.path.abspath(base_dir)))).as_posix()
+    return Path(os.path.relpath(p, REPO)).as_posix()
 DEFAULT_OUTPUT_DIR = REPO / "pipeline/output"
 MANIFEST_NAME = "sequence-manifest.json"
 
@@ -140,7 +151,7 @@ def _process_shot(modules, blueprint_path: Path, blueprint: dict,
     entry = {
         "shot_id": shot_id,
         "order": order + 1,
-        "blueprint_path": str(blueprint_path),
+        "blueprint_path": _to_portable_path(blueprint_path, output_dir),
         "duration_sec": duration,
         "fps": fps,
         "frame_count": _frame_count(duration, fps),
@@ -183,7 +194,7 @@ def _process_shot(modules, blueprint_path: Path, blueprint: dict,
     except (ValueError, OSError) as exc:
         raise OrchestrationError(
             f"{shot_id}: render-payload compilation failed: {exc}") from exc
-    entry["render_payload_path"] = str(payload_path.resolve())
+    entry["render_payload_path"] = _to_portable_path(payload_path, output_dir)
     # 5. Format the final model request(s) (reuses video_model_driver).
     driver = modules["driver"]
     formatters = {
@@ -199,7 +210,7 @@ def _process_shot(modules, blueprint_path: Path, blueprint: dict,
                 f"{exc}") from exc
         request_path = output_dir / f"shot-{tag}.{model}-request.json"
         _write_json(request_path, request)
-        entry["request_paths"][model] = str(request_path.resolve())
+        entry["request_paths"][model] = _to_portable_path(request_path, output_dir)
         entry["frame_count"] = int(request["frame_count"])
     return entry
 
@@ -226,7 +237,7 @@ def _process_transition(modules, source: dict, target: dict,
     entry = {
         "source_shot_id": source_id,
         "target_shot_id": target_id,
-        "handoff_path": str(handoff_path.resolve()),
+        "handoff_path": _to_portable_path(handoff_path, output_dir),
         "strict_match": strict_match,
         "status": ("PASS" if strict_match and transition_audit["passed"]
                    else "FAIL"),

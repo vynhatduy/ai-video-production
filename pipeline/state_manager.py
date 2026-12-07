@@ -12,12 +12,40 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
 import jsonschema
 
 REPO = Path(__file__).resolve().parent.parent
+
+
+def _to_portable_path(path: Path | str, base_dir: Path | None = None) -> str:
+    """Return a relative path (from REPO if inside repo, else from base_dir)."""
+    p = Path(os.path.abspath(path))
+    if p.is_relative_to(REPO):
+        return p.relative_to(REPO).as_posix()
+    if base_dir is not None:
+        return Path(os.path.relpath(p, Path(os.path.abspath(base_dir)))).as_posix()
+    return Path(os.path.relpath(p, REPO)).as_posix()
+
+
+def _resolve_portable_path(raw: str | Path, base_dir: Path | None = None) -> Path:
+    """Resolve a relative or absolute path via base_dir or REPO."""
+    p = Path(raw)
+    if p.is_absolute():
+        return p
+    if base_dir is not None:
+        cand = Path(os.path.abspath(Path(base_dir) / p))
+        if cand.exists():
+            return cand
+    repo_cand = Path(os.path.abspath(REPO / p))
+    if repo_cand.exists():
+        return repo_cand
+    if base_dir is not None:
+        return Path(os.path.abspath(Path(base_dir) / p))
+    return repo_cand
 DEFAULT_SCHEMA_PATH = REPO / "pipeline" / "schemas" / "sequence-state.schema.json"
 ORCHESTRATOR_PATH = REPO / "pipeline" / "orchestrate_sequence.py"
 
@@ -137,8 +165,9 @@ def build_sequence_state(
     first_bp: dict | None = None
     lighting_preset: str | None = None
 
+    base_dir = Path(manifest_path).resolve().parent
     for shot_entry in shots_meta:
-        bp_path = Path(shot_entry["blueprint_path"])
+        bp_path = _resolve_portable_path(shot_entry["blueprint_path"], base_dir)
         if not bp_path.is_file():
             raise FileNotFoundError(f"Blueprint not found: {bp_path}")
         with open(bp_path, "r", encoding="utf-8") as fh:
@@ -148,12 +177,14 @@ def build_sequence_state(
 
         if lighting_preset is None:
             payload_path_str = shot_entry.get("render_payload_path")
-            if payload_path_str and Path(payload_path_str).is_file():
-                with open(payload_path_str, "r", encoding="utf-8") as pfh:
-                    payload = json.load(pfh)
-                lighting_preset = payload.get("global_scene_lock", {}).get(
-                    "lighting_preset"
-                )
+            if payload_path_str:
+                resolved_payload = _resolve_portable_path(payload_path_str, base_dir)
+                if resolved_payload.is_file():
+                    with open(resolved_payload, "r", encoding="utf-8") as pfh:
+                        payload = json.load(pfh)
+                    lighting_preset = payload.get("global_scene_lock", {}).get(
+                        "lighting_preset"
+                    )
             if lighting_preset is None:
                 lighting_preset = bp["metadata"]["environment_state"].get(
                     "lighting_preset"
@@ -173,7 +204,7 @@ def build_sequence_state(
             "end_frame": end_frame,
             "start_sec": start_sec,
             "end_sec": end_sec,
-            "blueprint_ref": str(bp_path.resolve()),
+            "blueprint_ref": _to_portable_path(bp_path, base_dir),
             "blueprint": bp,
         })
 
@@ -188,9 +219,11 @@ def build_sequence_state(
     for tr in manifest.get("transitions", []):
         item = copy.deepcopy(tr)
         h_path = tr.get("handoff_path")
-        if h_path and Path(h_path).is_file():
-            with open(h_path, "r", encoding="utf-8") as hfh:
-                item["handoff_data"] = json.load(hfh)
+        if h_path:
+            resolved_h = _resolve_portable_path(h_path, base_dir)
+            if resolved_h.is_file():
+                with open(resolved_h, "r", encoding="utf-8") as hfh:
+                    item["handoff_data"] = json.load(hfh)
         handoffs.append(item)
 
     first_meta = first_bp["metadata"]
@@ -256,10 +289,10 @@ def sync_state_to_disk(
     state = copy.deepcopy(state_dict)
     blueprint_paths: list[Path] = []
     for shot in state["tracks"]["shots"]:
-        bp_ref = Path(shot["blueprint_ref"])
+        bp_ref = _resolve_portable_path(shot["blueprint_ref"], out_dir)
         if not bp_ref.parent.exists():
             bp_ref = out_dir / bp_ref.name
-            shot["blueprint_ref"] = str(bp_ref.resolve())
+        shot["blueprint_ref"] = _to_portable_path(bp_ref, out_dir)
         _write_json(bp_ref, shot["blueprint"])
         blueprint_paths.append(bp_ref)
 
@@ -277,9 +310,11 @@ def sync_state_to_disk(
     for tr in manifest.get("transitions", []):
         item = copy.deepcopy(tr)
         h_path = tr.get("handoff_path")
-        if h_path and Path(h_path).is_file():
-            with open(h_path, "r", encoding="utf-8") as hfh:
-                item["handoff_data"] = json.load(hfh)
+        if h_path:
+            resolved_h = _resolve_portable_path(h_path, out_dir)
+            if resolved_h.is_file():
+                with open(resolved_h, "r", encoding="utf-8") as hfh:
+                    item["handoff_data"] = json.load(hfh)
         handoffs.append(item)
     state["tracks"]["handoffs"] = handoffs
 

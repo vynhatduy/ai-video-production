@@ -9,14 +9,14 @@
     {
       "shot_id": "SCENE_002_SHOT_001",
       "order": 1,
-      "blueprint_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-001-sit_to_stand.blueprint.json",
+      "blueprint_path": "composer/output/SCENE_002/shot-001-sit_to_stand.blueprint.json",
       "duration_sec": 1.2,
       "fps": 24,
       "frame_count": 29,
-      "render_payload_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-001.render-payload.json",
+      "render_payload_path": "composer/output/SCENE_002/shot-001.render-payload.json",
       "request_paths": {
-        "kling": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-001.kling-request.json",
-        "wan": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-001.wan-request.json"
+        "kling": "composer/output/SCENE_002/shot-001.kling-request.json",
+        "wan": "composer/output/SCENE_002/shot-001.wan-request.json"
       },
       "validation": {
         "schema": {
@@ -42,14 +42,14 @@
     {
       "shot_id": "SCENE_002_SHOT_002",
       "order": 2,
-      "blueprint_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-002-walk_segment.blueprint.json",
+      "blueprint_path": "composer/output/SCENE_002/shot-002-walk_segment.blueprint.json",
       "duration_sec": 3.6,
       "fps": 24,
       "frame_count": 86,
-      "render_payload_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-002.render-payload.json",
+      "render_payload_path": "composer/output/SCENE_002/shot-002.render-payload.json",
       "request_paths": {
-        "kling": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-002.kling-request.json",
-        "wan": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-002.wan-request.json"
+        "kling": "composer/output/SCENE_002/shot-002.kling-request.json",
+        "wan": "composer/output/SCENE_002/shot-002.wan-request.json"
       },
       "validation": {
         "schema": {
@@ -75,14 +75,14 @@
     {
       "shot_id": "SCENE_002_SHOT_003",
       "order": 3,
-      "blueprint_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-003-reach_and_grasp.blueprint.json",
+      "blueprint_path": "composer/output/SCENE_002/shot-003-reach_and_grasp.blueprint.json",
       "duration_sec": 0.95,
       "fps": 24,
       "frame_count": 23,
-      "render_payload_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-003.render-payload.json",
+      "render_payload_path": "composer/output/SCENE_002/shot-003.render-payload.json",
       "request_paths": {
-        "kling": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-003.kling-request.json",
-        "wan": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/shot-003.wan-request.json"
+        "kling": "composer/output/SCENE_002/shot-003.kling-request.json",
+        "wan": "composer/output/SCENE_002/shot-003.wan-request.json"
       },
       "validation": {
         "schema": {
@@ -110,7 +110,7 @@
     {
       "source_shot_id": "SCENE_002_SHOT_001",
       "target_shot_id": "SCENE_002_SHOT_002",
-      "handoff_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/handoff-001-to-002.json",
+      "handoff_path": "composer/output/SCENE_002/handoff-001-to-002.json",
       "strict_match": true,
       "status": "PASS",
       "physics": {
@@ -127,7 +127,7 @@
     {
       "source_shot_id": "SCENE_002_SHOT_002",
       "target_shot_id": "SCENE_002_SHOT_003",
-      "handoff_path": "/srv/mcp-muse/ai-video-production/composer/output/SCENE_002/handoff-002-to-003.json",
+      "handoff_path": "composer/output/SCENE_002/handoff-002-to-003.json",
       "strict_match": true,
       "status": "PASS",
       "physics": {
@@ -148,5 +148,5 @@
   "total_frames": 138,
   "shot_count": 3,
   "overall_status": "PASS",
-  "generated_at": "2026-11-30T08:07:19.869919+00:00"
+  "generated_at": "2026-12-07T09:08:21.016157+00:00"
 }

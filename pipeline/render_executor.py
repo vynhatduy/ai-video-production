@@ -667,7 +667,8 @@ def _read_json_file(path: str):
 def _process_shot(shot: dict, model: str, mode: str,
                   continuity_reference: dict | None,
                   client: BaseVideoModelClient | None,
-                  seconds_per_frame: float | None) -> dict:
+                  seconds_per_frame: float | None,
+                  manifest_dir: Path | None = None) -> dict:
     """Validate (dry-run) or submit (live) one shot.
 
     Validation failures are recorded on the entry, never raised, so
@@ -699,17 +700,33 @@ def _process_shot(shot: dict, model: str, mode: str,
                 f"integer, got {frame_count!r}")
         entry["estimated_processing_sec"] = estimate_processing_sec(
             frame_count, model, seconds_per_frame)
+        def _resolve_mpath(raw: str | None) -> Path | None:
+            if not raw:
+                return None
+            p = Path(raw)
+            if p.is_file():
+                return p
+            candidates = [REPO / raw]
+            if manifest_dir is not None:
+                candidates.insert(0, manifest_dir / p.name)
+                candidates.insert(0, manifest_dir / raw)
+            for cand in candidates:
+                if cand.is_file():
+                    return cand
+            return p
+
         # 1. The render payload must still validate (reuse driver).
-        payload_path = shot.get("render_payload_path")
-        if not payload_path or not Path(payload_path).is_file():
+        payload_path_raw = shot.get("render_payload_path")
+        payload_path = _resolve_mpath(payload_path_raw)
+        if not payload_path or not payload_path.is_file():
             raise RenderError(
-                f"{shot_id}: render payload not found: {payload_path}")
+                f"{shot_id}: render payload not found: {payload_path_raw}")
         try:
-            payload = _read_json_file(payload_path)
+            payload = _read_json_file(str(payload_path))
         except (OSError, json.JSONDecodeError) as exc:
             raise RenderError(
                 f"{shot_id}: cannot read render payload "
-                f"{payload_path}: {exc}") from exc
+                f"{payload_path_raw}: {exc}") from exc
         try:
             _load_driver()._validate_payload(payload)
         except ValueError as exc:
@@ -717,21 +734,22 @@ def _process_shot(shot: dict, model: str, mode: str,
                 f"{shot_id}: render payload invalid: {exc}") from exc
         # 2. The model request for this model must exist + validate.
         request_paths = shot.get("request_paths") or {}
-        request_path = request_paths.get(model)
-        if not request_path:
+        request_path_raw = request_paths.get(model)
+        if not request_path_raw:
             raise RenderError(
                 f"{shot_id}: manifest has no {model} request path")
-        entry["request_path"] = str(request_path)
-        if not Path(request_path).is_file():
+        entry["request_path"] = str(request_path_raw)
+        request_path = _resolve_mpath(request_path_raw)
+        if not request_path or not request_path.is_file():
             raise RenderError(
-                f"{shot_id}: {model} request not found: {request_path}")
-        entry["request_bytes"] = Path(request_path).stat().st_size
+                f"{shot_id}: {model} request not found: {request_path_raw}")
+        entry["request_bytes"] = request_path.stat().st_size
         try:
-            request = _read_json_file(request_path)
+            request = _read_json_file(str(request_path))
         except (OSError, json.JSONDecodeError) as exc:
             raise RenderError(
                 f"{shot_id}: cannot read {model} request "
-                f"{request_path}: {exc}") from exc
+                f"{request_path_raw}: {exc}") from exc
         errors = VALIDATORS[model](request)
         if errors:
             raise RenderError(
@@ -793,11 +811,13 @@ def execute(manifest_path: str | Path, model: str,
     factor = (seconds_per_frame
               if seconds_per_frame is not None
               else DEFAULT_SECONDS_PER_FRAME[model])
+    manifest_dir = Path(manifest_path).resolve().parent
     entries = []
     for index, shot in enumerate(shots):
         reference = continuity[index - 1] if index > 0 else None
         entries.append(_process_shot(
-            shot, model, mode, reference, client, seconds_per_frame))
+            shot, model, mode, reference, client, seconds_per_frame,
+            manifest_dir=manifest_dir))
     total_frames = sum(s["frame_count"] for s in shots)
     report = {
         "executor_version": EXECUTOR_VERSION,
