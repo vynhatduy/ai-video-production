@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import wave
 from pathlib import Path
 
@@ -161,6 +163,122 @@ class TestAudioEngine(unittest.TestCase):
                     cue_wav = Path(tmp) / cue_wav
                 with wave.open(str(cue_wav), "rb") as wf:
                     self.assertGreater(wf.getnframes(), 0)
+
+    def test_cloud_audio_routes_tts_to_openai_and_sfx_foley_to_elevenlabs(self):
+        class _FakeClient:
+            def __init__(self, tag):
+                self.tag = tag
+                self.calls = []
+
+            def generate_and_download(self, prompt, output_path, api_key=None, **kwargs):
+                out = Path(output_path)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(f"CLOUD_{self.tag}_{len(self.calls)}".encode("ascii"))
+                self.calls.append((prompt, out, api_key, kwargs))
+                return out
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "sequence-state.json"
+            state = {
+                "sequence_id": "SCENE_099",
+                "total_duration_sec": 3.0,
+                "tracks": {
+                    "shots": [],
+                    "audio_timeline": [
+                        {
+                            "audio_id": "AUD_TTS_01",
+                            "track_type": "tts",
+                            "shot_id": "SCENE_099_SHOT_001",
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 0.0,
+                            "end_sec": 1.0,
+                            "cue_prompt": "Narration",
+                            "tts_text": "Mở cửa bước vào",
+                            "voice": "nova",
+                            "volume_db": -3.0,
+                            "asset_path": None,
+                        },
+                        {
+                            "audio_id": "AUD_SFX_01",
+                            "track_type": "sfx",
+                            "shot_id": "SCENE_099_SHOT_001",
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 1.0,
+                            "end_sec": 1.8,
+                            "cue_prompt": "Door latch metallic click",
+                            "tts_text": None,
+                            "volume_db": -6.0,
+                            "asset_path": None,
+                        },
+                        {
+                            "audio_id": "AUD_FOLEY_01",
+                            "track_type": "foley",
+                            "shot_id": "SCENE_099_SHOT_001",
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 1.8,
+                            "end_sec": 2.8,
+                            "cue_prompt": "Footsteps on office floor",
+                            "tts_text": None,
+                            "volume_db": -6.0,
+                            "asset_path": None,
+                        },
+                    ],
+                },
+                "audit_status": {
+                    "overall_status": "PASS",
+                    "errors": 0,
+                    "warnings": 0,
+                    "state_hash": "0" * 64,
+                },
+            }
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            fake_tts = _FakeClient("TTS")
+            fake_sfx = _FakeClient("SFX")
+
+            with mock.patch.dict(
+                os.environ,
+                {"OPENAI_API_KEY": "sk-test", "ELEVENLABS_API_KEY": "el-test"},
+            ):
+                manifest = self.ae.synthesize_sequence_audio(
+                    state_path,
+                    tmp,
+                    write_state=True,
+                    tts_client=fake_tts,
+                    sfx_client=fake_sfx,
+                )
+
+            self.assertEqual(len(fake_tts.calls), 1)
+            self.assertEqual(fake_tts.calls[0][0], "Mở cửa bước vào")
+            self.assertEqual(fake_tts.calls[0][3].get("voice"), "nova")
+            self.assertIn("SCENE_099/audio/raw/AUD_TTS_01.mp3", fake_tts.calls[0][1].as_posix())
+
+            self.assertEqual(len(fake_sfx.calls), 2)
+            self.assertEqual(fake_sfx.calls[0][0], "Door latch metallic click")
+            self.assertEqual(fake_sfx.calls[1][0], "Footsteps on office floor")
+            self.assertIn("SCENE_099/audio/raw/AUD_SFX_01.mp3", fake_sfx.calls[0][1].as_posix())
+            self.assertIn("SCENE_099/audio/raw/AUD_FOLEY_01.mp3", fake_sfx.calls[1][1].as_posix())
+
+            updated_state = json.loads(state_path.read_text(encoding="utf-8"))
+            assets = [c["asset_path"] for c in updated_state["tracks"]["audio_timeline"]]
+            self.assertTrue(all("SCENE_099/audio/raw/" in a for a in assets))
+            self.assertEqual(manifest["cues"][0]["cloud_provider"], "openai_tts")
+            self.assertEqual(manifest["cues"][1]["cloud_provider"], "elevenlabs_sfx")
+
+            # Second run with existing asset_path should reuse cache and not call cloud APIs
+            fake_tts.calls.clear()
+            fake_sfx.calls.clear()
+            self.ae.synthesize_sequence_audio(
+                state_path,
+                tmp,
+                write_state=False,
+                tts_client=fake_tts,
+                sfx_client=fake_sfx,
+            )
+            self.assertEqual(len(fake_tts.calls), 0)
+            self.assertEqual(len(fake_sfx.calls), 0)
 
 
 if __name__ == "__main__":

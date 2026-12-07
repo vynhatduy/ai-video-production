@@ -34,6 +34,7 @@ def _to_portable_path(path: Path | str, base_dir: Path | None = None) -> str:
         return Path(os.path.relpath(p, Path(os.path.abspath(base_dir)))).as_posix()
     return Path(os.path.relpath(p, REPO)).as_posix()
 STATE_MANAGER_PATH = REPO / "pipeline" / "state_manager.py"
+AUDIO_CLIENTS_PATH = REPO / "generation-adapter" / "drivers" / "audio_clients.py"
 
 SAMPLE_RATE = 44100
 CHANNELS = 1
@@ -185,10 +186,56 @@ def _synth_bgm(duration_sec: float, amp: float, seed: int) -> list[float]:
     return samples
 
 
+def _resolve_existing_asset(asset_path: str | None, out_dir: Path) -> Path | None:
+    if not asset_path:
+        return None
+    raw = Path(asset_path)
+    candidates = [raw] if raw.is_absolute() else [out_dir / raw, REPO / raw]
+    for cand in candidates:
+        if cand.is_file() and cand.stat().st_size > 0:
+            return cand
+    return None
+
+
+def _decode_audio_to_samples(
+    asset_file: Path,
+    track_type: str,
+    cue: dict,
+    dur: float,
+    amp: float,
+    seed: int,
+) -> list[float]:
+    if asset_file.suffix.lower() == ".wav":
+        samples = _read_wav_mono(asset_file)
+        if samples:
+            return samples
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp_d:
+            tmp_wav = Path(tmp_d) / "decoded.wav"
+            res = subprocess.run(
+                [ffmpeg, "-y", "-i", str(asset_file), "-ac", "1", "-ar", str(SAMPLE_RATE), str(tmp_wav)],
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode == 0 and tmp_wav.is_file():
+                samples = _read_wav_mono(tmp_wav)
+                if samples:
+                    return samples
+    if track_type == "tts":
+        return _synth_tts_fallback(dur, amp)
+    if track_type == "bgm":
+        return _synth_bgm(dur, amp, seed=seed)
+    return _synth_foley_or_sfx(cue.get("cue_prompt", ""), dur, amp, seed=seed)
+
+
 def synthesize_sequence_audio(
     sequence_state_path: str | Path,
     output_dir: str | Path | None = None,
     write_state: bool = True,
+    tts_client=None,
+    sfx_client=None,
 ) -> dict:
     """Synthesize WAV cues and master-audio.wav from sequence-state.json."""
     state_path = Path(sequence_state_path)
@@ -199,6 +246,17 @@ def synthesize_sequence_audio(
     out_dir = Path(output_dir) if output_dir is not None else state_path.parent
     audio_dir = out_dir / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
+    scene_id = str(state.get("sequence_id") or "SCENE_001")
+    raw_dir = out_dir / scene_id / "audio" / "raw"
+
+    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    elevenlabs_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    if tts_client is None and openai_key and AUDIO_CLIENTS_PATH.is_file():
+        ac_mod = _load("audio_clients", AUDIO_CLIENTS_PATH)
+        tts_client = ac_mod.OpenAITTSClient()
+    if sfx_client is None and elevenlabs_key and AUDIO_CLIENTS_PATH.is_file():
+        ac_mod = _load("audio_clients", AUDIO_CLIENTS_PATH)
+        sfx_client = ac_mod.ElevenLabsSFXClient()
 
     total_dur = float(state.get("total_duration_sec", 0.0))
     total_samples = max(1, round(total_dur * SAMPLE_RATE))
@@ -215,25 +273,64 @@ def synthesize_sequence_audio(
         dur = max(0.05, end_sec - start_sec)
         amp = _db_to_amp(float(cue.get("volume_db", -6.0)))
         wav_path = audio_dir / f"{audio_id}.wav"
+        existing_asset = _resolve_existing_asset(cue.get("asset_path"), out_dir)
+        cloud_provider = None
 
-        if track_type == "tts" and cue.get("tts_text") and _try_native_tts(cue["tts_text"], wav_path):
+        if existing_asset is not None:
+            cue_samples = _decode_audio_to_samples(
+                existing_asset, track_type, cue, dur, amp, seed=2000 + idx
+            )
+            if existing_asset.resolve() != wav_path.resolve():
+                _write_wav(wav_path, cue_samples)
+        elif track_type == "tts" and cue.get("tts_text") and tts_client is not None:
+            raw_file = raw_dir / f"{audio_id}.mp3"
+            tts_client.generate_and_download(
+                cue["tts_text"],
+                raw_file,
+                openai_key or None,
+                voice=cue.get("voice") or "alloy",
+            )
+            cue["asset_path"] = _to_portable_path(raw_file, out_dir)
+            cloud_provider = "openai_tts"
+            cue_samples = _decode_audio_to_samples(
+                raw_file, track_type, cue, dur, amp, seed=2000 + idx
+            )
+            _write_wav(wav_path, cue_samples)
+        elif track_type in ("sfx", "foley") and cue.get("cue_prompt") and sfx_client is not None:
+            raw_file = raw_dir / f"{audio_id}.mp3"
+            sfx_client.generate_and_download(
+                cue["cue_prompt"],
+                raw_file,
+                elevenlabs_key or None,
+                duration_seconds=dur,
+            )
+            cue["asset_path"] = _to_portable_path(raw_file, out_dir)
+            cloud_provider = "elevenlabs_sfx"
+            cue_samples = _decode_audio_to_samples(
+                raw_file, track_type, cue, dur, amp, seed=2000 + idx
+            )
+            _write_wav(wav_path, cue_samples)
+        elif track_type == "tts" and cue.get("tts_text") and _try_native_tts(cue["tts_text"], wav_path):
             cue_samples = _read_wav_mono(wav_path)
             if not cue_samples:
                 cue_samples = _synth_tts_fallback(dur, amp)
                 _write_wav(wav_path, cue_samples)
+            cue["asset_path"] = _to_portable_path(wav_path, out_dir)
         elif track_type == "tts":
             cue_samples = _synth_tts_fallback(dur, amp)
             _write_wav(wav_path, cue_samples)
+            cue["asset_path"] = _to_portable_path(wav_path, out_dir)
         elif track_type == "bgm":
             cue_samples = _synth_bgm(dur, amp, seed=1000 + idx)
             _write_wav(wav_path, cue_samples)
+            cue["asset_path"] = _to_portable_path(wav_path, out_dir)
         else:
             cue_samples = _synth_foley_or_sfx(
                 cue.get("cue_prompt", ""), dur, amp, seed=2000 + idx
             )
             _write_wav(wav_path, cue_samples)
+            cue["asset_path"] = _to_portable_path(wav_path, out_dir)
 
-        cue["asset_path"] = _to_portable_path(wav_path, out_dir)
         start_idx = max(0, round(start_sec * SAMPLE_RATE))
         for j, val in enumerate(cue_samples):
             pos = start_idx + j
@@ -241,7 +338,7 @@ def synthesize_sequence_audio(
                 break
             master_buf[pos] += val
 
-        manifest_cues.append({
+        cue_entry = {
             "audio_id": audio_id,
             "track_type": track_type,
             "shot_id": cue.get("shot_id"),
@@ -250,9 +347,13 @@ def synthesize_sequence_audio(
             "end_sec": end_sec,
             "cue_prompt": cue.get("cue_prompt", ""),
             "volume_db": float(cue.get("volume_db", -6.0)),
+            "asset_path": cue.get("asset_path"),
             "wav_path": _to_portable_path(wav_path, out_dir),
             "sha256": _sha256_file(wav_path),
-        })
+        }
+        if cloud_provider is not None:
+            cue_entry["cloud_provider"] = cloud_provider
+        manifest_cues.append(cue_entry)
 
     master_path = audio_dir / "master-audio.wav"
     _write_wav(master_path, master_buf)

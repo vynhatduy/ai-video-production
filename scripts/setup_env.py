@@ -43,7 +43,12 @@ ENV_EXAMPLE_TEMPLATE = (
     "KLING_API_KEY=\n"
     "KLING_API_BASE_URL=https://api.klingai.com\n"
     "WAN_API_KEY=\n"
-    "WAN_API_BASE_URL=https://dashscope.aliyuncs.com/api/v1\n"
+    "WAN_API_BASE_URL=https://dashscope.aliyuncs.com/api/v1\n\n"
+    "# Cloud Audio Engine API Keys (OpenAI TTS & ElevenLabs SFX)\n"
+    "OPENAI_API_KEY=\n"
+    "OPENAI_API_BASE_URL=https://api.openai.com/v1\n"
+    "ELEVENLABS_API_KEY=\n"
+    "ELEVENLABS_API_BASE_URL=https://api.elevenlabs.io/v1\n"
 )
 
 

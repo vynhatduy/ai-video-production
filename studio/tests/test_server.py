@@ -442,6 +442,38 @@ class TestStudioServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_audio_endpoint_serves_generated_cloud_audio(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            state_data = json.loads(state_path.read_text(encoding="utf-8"))
+            scene_id = state_data.get("sequence_id") or "SCENE_001"
+            raw_mp3 = state_path.parent / scene_id / "audio" / "raw" / "AUD_CLOUD_01.mp3"
+            raw_mp3.parent.mkdir(parents=True, exist_ok=True)
+            raw_mp3.write_bytes(b"ID3CLOUDMP3DATA")
+            state_data.setdefault("tracks", {}).setdefault("audio_timeline", []).append({
+                "audio_id": "AUD_CLOUD_01",
+                "track_type": "tts",
+                "start_sec": 0.0,
+                "end_sec": 1.0,
+                "asset_path": f"{scene_id}/audio/raw/AUD_CLOUD_01.mp3",
+            })
+            state_path.write_text(json.dumps(state_data), encoding="utf-8")
+
+            server = srv_mod.create_studio_server(state_path, port=0)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/api/audio?audio_id=AUD_CLOUD_01") as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertEqual(resp.headers.get("Content-Type"), "audio/mpeg")
+                    self.assertEqual(resp.read(), b"ID3CLOUDMP3DATA")
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

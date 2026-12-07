@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.2.0 — Cloud Audio Engine: TTS Voice Cloning & Foley Synthesis (2026-12-07)
+
+- **Cloud Audio Clients (`generation-adapter/drivers/audio_clients.py`):** Triển khai `OpenAITTSClient` (`/v1/audio/speech`, hỗ trợ `voice`: `alloy`, `echo`, `fable`, `nova`...) và `ElevenLabsSFXClient` (`/v1/sound-generation`) với `generate_and_download`, xử lý HTTP 401 và timeout retry.
+- **Audio Engine (`pipeline/audio_engine.py`):** Tự động gọi Cloud Audio API cho các cue `tts` (`tts_text`) và `sfx`/`foley` (`cue_prompt`) khi `asset_path` trống/chưa tồn tại, lưu cache tại `pipeline/output/<scene_id>/audio/raw/` và cập nhật `asset_path`.
+- **API Keys & Web Studio (`.env.example`, `scripts/setup_env.py`, `studio/server.py`, `studio/static/index.html`):** Bổ sung `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` và endpoint `GET /api/audio?audio_id=...` cho Web Audio API.
+
 ## v3.1.0 — Vision-based Quality Assurance (QA) & Auto-Correction Loop (2026-12-07)
 
 - **Vision QA Evaluator (`pipeline/vision_qa_evaluator.py`):** Trích xuất 3–4 frame cách đều từ `.mp4` bằng `ffmpeg`, mã hóa Base64 và gửi tới Vision LLM (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`) đối chiếu `physics_negative_constraints` + `visual_prompt`, ép trả về JSON `{"status": "PASS"|"FAIL", "reason": "...", "confidence": 0.0-1.0}`.

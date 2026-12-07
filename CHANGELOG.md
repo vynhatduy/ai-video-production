@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.2.0 — Cloud Audio Engine (TTS Voice Cloning & Foley Synthesis) (2026-12-07, VERSION 3.2.0)
+
+#### Added & Changed
+- **Cloud Audio Clients (`generation-adapter/drivers/audio_clients.py`)**: Xây dựng `OpenAITTSClient` (`POST /v1/audio/speech` hỗ trợ `voice` như `alloy`, `echo`, `fable`, `nova`...) và `ElevenLabsSFXClient` (`POST /v1/sound-generation`) với `generate_and_download(prompt, output_path, api_key)` stream trực tiếp ra file, xử lý HTTP 401 (`AudioAuthError`) và timeout retry (`AudioTimeoutError`).
+- **Cloud Audio Synthesis (`pipeline/audio_engine.py`)**: Khi duyệt `tracks.audio_timeline` trong `sequence-state.json` với `asset_path` trống hoặc file chưa tồn tại, tự động route `track_type == "tts"` sang `OpenAITTSClient` và `track_type in ("sfx", "foley")` sang `ElevenLabsSFXClient`, lưu cache vào `pipeline/output/<scene_id>/audio/raw/` và cập nhật `asset_path` trong state/manifest (fallback cục bộ nếu không có API key).
+- **API Keys & Web Studio Audio (`.env.example`, `scripts/setup_env.py`, `studio/server.py`, `studio/static/index.html`)**: Bổ sung `OPENAI_API_KEY`, `OPENAI_API_BASE_URL`, `ELEVENLABS_API_KEY`, `ELEVENLABS_API_BASE_URL`; thêm `GET /api/audio?audio_id=...` và cập nhật `scheduleAudioFrom` trên Web Studio để fetch & decode trực tiếp các file audio AI qua Web Audio API.
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/drivers/tests/test_audio_clients.py`, `pipeline/tests/test_audio_engine.py`, và `studio/tests/test_server.py`.
+
 ### v3.1.0 — Vision-based Quality Assurance (QA) & Auto-Correction Loop (2026-12-07, VERSION 3.1.0)
 
 #### Added & Changed

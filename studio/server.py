@@ -444,6 +444,34 @@ class StudioSession:
                 return None
         return None
 
+    def get_audio_asset_path(self, audio_id: str | None) -> Path | None:
+        if not audio_id:
+            return None
+        with self._lock:
+            timeline = self.state.get("tracks", {}).get("audio_timeline", [])
+            asset_raw = None
+            for cue in timeline:
+                if cue.get("audio_id") == audio_id:
+                    asset_raw = cue.get("asset_path")
+                    break
+        candidates: list[Path] = []
+        if asset_raw:
+            p = Path(asset_raw)
+            candidates.append(p if p.is_absolute() else self.state_dir / p)
+            if not p.is_absolute():
+                candidates.append(REPO / p)
+        scene_id = str(self.state.get("sequence_id") or "SCENE_001")
+        candidates.extend([
+            self.state_dir / scene_id / "audio" / "raw" / f"{audio_id}.mp3",
+            self.state_dir / scene_id / "audio" / "raw" / f"{audio_id}.wav",
+            self.state_dir / "audio" / f"{audio_id}.wav",
+        ])
+        for cand in candidates:
+            resolved = cand.resolve()
+            if resolved.is_file():
+                return resolved
+        return None
+
 
 def _make_handler(session: StudioSession, static_root: Path):
     class StudioHandler(BaseHTTPRequestHandler):
@@ -505,6 +533,22 @@ def _make_handler(session: StudioSession, static_root: Path):
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Render report not found"})
                     return
                 self._send_json(HTTPStatus.OK, rep)
+                return
+            if path == "/api/audio":
+                qs = parse_qs(parsed.query)
+                audio_id = qs.get("audio_id", [None])[0]
+                ap = session.get_audio_asset_path(audio_id)
+                if ap is None or not ap.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Audio asset not found: {audio_id}"})
+                    return
+                ctype = "audio/mpeg" if ap.suffix.lower() == ".mp3" else "audio/wav"
+                data = ap.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
                 return
             if path == "/api/render-video":
                 qs = parse_qs(parsed.query)
