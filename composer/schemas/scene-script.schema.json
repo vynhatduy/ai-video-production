@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-video-production.local/schemas/scene-script.schema.json",
+  "title": "Scene Script Schema v1.0",
+  "description": "Schema for scene-script.json consumed by Scene Composer, including v2.6.0 auto_b_roll multi-camera support.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "script_version",
+    "scene_id",
+    "scene_name",
+    "environment_id",
+    "fps",
+    "character_id",
+    "asset_version",
+    "continuity_type",
+    "shots"
+  ],
+  "properties": {
+    "script_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "scene_id": {
+      "type": "string",
+      "pattern": "^SCENE_[0-9]{3}$"
+    },
+    "scene_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "environment_id": {
+      "type": "string",
+      "pattern": "^ENV_[A-Z0-9_]+$"
+    },
+    "fps": {
+      "type": "integer",
+      "enum": [24, 25, 30, 60]
+    },
+    "character_id": {
+      "type": "string",
+      "pattern": "^CHAR_[A-Z0-9_]+$"
+    },
+    "asset_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "continuity_type": {
+      "type": "string",
+      "enum": ["continuous", "matching", "time_jump", "location_change"]
+    },
+    "auto_b_roll": {
+      "type": "boolean",
+      "default": false,
+      "description": "Enable autonomous parallel B-Roll macro close-up generation for high-interaction shots."
+    },
+    "theme": {
+      "type": ["string", "object", "null"]
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shot_size": {
+          "type": "string",
+          "enum": [
+            "extreme_close_up",
+            "close_up",
+            "medium_close_up",
+            "medium_shot",
+            "medium_wide",
+            "wide_shot"
+          ]
+        },
+        "angle": {
+          "type": "string",
+          "enum": ["eye_level", "low_angle", "high_angle", "over_shoulder"]
+        },
+        "movement": {
+          "type": "string",
+          "enum": ["static", "pan", "tilt", "dolly_in", "dolly_out", "tracking"]
+        },
+        "lens_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "props": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["object_id", "initial_state"],
+        "properties": {
+          "object_id": { "type": "string", "minLength": 1 },
+          "initial_state": { "type": "string", "minLength": 1 },
+          "position": {
+            "type": "object",
+            "required": ["x", "y", "z"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "z": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "shots": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["shot_id", "template", "params"],
+        "properties": {
+          "shot_id": {
+            "type": "string",
+            "pattern": "^SCENE_[0-9]{3}_SHOT_[0-9]{3}$"
+          },
+          "template": {
+            "type": "string",
+            "minLength": 1
+          },
+          "params": {
+            "type": "object"
+          },
+          "auto_b_roll": {
+            "type": "boolean",
+            "description": "Shot-level override for autonomous B-Roll cutaway generation."
+          },
+          "camera": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

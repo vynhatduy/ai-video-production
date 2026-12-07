@@ -259,5 +259,86 @@ class DeltaShiftTests(unittest.TestCase):
                     pathlib.Path(tmp) / "out", model="kling")
 
 
+class AutoBRollTests(unittest.TestCase):
+    """v2.6.0: auto_b_roll sinh B-Roll song song cho template tuong tac cao."""
+
+    def _run_with_b_roll(self, mutate):
+        script = _load_json(EXAMPLE_SCRIPT)
+        mutate(script)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = pathlib.Path(tmp)
+            script_path = tmp_dir / "broll.script.json"
+            with open(script_path, "w", encoding="utf-8") as fh:
+                json.dump(script, fh)
+            out_dir = tmp_dir / "out"
+            manifest = composer.compose_scene(script_path, out_dir, model="kling")
+            state = _load_json(out_dir / "sequence-state.json")
+            master_bp = _load_json(
+                out_dir / "shot-003-reach_and_grasp.blueprint.json"
+            )
+            broll_path = out_dir / "shot-003-reach_and_grasp-broll.blueprint.json"
+            broll_bp = _load_json(broll_path) if broll_path.is_file() else None
+            return manifest, state, master_bp, broll_bp
+
+    def test_scene_level_auto_b_roll_generates_v2_macro_shot(self):
+        def mutate(script):
+            script["auto_b_roll"] = True
+
+        manifest, state, master_bp, broll_bp = self._run_with_b_roll(mutate)
+        self.assertEqual(manifest["overall_status"], "PASS")
+        self.assertIsNotNone(broll_bp, "B-Roll blueprint must be generated")
+        # Thoi gian, physics, pose va contacts ke thua 100% tu Master.
+        self.assertEqual(
+            broll_bp["metadata"]["duration_sec"],
+            master_bp["metadata"]["duration_sec"],
+        )
+        self.assertEqual(
+            broll_bp["metadata"]["fps"],
+            master_bp["metadata"]["fps"],
+        )
+        self.assertEqual(broll_bp["pose_timeline"], master_bp["pose_timeline"])
+        self.assertEqual(broll_bp["motion_timeline"], master_bp["motion_timeline"])
+        self.assertEqual(
+            broll_bp["physics_constraints"],
+            master_bp["physics_constraints"],
+        )
+        # Camera doi sang Macro Close-up (85mm hoac 100mm).
+        cam = broll_bp["metadata"]["camera_context"]
+        self.assertIn(cam["shot_size"], ("extreme_close_up", "close_up"))
+        self.assertGreaterEqual(cam.get("lens_mm", 0), 85)
+        self.assertNotEqual(cam, master_bp["metadata"]["camera_context"])
+        # B-Roll blueprint hop le theo JSON Schema & physics auditor.
+        errors = validate_mod.validate_instance(broll_bp, SCHEMA_DIR)
+        self.assertEqual(errors, [])
+
+        # sequence-state.json danh dau track_level V1 / V2 va khop thoi gian.
+        shots = state["tracks"]["shots"]
+        v1_shots = [s for s in shots if s.get("track_level", "V1") == "V1"]
+        v2_shots = [s for s in shots if s.get("track_level") == "V2"]
+        self.assertEqual(len(v1_shots), 3)
+        self.assertEqual(len(v2_shots), 1)
+        v1_master = next(
+            s for s in v1_shots if s["shot_id"] == "SCENE_002_SHOT_003"
+        )
+        v2_broll = v2_shots[0]
+        self.assertEqual(v2_broll["start_sec"], v1_master["start_sec"])
+        self.assertEqual(v2_broll["end_sec"], v1_master["end_sec"])
+        self.assertEqual(v2_broll["start_frame"], v1_master["start_frame"])
+        self.assertEqual(v2_broll["end_frame"], v1_master["end_frame"])
+
+    def test_shot_level_auto_b_roll_override(self):
+        def mutate(script):
+            script["shots"][2]["auto_b_roll"] = True
+
+        manifest, state, master_bp, broll_bp = self._run_with_b_roll(mutate)
+        self.assertEqual(manifest["overall_status"], "PASS")
+        self.assertIsNotNone(broll_bp)
+        v2_shots = [
+            s for s in state["tracks"]["shots"] if s.get("track_level") == "V2"
+        ]
+        self.assertEqual(len(v2_shots), 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()

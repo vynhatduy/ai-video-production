@@ -93,6 +93,28 @@ def _load_audio_cues(manifest_dir: Path) -> tuple[list[dict], str | None]:
     return cues, master_sha
 
 
+def _load_b_roll_shots(manifest_dir: Path, manifest: dict | None = None) -> list[dict]:
+    """Load V2 B-Roll shots from sequence-state.json (or manifest fallback)."""
+    b_rolls: list[dict] = []
+    state_path = manifest_dir / "sequence-state.json"
+    if state_path.is_file():
+        st = json.loads(state_path.read_text(encoding="utf-8"))
+        for s in st.get("tracks", {}).get("shots", []):
+            if str(s.get("track_level") or "V1").upper() == "V2":
+                cam = (s.get("blueprint") or {}).get("metadata", {}).get("camera_context") or {}
+                b_rolls.append({
+                    "shot_id": s.get("shot_id", ""),
+                    "master_shot_id": s.get("master_shot_id"),
+                    "start_sec": float(s.get("start_sec", 0.0)),
+                    "end_sec": float(s.get("end_sec", 0.0)),
+                    "start_frame": int(s.get("start_frame", 0)),
+                    "end_frame": int(s.get("end_frame", 0)),
+                    "track_level": "V2",
+                    "camera_context": cam,
+                })
+    return b_rolls
+
+
 def build_payload(manifest_path: Path, video_dir: str = "video", manifest_display: str | None = None) -> dict:
     m_path = Path(manifest_path)
     timeline = _load_timeline().build_timeline(m_path)
@@ -106,6 +128,7 @@ def build_payload(manifest_path: Path, video_dir: str = "video", manifest_displa
     audio_cues, master_sha = _load_audio_cues(m_path.parent)
     timeline["audio_cues"] = audio_cues
     timeline["audio_manifest_sha256"] = master_sha
+    timeline["b_roll_shots"] = _load_b_roll_shots(m_path.parent)
     return timeline
 
 
@@ -166,6 +189,10 @@ dd{margin:0;word-break:break-word}
 ul.list{margin:4px 0 0 18px;padding:0}
 textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px solid var(--line);border-radius:6px;font:12px/1.5 ui-monospace,Consolas,monospace;padding:8px;resize:vertical}
 .legend{font-size:12px;color:var(--mut);margin-top:6px}
+.track-lane-label{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-top:8px}
+#v2-lane{position:relative;height:30px;margin-top:4px;background:#0b0f14;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.v2-clip{position:absolute;top:4px;bottom:4px;border-radius:4px;background:#3a2459;border:1px solid #a371f7;color:#e9d8fd;font-size:11px;padding:2px 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.v2-clip.active{background:#6e40c9;border-color:#d2a8ff;color:#fff}
 #audio-lane{position:relative;height:36px;margin-top:8px;background:#0b0f14;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .audio-cue{position:absolute;top:4px;bottom:4px;border-radius:4px;background:#1f3a5f;border:1px solid var(--acc);color:#cfe8ff;font-size:11px;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .audio-cue.active{background:#2ea043;border-color:#7ee787;color:#fff}
@@ -185,6 +212,9 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
 <h2>Mặt bằng nhìn từ trên xuống</h2>
 <canvas id="plan" width="900" height="560" aria-label="Mặt bằng 2D của chuỗi shot"></canvas>
 <div class="legend" id="legend"></div>
+<div class="track-lane-label">Video Track 2 (B-Roll)</div>
+<div id="v2-lane" aria-label="Video Track 2 (B-Roll)"></div>
+<div class="track-lane-label">Video Track 1 (Master)</div>
 <div id="timeline-wrap">
 <input id="timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Thanh tua">
 <div id="handoff-markers"></div>
@@ -410,6 +440,15 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
       v.appendChild(row);
     });
     draw(f);
+    var v2Lane = $("v2-lane");
+    if (v2Lane) {
+      var v2Blocks = v2Lane.querySelectorAll(".v2-clip");
+      v2Blocks.forEach(function (b, i) {
+        var br = (D.b_roll_shots || [])[i];
+        if (!br) return;
+        b.classList.toggle("active", f.t >= br.start_sec && f.t <= br.end_sec);
+      });
+    }
     var lane = $("audio-lane");
     if (lane) {
       var blocks = lane.querySelectorAll(".audio-cue");
@@ -475,7 +514,36 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
       }
     });
   }
+  function renderV2Lane() {
+    var lane = $("v2-lane");
+    if (!lane) return;
+    clear(lane);
+    var brolls = D.b_roll_shots || [], tot = D.total_duration_sec || 1;
+    if (!brolls.length) { lane.appendChild(el("span", "mut", " (không có B-Roll V2)")); return; }
+    brolls.forEach(function (br) {
+      var left = Math.max(0, (br.start_sec / tot) * 100);
+      var width = Math.max(2, ((br.end_sec - br.start_sec) / tot) * 100);
+      var cam = br.camera_context || {};
+      var lens = cam.lens_mm ? (cam.lens_mm + "mm ") : "";
+      var label = br.shot_id + " (" + lens + (cam.shot_size || "close_up") + ")";
+      var div = el("div", "v2-clip", label);
+      div.style.left = left.toFixed(2) + "%";
+      div.style.width = width.toFixed(2) + "%";
+      div.title = "B-Roll V2 of " + (br.master_shot_id || "Master") + " | " + br.start_sec.toFixed(2) + "s-" + br.end_sec.toFixed(2) + "s";
+      lane.appendChild(div);
+    });
+  }
+  renderV2Lane();
   function renderAudioLane() {
+    var v2Lane = $("v2-lane");
+    if (v2Lane) {
+      var v2Blocks = v2Lane.querySelectorAll(".v2-clip");
+      v2Blocks.forEach(function (b, i) {
+        var br = (D.b_roll_shots || [])[i];
+        if (!br) return;
+        b.classList.toggle("active", f.t >= br.start_sec && f.t <= br.end_sec);
+      });
+    }
     var lane = $("audio-lane");
     if (!lane) return;
     clear(lane);

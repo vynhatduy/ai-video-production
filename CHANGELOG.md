@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### v2.6.0 — Autonomous AI Director: Multi-Camera & Auto B-Roll (2026-12-07, VERSION 2.6.0)
+
+#### Added & Changed
+- **Schema & Multi-Camera Composer (`composer/schemas/scene-script.schema.json`, `composer/scene_composer.py`, `pipeline/schemas/sequence-state.schema.json`)**: Hỗ trợ cờ `auto_b_roll: true` ở cấp scene hoặc shot. Với các template tương tác cao (`reach_and_grasp`), `scene_composer.py` tự động sinh thêm blueprint B-Roll song song kế thừa 100% thời gian (`start_sec`, `end_sec`), vật lý, pose và contacts của shot Master, chỉ đổi `camera_context` sang góc Macro Close-up (`extreme_close_up`, `lens_mm: 85`).
+- **Orchestrator & State Manager (`pipeline/orchestrate_sequence.py`, `pipeline/state_manager.py`)**: Xử lý `b_roll_specs` vào `manifest["b_roll_shots"]` (không làm lệch tổng thời lượng V1) và ghi vào `sequence-state.json` với `track_level: "V2"` (shot chính mặc định `"V1"`).
+- **NLE Exporter Track V2 (`pipeline/nle_exporter.py`)**: Đọc `track_level` từ `sequence-state.json`, tạo 2 thẻ `<track>` trong khối `<video>` của `sequence-project.xml`, và chèn `<clipitem>` của B-Roll lên track `V2` đồng bộ chính xác `<start>`/`<end>` đè lên shot Master trên `V1`.
+- **HTML Preview & Web Studio (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`)**: Bổ sung lane **"Video Track 2 (B-Roll)"** nằm ngay trên lane Video gốc để hiển thị trực quan các block shot B-Roll song song theo thời gian.
+- Unit tests mới (TDD đỏ → xanh) trong `composer/tests/test_scene_composer.py`, `pipeline/tests/test_nle_exporter.py`, và `generation-adapter/tests/test_html_preview_generator.py`.
+
 ### v2.5.0 — Path Portability & Professional NLE Export (2026-12-07, VERSION 2.5.0)
 
 #### Added & Changed

@@ -103,9 +103,9 @@ class TestNLEExporter(unittest.TestCase):
             self.assertEqual(seq.findtext("duration"), "72")
             self.assertEqual(seq.findtext("rate/timebase"), "24")
 
-            # Video track V1
+            # Video tracks V1 & V2
             v_tracks = seq.findall("media/video/track")
-            self.assertEqual(len(v_tracks), 1)
+            self.assertEqual(len(v_tracks), 2)
             v_clips = v_tracks[0].findall("clipitem")
             self.assertEqual(len(v_clips), 2)
             self.assertEqual(v_clips[0].findtext("name"), "SCENE_TEST_SHOT_001")
@@ -150,6 +150,47 @@ class TestNLEExporter(unittest.TestCase):
             )
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertTrue((out_dir / "sequence-project.xml").is_file())
+
+    def test_v2_b_roll_track_allocation(self):
+        nle = _load_nle()
+        state = _sample_state()
+        state["tracks"]["shots"][0]["track_level"] = "V1"
+        state["tracks"]["shots"][1]["track_level"] = "V1"
+        state["tracks"]["shots"].append({
+            "shot_id": "SCENE_TEST_SHOT_902",
+            "order": 2,
+            "start_frame": 48,
+            "end_frame": 72,
+            "start_sec": 2.0,
+            "end_sec": 3.0,
+            "track_level": "V2",
+            "master_shot_id": "SCENE_TEST_SHOT_002",
+            "blueprint_ref": "shot-002-broll.blueprint.json",
+            "blueprint": {},
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            state_file = tmp_dir / "sequence-state.json"
+            state_file.write_text(json.dumps(state), encoding="utf-8")
+            out_dir = tmp_dir / "nle-out"
+            res = nle.export_nle_xml(state_file, out_dir)
+            self.assertEqual(res["video_tracks"], 2)
+            self.assertEqual(res["v1_clips"], 2)
+            self.assertEqual(res["v2_clips"], 1)
+
+            root = ET.parse(res["xml_path"]).getroot()
+            v_tracks = root.findall("sequence/media/video/track")
+            self.assertGreaterEqual(len(v_tracks), 2)
+            v1_clips = v_tracks[0].findall("clipitem")
+            v2_clips = v_tracks[1].findall("clipitem")
+            self.assertEqual(len(v1_clips), 2)
+            self.assertEqual(len(v2_clips), 1)
+            self.assertEqual(v2_clips[0].findtext("name"), "SCENE_TEST_SHOT_902")
+            self.assertEqual(v2_clips[0].findtext("start"), "48")
+            self.assertEqual(v2_clips[0].findtext("end"), "72")
+            self.assertEqual(v2_clips[0].findtext("start"), v1_clips[1].findtext("start"))
+            self.assertEqual(v2_clips[0].findtext("end"), v1_clips[1].findtext("end"))
+
 
 
 if __name__ == "__main__":

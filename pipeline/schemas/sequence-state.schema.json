@@ -80,6 +80,12 @@
               "end_frame": { "type": "integer", "minimum": 0 },
               "start_sec": { "type": "number", "minimum": 0 },
               "end_sec": { "type": "number", "minimum": 0 },
+              "track_level": {
+                "type": "string",
+                "enum": ["V1", "V2"],
+                "default": "V1"
+              },
+              "master_shot_id": { "type": ["string", "null"] },
               "blueprint_ref": { "type": "string", "minLength": 1 },
               "blueprint": { "type": "object" }
             }

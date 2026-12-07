@@ -267,7 +267,8 @@ def orchestrate(blueprint_paths, model: str = "both",
                output_dir: str | Path | None = None,
                manifest_name: str = MANIFEST_NAME,
                theme: str | dict | None = None,
-               write_state: bool = True) -> dict:
+               write_state: bool = True,
+               b_roll_specs: list[dict] | None = None) -> dict:
     """Run the full sequence; returns the manifest dict.
 
     ``blueprint_paths`` are ordered shot files. ``model`` is
@@ -323,6 +324,23 @@ def orchestrate(blueprint_paths, model: str = "both",
         for source, target in zip(blueprints, blueprints[1:]):
             manifest["transitions"].append(_process_transition(
                 modules, source, target, out_dir))
+        if b_roll_specs:
+            b_roll_entries: list[dict] = []
+            for b_idx, spec in enumerate(b_roll_specs):
+                b_path = Path(spec["blueprint_path"])
+                try:
+                    with open(b_path, "r", encoding="utf-8") as fh:
+                        b_bp = json.load(fh)
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise OrchestrationError(
+                        f"cannot read B-Roll blueprint {b_path}: {exc}") from exc
+                b_entry = _process_shot(
+                    modules, b_path, b_bp, len(paths) + b_idx,
+                    models, out_dir, theme=theme)
+                b_entry["track_level"] = "V2"
+                b_entry["master_shot_id"] = spec["master_shot_id"]
+                b_roll_entries.append(b_entry)
+            manifest["b_roll_shots"] = b_roll_entries
     except OrchestrationError as exc:
         manifest["error"] = str(exc)
         manifest["generated_at"] = datetime.now(timezone.utc).isoformat()

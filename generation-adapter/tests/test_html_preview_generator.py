@@ -121,6 +121,67 @@ class HtmlPreviewTests(unittest.TestCase):
         self.assertEqual(d["total_frames"], d["manifest_total_frames"])
         self.assertEqual(len(d["frames"]), d["total_frames"])
 
+    def test_v2_b_roll_lane_rendered_in_html(self):
+        with tempfile.TemporaryDirectory() as other:
+            m = video_fixture.write_sequence(other)
+            state_path = pathlib.Path(other) / "sequence-state.json"
+            state_path.write_text(json.dumps({
+                "schema_version": "1.0",
+                "sequence_id": "SCENE_TEST",
+                "fps": 24,
+                "total_frames": 48,
+                "total_duration_sec": 2.0,
+                "active_theme": None,
+                "global_locks": {"characters": [], "environment_id": None, "lighting_preset": None},
+                "tracks": {
+                    "shots": [
+                        {
+                            "shot_id": "SCENE_TEST_SHOT_001",
+                            "order": 1,
+                            "start_frame": 0,
+                            "end_frame": 24,
+                            "start_sec": 0.0,
+                            "end_sec": 1.0,
+                            "track_level": "V1",
+                            "blueprint_ref": "s1.json",
+                            "blueprint": {},
+                        },
+                        {
+                            "shot_id": "SCENE_TEST_SHOT_901",
+                            "order": 1,
+                            "start_frame": 0,
+                            "end_frame": 24,
+                            "start_sec": 0.0,
+                            "end_sec": 1.0,
+                            "track_level": "V2",
+                            "master_shot_id": "SCENE_TEST_SHOT_001",
+                            "blueprint_ref": "s1-broll.json",
+                            "blueprint": {
+                                "metadata": {
+                                    "camera_context": {
+                                        "shot_size": "extreme_close_up",
+                                        "angle": "eye_level",
+                                        "movement": "static",
+                                        "lens_mm": 85,
+                                    }
+                                }
+                            },
+                        },
+                    ],
+                    "handoffs": [],
+                    "audio_timeline": [],
+                },
+                "audit_status": {"overall_status": "PASS", "errors": 0, "warnings": 0, "state_hash": "0" * 64},
+            }), encoding="utf-8")
+            html = gen.generate_html(m)
+            self.assertIn("Video Track 2 (B-Roll)", html)
+            self.assertIn('id="v2-lane"', html)
+            d = data_blob(html)
+            self.assertEqual(len(d.get("b_roll_shots", [])), 1)
+            self.assertEqual(d["b_roll_shots"][0]["shot_id"], "SCENE_TEST_SHOT_901")
+            self.assertEqual(d["b_roll_shots"][0]["track_level"], "V2")
+
+
 
 if __name__ == "__main__":
     unittest.main()
