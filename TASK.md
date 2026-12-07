@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/editorial-transitions-color-grading`
+
+Task hiện tại (v2.7.0): Triển khai Smart Editorial Transitions (J/L-Cuts, Cross-Dissolve) & Theme Color Grading: mở rộng schema `transition`, J/L-Cut (`j_cut_lead_sec`/`l_cut_trail_sec`) và `color_grade` cho 4 Prompt Pack; xuất `<transitionitem>` và audio J/L-Cut trong `nle_exporter.py`; áp dụng `eq`/`colorbalance`/`xfade` trong `ffmpeg_local_renderer.py`; hiển thị badge & CSS filter trên `html_preview_generator.py` và `studio/static/index.html`; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/ai-director-b-roll`
 
 Task hiện tại (v2.6.0): Triển khai Autonomous AI Director (Multi-Camera & Auto B-Roll): bổ sung `composer/schemas/scene-script.schema.json` và cờ `auto_b_roll` trong `scene_composer.py` tự động sinh blueprint B-Roll góc Macro Close-up (`85mm`) song song với `reach_and_grasp`, đánh dấu `track_level: "V2"` trong `sequence-state.json`, xuất 2 track `<video>` (`V1`/`V2`) trong `pipeline/nle_exporter.py`, hiển thị lane **Video Track 2 (B-Roll)** trong `html_preview_generator.py` & `studio/static/index.html`, và viết TDD tests.

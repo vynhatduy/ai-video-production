@@ -181,6 +181,23 @@ class TestPackManager(unittest.TestCase):
             self.assertTrue(loaded["shots"][0]["shot_id"].startswith("SCENE_099_SHOT_"))
             self.assertEqual(script["scene_id"], "SCENE_099")
 
+    def test_all_packs_have_valid_color_grade_and_apply_to_script(self):
+        packs = self.pm.list_packs()
+        for pack in packs:
+            self.assertIn("color_grade", pack, f"missing color_grade in {pack['theme']}")
+            cg = pack["color_grade"]
+            for key in ("lut_name", "contrast", "saturation", "warmth"):
+                self.assertIn(key, cg)
+        cin = self.pm.load_pack("cinematic-atmospheric")
+        self.assertAlmostEqual(cin["color_grade"]["warmth"], 0.08)
+        self.assertAlmostEqual(cin["color_grade"]["contrast"], 1.12)
+        self.assertAlmostEqual(cin["color_grade"]["saturation"], 0.95)
+        with open(SCRIPT02_PATH, "r", encoding="utf-8") as fh:
+            script = json.load(fh)
+        enriched = self.pm.apply_pack_to_script(script, cin)
+        self.assertEqual(enriched["prompt_pack"]["color_grade"], cin["color_grade"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

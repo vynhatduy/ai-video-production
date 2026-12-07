@@ -51,6 +51,15 @@
         },
         "lighting_preset": {
           "type": ["string", "null"]
+        },
+        "color_grade": {
+          "type": ["object", "null"],
+          "properties": {
+            "lut_name": { "type": "string" },
+            "contrast": { "type": "number" },
+            "saturation": { "type": "number" },
+            "warmth": { "type": "number" }
+          }
         }
       }
     },
@@ -86,6 +95,21 @@
                 "default": "V1"
               },
               "master_shot_id": { "type": ["string", "null"] },
+              "transition": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": ["cut", "cross_dissolve", "fade_black"],
+                    "default": "cut"
+                  },
+                  "duration_sec": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "default": 0.0
+                  }
+                }
+              },
               "blueprint_ref": { "type": "string", "minLength": 1 },
               "blueprint": { "type": "object" }
             }
@@ -126,6 +150,8 @@
               "offset_sec": { "type": "number" },
               "start_sec": { "type": "number", "minimum": 0 },
               "end_sec": { "type": "number", "minimum": 0 },
+              "j_cut_lead_sec": { "type": "number", "minimum": 0 },
+              "l_cut_trail_sec": { "type": "number", "minimum": 0 },
               "cue_prompt": { "type": "string", "minLength": 1 },
               "tts_text": { "type": ["string", "null"] },
               "volume_db": { "type": "number" },

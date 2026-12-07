@@ -36,6 +36,12 @@
     "sampler_name": "euler",
     "scheduler": "simple"
   },
+  "color_grade": {
+    "lut_name": "lifestyle_soft_natural",
+    "contrast": 1.04,
+    "saturation": 1.02,
+    "warmth": 0.05
+  },
   "default_script_template": {
     "script_version": "1.0",
     "scene_id": "SCENE_010",

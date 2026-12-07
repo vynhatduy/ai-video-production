@@ -268,7 +268,9 @@ def orchestrate(blueprint_paths, model: str = "both",
                manifest_name: str = MANIFEST_NAME,
                theme: str | dict | None = None,
                write_state: bool = True,
-               b_roll_specs: list[dict] | None = None) -> dict:
+               b_roll_specs: list[dict] | None = None,
+               color_grade: dict | None = None,
+               shot_transitions: dict[str, dict] | None = None) -> dict:
     """Run the full sequence; returns the manifest dict.
 
     ``blueprint_paths`` are ordered shot files. ``model`` is
@@ -301,6 +303,10 @@ def orchestrate(blueprint_paths, model: str = "both",
     }
     if theme is not None:
         manifest["theme"] = theme if isinstance(theme, str) else theme.get("theme")
+    if color_grade is not None:
+        manifest["color_grade"] = color_grade
+    elif isinstance(theme, dict) and theme.get("color_grade"):
+        manifest["color_grade"] = theme["color_grade"]
     blueprints: list[dict] = []
     try:
         for order, path in enumerate(paths):
@@ -311,8 +317,11 @@ def orchestrate(blueprint_paths, model: str = "both",
                 raise OrchestrationError(
                     f"cannot read blueprint {path}: {exc}") from exc
             blueprints.append(blueprint)
-            manifest["shots"].append(_process_shot(
-                modules, path, blueprint, order, models, out_dir, theme=theme))
+            s_entry = _process_shot(
+                modules, path, blueprint, order, models, out_dir, theme=theme)
+            if shot_transitions and s_entry["shot_id"] in shot_transitions:
+                s_entry["transition"] = shot_transitions[s_entry["shot_id"]]
+            manifest["shots"].append(s_entry)
         scene_ids = {b["metadata"].get("scene_id")
                      for b in blueprints}
         manifest["sequence_id"] = (

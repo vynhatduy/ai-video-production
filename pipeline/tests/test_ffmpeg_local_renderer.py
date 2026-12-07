@@ -177,6 +177,7 @@ class RenderAndConcatTests(Base):
         rend.approve(self.manifest)
 
     def test_encodes_each_shot_with_manifest_fps_then_concat_copy(self):
+        rend.approve(self.manifest)
         fake = FakeFfmpeg()
         report = rend.render(self.manifest, self.out, runner=fake, which=which_both)
         encodes = [c for c in fake.calls if pathlib.Path(c[0]).name == "ffmpeg" and "-framerate" in c]
@@ -335,6 +336,73 @@ class ChmodPermissionTests(Base):
         report = rend.render(self.manifest, self.out, runner=FakeFfmpeg(), which=which_both)
         self.assertEqual(report["status"], "rendered")
         self.assertFalse(any("chmod" in w.lower() for w in report["warnings"]))
+
+
+class EditorialFiltersTests(Base):
+    """v2.7.0: color_grade (eq + colorbalance) va cross_dissolve (xfade)."""
+
+    def test_color_grade_and_cross_dissolve_filters(self):
+        state_path = self.dir / "sequence-state.json"
+        state_path.write_text(json.dumps({
+            "schema_version": "1.0",
+            "sequence_id": "SCENE_TEST",
+            "fps": 10,
+            "total_frames": 15,
+            "total_duration_sec": 1.5,
+            "active_theme": "cinematic-atmospheric",
+            "global_locks": {
+                "characters": [],
+                "environment_id": None,
+                "lighting_preset": None,
+                "color_grade": {
+                    "lut_name": "cinematic_warm_film",
+                    "contrast": 1.12,
+                    "saturation": 0.95,
+                    "warmth": 0.08,
+                },
+            },
+            "tracks": {
+                "shots": [
+                    {
+                        "shot_id": "SEQ_TEST_SHOT_001",
+                        "order": 1,
+                        "start_frame": 0,
+                        "end_frame": 10,
+                        "start_sec": 0.0,
+                        "end_sec": 1.0,
+                        "track_level": "V1",
+                        "transition": {"type": "cross_dissolve", "duration_sec": 0.25},
+                        "blueprint_ref": "s1.json",
+                        "blueprint": {},
+                    },
+                    {
+                        "shot_id": "SEQ_TEST_SHOT_002",
+                        "order": 2,
+                        "start_frame": 10,
+                        "end_frame": 15,
+                        "start_sec": 1.0,
+                        "end_sec": 1.5,
+                        "track_level": "V1",
+                        "transition": {"type": "cut", "duration_sec": 0.0},
+                        "blueprint_ref": "s2.json",
+                        "blueprint": {},
+                    },
+                ],
+                "handoffs": [],
+                "audio_timeline": [],
+            },
+            "audit_status": {"overall_status": "PASS", "errors": 0, "warnings": 0, "state_hash": "0" * 64},
+        }), encoding="utf-8")
+
+        rend.approve(self.manifest)
+        fake = FakeFfmpeg()
+        report = rend.render(self.manifest, self.out, runner=fake, which=which_both)
+        self.assertEqual(report["status"], "rendered")
+        joined = " ".join(" ".join(c) for c in fake.calls)
+        self.assertIn("xfade=transition=fade:duration=0.25:offset=0.75", joined)
+        self.assertIn("eq=contrast=1.12:saturation=0.95", joined)
+        self.assertIn("colorbalance=rs=0.08:bs=-0.08", joined)
+        self.assertNotIn("-c copy", " ".join(fake.calls[-1]))
 
 
 if __name__ == "__main__":

@@ -136,7 +136,7 @@ class HtmlPreviewTests(unittest.TestCase):
                 "tracks": {
                     "shots": [
                         {
-                            "shot_id": "SCENE_TEST_SHOT_001",
+                            "shot_id": "SEQ_TEST_SHOT_001",
                             "order": 1,
                             "start_frame": 0,
                             "end_frame": 24,
@@ -180,6 +180,86 @@ class HtmlPreviewTests(unittest.TestCase):
             self.assertEqual(len(d.get("b_roll_shots", [])), 1)
             self.assertEqual(d["b_roll_shots"][0]["shot_id"], "SCENE_TEST_SHOT_901")
             self.assertEqual(d["b_roll_shots"][0]["track_level"], "V2")
+
+    def test_editorial_transitions_jl_cut_badges_and_color_grade_css(self):
+        with tempfile.TemporaryDirectory() as other:
+            m = video_fixture.write_sequence(other)
+            state_path = pathlib.Path(other) / "sequence-state.json"
+            state_path.write_text(json.dumps({
+                "schema_version": "1.0",
+                "sequence_id": "SCENE_TEST",
+                "fps": 24,
+                "total_frames": 48,
+                "total_duration_sec": 2.0,
+                "active_theme": "cinematic-atmospheric",
+                "global_locks": {
+                    "characters": [],
+                    "environment_id": None,
+                    "lighting_preset": None,
+                    "color_grade": {
+                        "lut_name": "cinematic_warm_film",
+                        "contrast": 1.12,
+                        "saturation": 0.95,
+                        "warmth": 0.08,
+                    },
+                },
+                "tracks": {
+                    "shots": [
+                        {
+                            "shot_id": "SEQ_TEST_SHOT_001",
+                            "order": 1,
+                            "start_frame": 0,
+                            "end_frame": 24,
+                            "start_sec": 0.0,
+                            "end_sec": 1.0,
+                            "track_level": "V1",
+                            "transition": {"type": "cross_dissolve", "duration_sec": 0.25},
+                            "blueprint_ref": "s1.json",
+                            "blueprint": {},
+                        },
+                        {
+                            "shot_id": "SEQ_TEST_SHOT_002",
+                            "order": 2,
+                            "start_frame": 24,
+                            "end_frame": 48,
+                            "start_sec": 1.0,
+                            "end_sec": 2.0,
+                            "track_level": "V1",
+                            "transition": {"type": "cut", "duration_sec": 0.0},
+                            "blueprint_ref": "s2.json",
+                            "blueprint": {},
+                        },
+                    ],
+                    "handoffs": [],
+                    "audio_timeline": [
+                        {
+                            "audio_id": "AUD_001",
+                            "track_type": "foley",
+                            "shot_id": "SEQ_TEST_SHOT_002",
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 0.7,
+                            "end_sec": 2.0,
+                            "j_cut_lead_sec": 0.3,
+                            "l_cut_trail_sec": 0.2,
+                            "cue_prompt": "Door creak",
+                            "tts_text": None,
+                            "volume_db": -6.0,
+                            "asset_path": None,
+                        }
+                    ],
+                },
+                "audit_status": {"overall_status": "PASS", "errors": 0, "warnings": 0, "state_hash": "0" * 64},
+            }), encoding="utf-8")
+            html = gen.generate_html(m)
+            d = data_blob(html)
+            self.assertEqual(d["color_grade"]["contrast"], 1.12)
+            self.assertIn("Dissolve 0.25s", html)
+            self.assertIn("J-Cut", html)
+            self.assertIn("L-Cut", html)
+            self.assertIn("contrast(1.12)", html)
+            self.assertIn("saturate(0.95)", html)
+
 
 
 

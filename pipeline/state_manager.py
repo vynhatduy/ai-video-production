@@ -106,6 +106,18 @@ def compute_state_hash(state_dict: dict) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def apply_jl_cut_to_cue(cue: dict, total_duration_sec: float) -> dict:
+    """Apply J-Cut lead and L-Cut trail to an audio cue, clamped to [0, total_duration_sec]."""
+    out = copy.deepcopy(cue)
+    j_lead = max(0.0, float(out.get("j_cut_lead_sec") or 0.0))
+    l_trail = max(0.0, float(out.get("l_cut_trail_sec") or 0.0))
+    start = max(0.0, float(out.get("start_sec", 0.0)) - j_lead)
+    end = min(float(total_duration_sec), float(out.get("end_sec", 0.0)) + l_trail)
+    out["start_sec"] = round(start, 4)
+    out["end_sec"] = round(max(start, end), 4)
+    return out
+
+
 def _default_audio_cues_for_shot(
     shot_id: str, shot_start_sec: float, blueprint: dict, start_index: int
 ) -> list[dict]:
@@ -205,6 +217,7 @@ def build_sequence_state(
             "start_sec": start_sec,
             "end_sec": end_sec,
             "track_level": str(shot_entry.get("track_level") or "V1"),
+            "transition": copy.deepcopy(shot_entry.get("transition")) or {"type": "cut", "duration_sec": 0.0},
             "blueprint_ref": _to_portable_path(bp_path, base_dir),
             "blueprint": bp,
         })
@@ -268,19 +281,31 @@ def build_sequence_state(
         for t in manifest.get("transitions", [])
     )
 
+    total_dur = round(float(manifest.get("total_duration_sec", cur_sec)), 4)
+    audio_timeline = [apply_jl_cut_to_cue(c, total_dur) for c in audio_timeline]
+
+    color_grade = copy.deepcopy(manifest.get("color_grade"))
+    if color_grade is None and manifest.get("theme"):
+        try:
+            pm = _load("pack_manager", REPO / "prompt-library" / "pack_manager.py")
+            pack = pm.load_pack(manifest["theme"])
+            if "color_grade" in pack:
+                color_grade = copy.deepcopy(pack["color_grade"])
+        except Exception:
+            color_grade = None
+
     state: dict = {
         "schema_version": "1.0",
         "sequence_id": manifest.get("sequence_id"),
         "fps": fps,
         "total_frames": int(manifest.get("total_frames", cur_frame)),
-        "total_duration_sec": round(
-            float(manifest.get("total_duration_sec", cur_sec)), 4
-        ),
+        "total_duration_sec": total_dur,
         "active_theme": manifest.get("theme"),
         "global_locks": {
             "characters": copy.deepcopy(first_meta.get("characters", [])),
             "environment_id": first_meta.get("environment_id"),
             "lighting_preset": lighting_preset,
+            "color_grade": color_grade,
         },
         "tracks": {
             "shots": tracks_shots,

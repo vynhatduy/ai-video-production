@@ -75,6 +75,30 @@ def _add_video_clipitem(
     ET.SubElement(sc, "height").text = str(height)
 
 
+def _add_transitionitem(
+    track: ET.Element,
+    boundary_frame: int,
+    duration_sec: float,
+    fps: int,
+) -> None:
+    dur_frames = max(1, round(float(duration_sec) * fps))
+    half = dur_frames // 2
+    start = max(0, boundary_frame - half)
+    end = start + dur_frames
+    tr = ET.SubElement(track, "transitionitem")
+    _add_rate(tr, fps)
+    ET.SubElement(tr, "name").text = "Cross Dissolve"
+    ET.SubElement(tr, "duration").text = str(dur_frames)
+    ET.SubElement(tr, "start").text = str(start)
+    ET.SubElement(tr, "end").text = str(end)
+    ET.SubElement(tr, "alignment").text = "center"
+    eff = ET.SubElement(tr, "effect")
+    ET.SubElement(eff, "name").text = "Cross Dissolve"
+    ET.SubElement(eff, "effectid").text = "Cross Dissolve"
+    ET.SubElement(eff, "effecttype").text = "transition"
+    ET.SubElement(eff, "mediatype").text = "video"
+
+
 def _add_audio_clipitem(
     track: ET.Element,
     track_num: int,
@@ -171,6 +195,15 @@ def export_nle_xml(
                 media_video_dir.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(v_dir_path / filename, media_video_dir / filename)
             _add_video_clipitem(v_track, tnum, idx, shot, fps, width, height, rel_video)
+            if idx < len(track_shots):
+                tr = shot.get("transition") or {}
+                if tr.get("type") == "cross_dissolve" and float(tr.get("duration_sec") or 0.0) > 0:
+                    _add_transitionitem(
+                        v_track,
+                        int(shot["end_frame"]),
+                        float(tr["duration_sec"]),
+                        fps,
+                    )
 
     # Audio Tracks: A1 (tts), A2 (foley/sfx), A3 (bgm)
     audio = ET.SubElement(media, "audio")

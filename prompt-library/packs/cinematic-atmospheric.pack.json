@@ -36,6 +36,12 @@
     "sampler_name": "euler",
     "scheduler": "simple"
   },
+  "color_grade": {
+    "lut_name": "cinematic_warm_film",
+    "contrast": 1.12,
+    "saturation": 0.95,
+    "warmth": 0.08
+  },
   "default_script_template": {
     "script_version": "1.0",
     "scene_id": "SCENE_040",

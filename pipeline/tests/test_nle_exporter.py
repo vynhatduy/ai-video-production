@@ -191,6 +191,36 @@ class TestNLEExporter(unittest.TestCase):
             self.assertEqual(v2_clips[0].findtext("start"), v1_clips[1].findtext("start"))
             self.assertEqual(v2_clips[0].findtext("end"), v1_clips[1].findtext("end"))
 
+    def test_cross_dissolve_emits_transitionitem_and_preserves_jl_cut_audio(self):
+        nle = _load_nle()
+        state = _sample_state()
+        state["tracks"]["shots"][0]["transition"] = {
+            "type": "cross_dissolve",
+            "duration_sec": 0.25,
+        }
+        # Audio cue on shot 2 with J-Cut lead (starts at 1.5s, before shot 2 at 2.0s)
+        # and L-Cut trail (ends at 3.0s).
+        state["tracks"]["audio_timeline"][0]["start_sec"] = 1.5
+        state["tracks"]["audio_timeline"][0]["end_sec"] = 2.75
+        state["tracks"]["audio_timeline"][0]["j_cut_lead_sec"] = 0.5
+        state["tracks"]["audio_timeline"][0]["l_cut_trail_sec"] = 0.25
+
+        with tempfile.TemporaryDirectory() as tmp:
+            res = nle.export_nle_xml(state, Path(tmp) / "nle")
+            root = ET.parse(res["xml_path"]).getroot()
+            v1_track = root.findall("sequence/media/video/track")[0]
+            transitions = v1_track.findall("transitionitem")
+            self.assertEqual(len(transitions), 1)
+            tr = transitions[0]
+            self.assertEqual(tr.findtext("name"), "Cross Dissolve")
+            self.assertEqual(tr.findtext("alignment"), "center")
+            self.assertEqual(tr.findtext("duration"), "6")  # 0.25 * 24
+
+            a1_clip = root.findall("sequence/media/audio/track")[0].findall("clipitem")[0]
+            self.assertEqual(a1_clip.findtext("start"), "36")  # 1.5 * 24
+            self.assertEqual(a1_clip.findtext("end"), "66")    # 2.75 * 24
+
+
 
 
 if __name__ == "__main__":

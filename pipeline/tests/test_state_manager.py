@@ -115,6 +115,50 @@ class TestStateManager(unittest.TestCase):
                 payload_disk["temporal_phase_prompts"][0]["prompt"],
             )
 
+    def test_jl_cut_clamping_and_transitions_and_color_grade(self):
+        cue = {
+            "audio_id": "AUD_001",
+            "track_type": "foley",
+            "shot_id": "SCENE_002_SHOT_002",
+            "sync_to_event_id": None,
+            "offset_sec": 0.0,
+            "start_sec": 0.2,
+            "end_sec": 4.8,
+            "j_cut_lead_sec": 0.5,
+            "l_cut_trail_sec": 0.5,
+            "cue_prompt": "Door creak",
+            "tts_text": None,
+            "volume_db": -6.0,
+            "asset_path": None,
+        }
+        clamped = self.sm.apply_jl_cut_to_cue(cue, total_duration_sec=5.0)
+        self.assertEqual(clamped["start_sec"], 0.0)
+        self.assertEqual(clamped["end_sec"], 5.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "SCENE_002"
+            script = json.loads(SCRIPT02_PATH.read_text(encoding="utf-8"))
+            script["shots"][0]["transition"] = {
+                "type": "cross_dissolve",
+                "duration_sec": 0.25,
+            }
+            s_path = Path(tmp) / "script.json"
+            s_path.write_text(json.dumps(script), encoding="utf-8")
+            self.composer.compose_scene(
+                s_path, out_dir, "kling", theme="cinematic-atmospheric"
+            )
+            state = json.loads((out_dir / "sequence-state.json").read_text(encoding="utf-8"))
+            self.sm.validate_sequence_state(state)
+            self.assertEqual(
+                state["tracks"]["shots"][0]["transition"],
+                {"type": "cross_dissolve", "duration_sec": 0.25},
+            )
+            cg = state["global_locks"].get("color_grade")
+            self.assertIsNotNone(cg)
+            self.assertAlmostEqual(cg["warmth"], 0.08)
+            self.assertAlmostEqual(cg["contrast"], 1.12)
+
+
 
 if __name__ == "__main__":
     unittest.main()
