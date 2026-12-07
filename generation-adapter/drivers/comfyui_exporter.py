@@ -533,6 +533,8 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
                    vae_name: str | None = None,
                    controlnet_name: str | None = None,
                    enable_controlnet: bool | None = None,
+                   controlnet_batch_mode: str | None = None,
+                   conditioning_dir: str | None = None,
                    reference_image: str | None = None) -> dict:
     """Build one ComfyUI API-format workflow for a shot.
 
@@ -611,6 +613,17 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
         _fail(
             "enable_controlnet=true nhung thieu controlnet_name "
             "(profile.models.controlnet_name)"
+        )
+    if controlnet_batch_mode is None:
+        controlnet_batch_mode = (
+            resolved_profile.get("controlnet_batch_mode", "directory")
+            if resolved_profile
+            else "directory"
+        )
+    if controlnet_batch_mode not in ("directory", "single"):
+        _fail(
+            f"controlnet_batch_mode phai la 'directory' hoac 'single', "
+            f"got {controlnet_batch_mode!r}"
         )
     reference_image = reference_image or f"{shot_id}_reference.png"
     workflow = {
@@ -713,10 +726,22 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
                 "end_percent": 1.0,
             },
         }
-        workflow["14"] = {
-            "class_type": "LoadImage",
-            "inputs": {"image": "cond_0000.png"},
-        }
+        if controlnet_batch_mode == "directory":
+            cond_dir_str = conditioning_dir or f"conditioning/{shot_id}"
+            workflow["14"] = {
+                "class_type": "VHS_LoadImages",
+                "inputs": {
+                    "directory": cond_dir_str,
+                    "frame_load_cap": frame_count,
+                    "skip_first_images": 0,
+                    "select_every_nth": 1,
+                },
+            }
+        else:
+            workflow["14"] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": "cond_0000.png"},
+            }
         workflow["9"]["inputs"]["positive"] = ["13", 0]
         workflow["9"]["inputs"]["negative"] = ["13", 1]
     return workflow
@@ -798,16 +823,12 @@ def _bundle_readme(sequence_id: str, shots: list[dict],
             "## ControlNet",
             "",
             "Profile bat ControlNet: moi workflow them ControlNetLoader "
-            "(id 12) + ControlNetApplyAdvanced (id 13) + LoadImage "
-            "(id 14). Node 14 nap `cond_0000.png` (chi frame cond dau "
-            "tien) -- COPY file nay vao thu muc `input/` cua ComfyUI "
-            "truoc khi chay; ca chuoi `cond_%04d.png` nam trong bundle "
-            "nhung khong duoc noi vao workflow (khong co core node nao "
-            "nap pattern PNG). Dinh nghia node da kiem chung tu docs "
-            "chinh thuc ComfyUI (ControlNetApply cu deprecated tu "
-            "v0.2.3); gan vao Wan I2V co chay dung hay khong VAN CHUA "
-            "KIEM CHUNG tren ComfyUI that (Wan chuan dung Fun Control / "
-            "VACE).",
+            "(id 12) + ControlNetApplyAdvanced (id 13) + VHS_LoadImages "
+            "(id 14, mac dinh `controlnet_batch_mode: 'directory'` nap toan "
+            "bo chuoi `cond_%04d.png` theo `frame_load_cap = frame_count`; "
+            "hoac `LoadImage` voi `cond_0000.png` khi `controlnet_batch_mode: "
+            "'single'`). Can cai `ComfyUI-VideoHelperSuite` cho node "
+            "`VHS_LoadImages`.",
         ]
     if (isinstance(resolution, list) and len(resolution) == 2
             and all(isinstance(v, int) for v in resolution)):
@@ -896,6 +917,7 @@ CLI_PATH = "@@CLI_PATH@@"
 DEFAULT_COMFYUI_URL = "@@COMFYUI_URL@@"
 SHOTS = json.loads("""@@SHOTS_JSON@@""")
 ENABLE_CONTROLNET = @@ENABLE_CONTROLNET@@
+CONTROLNET_BATCH_MODE = "@@CONTROLNET_BATCH_MODE@@"
 
 
 def _post_json(url: str, payload: dict, timeout: float = 60.0) -> dict:
@@ -921,7 +943,8 @@ def _get_json(url: str, timeout: float = 60.0) -> dict:
 
 
 def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
-                    require_controlnet=False) -> dict:
+                    require_controlnet=False,
+                    controlnet_batch_mode=CONTROLNET_BATCH_MODE) -> dict:
     """Kiem tra bundle truoc khi submit prompt nao.
 
     (a) moi shot co <shot_id>_reference.png ton tai va size > 0;
@@ -962,18 +985,46 @@ def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
                     f"({shown}){extra}"
                 )
     url = f"{comfyui_url.rstrip('/')}/system_stats"
+    server_ok = False
     try:
         with urllib.request.urlopen(url, timeout=5) as resp:
             status = getattr(resp, "status", 200)
             resp.read()
             if status != 200:
                 errors.append(f"ComfyUI {url} tra HTTP {status}")
+            else:
+                server_ok = True
     except urllib.error.URLError as exc:
         errors.append(
             f"ComfyUI server chưa bật tại {comfyui_url} ({exc})"
         )
     except Exception as exc:  # noqa: BLE001 -- preflight: bao loi ro
         errors.append(f"khong kiem tra duoc ComfyUI {url}: {exc}")
+    if server_ok and require_controlnet and controlnet_batch_mode == "directory":
+        obj_url = f"{comfyui_url.rstrip('/')}/object_info"
+        try:
+            with urllib.request.urlopen(obj_url, timeout=5) as resp:
+                status = getattr(resp, "status", 200)
+                body = resp.read().decode("utf-8")
+                if status != 200:
+                    warnings.append(
+                        f"Khong kiem tra duoc custom node 'VHS_LoadImages' qua "
+                        f"{obj_url} (HTTP {status}). Hay cai dat "
+                        "'ComfyUI-VideoHelperSuite' qua ComfyUI Manager."
+                    )
+                else:
+                    obj_info = json.loads(body)
+                    if not isinstance(obj_info, dict) or "VHS_LoadImages" not in obj_info:
+                        warnings.append(
+                            "Thieu custom node 'VHS_LoadImages' tren ComfyUI server. "
+                            "Hay cai dat 'ComfyUI-VideoHelperSuite' qua ComfyUI Manager "
+                            "de chay ControlNet batch."
+                        )
+        except Exception as exc:  # noqa: BLE001 -- non-blocking warning
+            warnings.append(
+                f"Khong kiem tra duoc custom node 'VHS_LoadImages' qua {obj_url} "
+                f"({exc}). Hay dam bao da cai 'ComfyUI-VideoHelperSuite' qua ComfyUI Manager."
+            )
     return {"ok": not errors, "errors": errors, "warnings": warnings}
 
 
@@ -1110,6 +1161,8 @@ def main(argv: list[str] | None = None) -> int:
         comfyui_url=args.comfyui_url,
         require_controlnet=ENABLE_CONTROLNET,
     )
+    for warning in preflight.get("warnings", []):
+        print(f"Preflight canh bao: {warning}", file=sys.stderr)
     if not preflight["ok"]:
         for error in preflight["errors"]:
             print(f"Preflight loi: {error}", file=sys.stderr)
@@ -1168,7 +1221,8 @@ if __name__ == "__main__":
 def _batch_script_text(bundle_dir: Path, manifest_path: Path,
                        shots_table: list[dict],
                        comfyui_url: str,
-                       enable_controlnet: bool = False) -> str:
+                       enable_controlnet: bool = False,
+                       controlnet_batch_mode: str = "directory") -> str:
     text = _BATCH_SCRIPT_TEMPLATE
     text = text.replace("@@BUNDLE_DIR@@", str(bundle_dir))
     text = text.replace("@@MANIFEST_PATH@@", str(manifest_path))
@@ -1179,6 +1233,7 @@ def _batch_script_text(bundle_dir: Path, manifest_path: Path,
         "@@ENABLE_CONTROLNET@@",
         "True" if enable_controlnet else "False",
     )
+    text = text.replace("@@CONTROLNET_BATCH_MODE@@", controlnet_batch_mode)
     return text
 
 
@@ -1237,6 +1292,11 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
     models = resolved_profile["models"] if resolved_profile else {}
     enable_controlnet = (
         resolved_profile["enable_controlnet"] if resolved_profile else False
+    )
+    controlnet_batch_mode = (
+        resolved_profile.get("controlnet_batch_mode", "directory")
+        if resolved_profile
+        else "directory"
     )
     controlnet_name = models.get("controlnet_name")
     if enable_controlnet and not controlnet_name:
@@ -1374,6 +1434,8 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
             unet_name=resolved_unet, clip_name=resolved_clip,
             vae_name=resolved_vae, controlnet_name=controlnet_name,
             enable_controlnet=enable_controlnet,
+            controlnet_batch_mode=controlnet_batch_mode,
+            conditioning_dir=f"conditioning/{shot_id}",
             reference_image=reference_rel,
         )
         workflow_rel = f"workflows/{shot_id}.comfyui.json"
@@ -1426,6 +1488,7 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
             out_dir.resolve(), manifest_file.resolve(),
             shots_table, comfyui_url,
             enable_controlnet=enable_controlnet,
+            controlnet_batch_mode=controlnet_batch_mode,
         ))
     files.append(script_rel)
     readme_rel = "README.md"

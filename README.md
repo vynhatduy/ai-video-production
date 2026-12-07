@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v2.2.0 — Full Video ControlNet (Frame-by-Frame Guidance) (2026-12-07)
+
+- **Batch ControlNet (`generation-adapter/drivers/comfyui_exporter.py`):** Khi `enable_controlnet=true` và `controlnet_batch_mode="directory"` (mặc định), node 14 dùng **`VHS_LoadImages`** (`directory="conditioning/<shot_id>"`, `frame_load_cap=frame_count`) nối vào `ControlNetApplyAdvanced` để dẫn hướng từng khung hình thay vì chỉ frame đầu tiên.
+- **Tương thích ngược (`generation-adapter/comfyui_profile.py`):** Thêm `controlnet_batch_mode` (`"directory"` | `"single"`) trong profile và `default.comfyui-profile.json`.
+- **Pre-flight Custom Node Check (`run_comfyui_batch.py --check`):** Kiểm tra `GET /object_info` xác minh node `VHS_LoadImages`; cảnh báo non-blocking yêu cầu cài `ComfyUI-VideoHelperSuite` qua ComfyUI Manager nếu thiếu.
+
 ## Phase 1 — đã xong (v1.1.0, 2026-11-28)
 
 - 4 JSON Schema Draft 2020-12 trong `motion-blueprint/schemas/`: motion-blueprint, motion-event, physics-constraints, pose.
