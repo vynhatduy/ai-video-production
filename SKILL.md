@@ -1398,3 +1398,13 @@ scripts/tests`. Toàn suite 431 test (430 pass + 1 skip), exit 0.
 - **CLI Subcommand (`patch`):**
   - `python3 cli.py patch <sequence-state.json> --ops <patch-ops.json> [--strict]`
   - Runs Safety Loop: `Patch -> Handoff Propagation -> Audio Re-sync -> Physics Audit` (with automatic rollback on physics errors when `--strict` is enabled) and syncs changes back to blueprints, manifest, render payloads, and `sequence-preview.html`.
+
+
+---
+
+## Audio Timeline Synthesis, Web Audio Preview & FFmpeg Mux (`v1.9.0`)
+
+- **Audio Engine (`pipeline/audio_engine.py`):** Synthesizes procedural `foley`/`sfx`/`bgm` and native/fallback `tts` 16-bit 44100 Hz mono WAV cues from `tracks.audio_timeline` in `sequence-state.json`, mixes `audio/master-audio.wav`, and exports `audio-manifest.json`.
+- **CLI Subcommand (`audio`):** `python3 cli.py audio <sequence-state.json> [--output-dir <dir>]` (and auto-invoked during `cli.py run`).
+- **Web Audio Preview (`generation-adapter/html_preview_generator.py`):** Embeds `wav_base64` into standalone `sequence-preview.html` with an Audio Track Lane and synchronized `AudioContext` playback (Play/Pause/Scrub/Mute/Volume/track toggles).
+- **FFmpeg Mux (`pipeline/ffmpeg_local_renderer.py`):** Automatically muxes `audio/master-audio.wav` into `final-sequence.mp4` (`-c:v copy -c:a aac -b:a 192k -shortest`) when present and records `has_audio`, `audio_codec`, and `audio_duration_sec` in `render-report.json`.

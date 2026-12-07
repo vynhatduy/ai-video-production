@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Phase 7 — Audio Timeline Synthesis, HTML Web Audio Preview & FFmpeg Audio Mux (2026-12-07, VERSION 1.9.0)
+
+#### Added
+- `pipeline/audio_engine.py`: Bộ tổng hợp âm thanh cục bộ chuẩn Python stdlib (`wave`, `struct`, `math`, `random`) không phụ thuộc ML model nặng — `procedural foley` / `sfx` theo `cue_prompt`, `tts` (hỗ trợ OS native `say`/`espeak` hoặc fallback mẫu thoại theo thời lượng), `bgm` ambient pad; trộn thành `audio/master-audio.wav` khớp `total_duration_sec` và xuất `audio-manifest.json` kèm SHA-256.
+- Subcommand thứ 15 trong `cli.py`: `python3 cli.py audio <sequence-state.json> [--output-dir <dir>]` và tích hợp bước `audio` vào `cli.py run` (`compose → audio → preview → export-comfyui`).
+- Nâng cấp `generation-adapter/html_preview_generator.py`: thêm Audio Track Lane (`#audio-lane`), nhúng `wav_base64` trong 1 file HTML tự chứa chạy trực tiếp `file://`, tích hợp Web Audio API (`AudioContext`) đồng bộ 100% Play/Pause/Scrubber/Speed/Mute/Volume và bật/tắt từng track (`foley`, `sfx`, `tts`, `bgm`).
+- Nâng cấp `pipeline/ffmpeg_local_renderer.py` và `render_local_ffmpeg.sh`: tự động phát hiện `audio/master-audio.wav` (hoặc `--audio-manifest`) để mux âm thanh (`-c:v copy -c:a aac -b:a 192k -shortest`) vào `final-sequence.mp4` và ghi nhận `has_audio`, `audio_codec`, `audio_duration_sec` vào `render-report.json` (giữ nguyên render không tiếng nếu không có audio).
+- 4 test mới trong `pipeline/tests/test_audio_engine.py`, `generation-adapter/tests/test_html_preview_audio.py`, và `pipeline/tests/test_ffmpeg_audio_mux.py` (xác minh stream `h264` + `aac` qua `ffprobe`).
+
 ### Phase 7 (core) — Sequence State & Semantic Patch Engine (2026-12-07, VERSION 1.9.0-alpha.1)
 
 #### Added

@@ -44,6 +44,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import wave
 from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
@@ -418,8 +419,32 @@ def _planned_mode(timeline: dict) -> str:
     return decide_concat([_planned(s) for s in timeline["shots"]])[0]
 
 
+def _resolve_master_audio(
+    manifest_path: Path, audio_manifest: str | Path | None = None
+) -> tuple[Path | None, float]:
+    base_dir = manifest_path.parent
+    am_path = Path(audio_manifest) if audio_manifest else (base_dir / "audio-manifest.json")
+    if am_path.is_file():
+        data = json.loads(am_path.read_text(encoding="utf-8"))
+        if data.get("cue_count", 0) > 0:
+            wav = Path(data["master_wav_path"])
+            if wav.is_file():
+                return wav, float(data.get("total_duration_sec", 0.0))
+        return None, 0.0
+    fallback_wav = base_dir / "audio" / "master-audio.wav"
+    if fallback_wav.is_file():
+        try:
+            with wave.open(str(fallback_wav), "rb") as wf:
+                dur = wf.getnframes() / float(wf.getframerate() or 44100)
+            return fallback_wav, round(dur, 4)
+        except wave.Error:
+            return None, 0.0
+    return None, 0.0
+
+
 def build_script(timeline: dict, manifest_name: str, video_rel: str,
-                 frames_rel: str | None = None, hud_overlay: str = "none") -> str:
+                 frames_rel: str | None = None, hud_overlay: str = "none",
+                 audio_rel: str | None = None) -> str:
     mode = _planned_mode(timeline)
     cmds = tl.ffmpeg_commands(timeline, video_rel)
     encodes, concat = cmds[:-1], cmds[-1]
@@ -434,9 +459,10 @@ def build_script(timeline: dict, manifest_name: str, video_rel: str,
                 f"-c:v libx264 -pix_fmt yuv420p {video_rel}/{name}.mp4"
             )
     fps0 = timeline["shots"][0]["fps"]
-    concat_copy = concat
+    concat_target = f"{video_rel}/silent-sequence.mp4" if audio_rel else f"{video_rel}/{FINAL_NAME}"
+    concat_copy = concat.replace(f"{video_rel}/{FINAL_NAME}", concat_target)
     concat_re = (f"ffmpeg -y -f concat -safe 0 -i {video_rel}/concat.txt -c:v libx264 -pix_fmt yuv420p "
-                 f"-r {fps0} {video_rel}/{FINAL_NAME}")
+                 f"-r {fps0} {concat_target}")
     lines = [
         "#!/usr/bin/env bash",
         f"# Render cuc bo bang FFmpeg cho {timeline['sequence_id']} (sinh boi ffmpeg_local_renderer.py).",
@@ -480,6 +506,12 @@ def build_script(timeline: dict, manifest_name: str, video_rel: str,
         ]
     else:
         lines += ["# Cac shot lech thong so (fps/do phan giai): nen lai khi ghep", concat_re]
+    if audio_rel:
+        lines += [
+            "",
+            "# Mux audio master vao video cuoi",
+            f"ffmpeg -y -i {concat_target} -i {audio_rel} -c:v copy -c:a aac -b:a 192k -shortest {video_rel}/{FINAL_NAME}",
+        ]
     lines += ["", f'echo "Xong: {video_rel}/{FINAL_NAME}"', ""]
     return "\n".join(lines)
 
@@ -492,7 +524,8 @@ def write_concat(timeline: dict, video_dir: Path) -> Path:
 
 # ------------------------------------------------------------------ main entry
 def render(manifest_path: Path, output_dir: Path, script_only: bool = False, skip_approval: bool = False,
-           runner=subprocess.run, which=shutil.which, frames_dir=None, hud_overlay: str = "none") -> dict:
+           runner=subprocess.run, which=shutil.which, frames_dir=None, hud_overlay: str = "none",
+           audio_manifest=None) -> dict:
     manifest_path, output_dir = Path(manifest_path), Path(output_dir)
     warnings: list[str] = []
     if hud_overlay not in HUD_OVERLAYS:
@@ -552,10 +585,19 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
                              "fps": shot["fps"], "duration_sec": shot["duration_sec"],
                              "resolution": shot["resolution"], "frames_reused": reused,
                              "frames_source": frames_source})
+    master_audio, audio_dur = _resolve_master_audio(manifest_path, audio_manifest)
+    audio_rel = None
+    if master_audio is not None:
+        try:
+            audio_rel = os.path.relpath(master_audio.resolve(), script_dir.resolve()).replace(os.sep, "/")
+        except ValueError:
+            audio_rel = master_audio.as_posix()
+
     write_concat(timeline, output_dir)
     script_path = script_dir / SCRIPT_NAME
     script_path.write_text(build_script(timeline, manifest_path.name, video_rel,
-                                        frames_rel=frames_rel, hud_overlay=hud_effective), encoding="utf-8")
+                                        frames_rel=frames_rel, hud_overlay=hud_effective,
+                                        audio_rel=audio_rel), encoding="utf-8")
     try:
         script_path.chmod(script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
     except PermissionError:
@@ -574,6 +616,9 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         "total_duration_sec": timeline["total_duration_sec"], "shots": shots_report,
         "script": str(script_path), "warnings": warnings, "concat": {"mode": None, "reasons": []},
         "frames_source": frames_source, "hud_overlay": hud_effective,
+        "has_audio": master_audio is not None,
+        "audio_codec": "aac" if master_audio is not None else None,
+        "audio_duration_sec": audio_dur if master_audio is not None else 0.0,
     }
     ffmpeg = ffmpeg_bin
     if script_only or not ffmpeg:
@@ -618,14 +663,23 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         probes = [_planned(s) for s in timeline["shots"]]
     mode, reasons = decide_concat(probes)
     final = output_dir / FINAL_NAME
+    concat_out = (output_dir / "silent-sequence.mp4") if master_audio is not None else final
     if mode == "copy":
-        cmd = [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(output_dir / "concat.txt"), "-c", "copy", str(final)]
+        cmd = [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(output_dir / "concat.txt"), "-c", "copy", str(concat_out)]
     else:
         cmd = [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(output_dir / "concat.txt"), "-c:v", "libx264",
-               "-pix_fmt", "yuv420p", "-r", str(timeline["shots"][0]["fps"]), str(final)]
+               "-pix_fmt", "yuv420p", "-r", str(timeline["shots"][0]["fps"]), str(concat_out)]
     result = runner(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         raise RenderError(f"ffmpeg loi o buoc concat: {result.stderr}")
+    if master_audio is not None:
+        mux_cmd = [
+            ffmpeg, "-y", "-i", str(concat_out), "-i", str(master_audio),
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", str(final),
+        ]
+        mux_res = runner(mux_cmd, capture_output=True, text=True)
+        if mux_res.returncode != 0:
+            raise RenderError(f"ffmpeg loi o buoc mux audio: {mux_res.stderr}")
     report.update({"status": "rendered", "concat": {"mode": mode, "reasons": reasons},
                    "final": str(final), "message": f"Da render {final}"})
     if ffprobe:

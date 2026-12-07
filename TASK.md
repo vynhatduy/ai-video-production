@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/audio-timeline-preview-mux`
+
+Task hiện tại (v1.9.0): Triển khai `pipeline/audio_engine.py` (`cli.py audio`), nâng cấp `html_preview_generator.py` với Web Audio API, và nâng cấp `ffmpeg_local_renderer.py` mux audio AAC vào `final-sequence.mp4`.
+
+---
+
 # TASK.md — Branch `muse/sequence-state-patch-engine`
 
 Task hiện tại (v1.9.0-alpha.1): Triển khai Sequence State (`sequence-state.json`), Semantic Patch Engine + Safety Loop (`pipeline/patch_engine.py`) và subcommand thứ 14 `cli.py patch`.

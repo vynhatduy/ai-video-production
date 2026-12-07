@@ -52,6 +52,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Chạy thử tay: `export-comfyui --profile` với ControlNet bật exit 0, workflow 14 node đúng như trên; pre-flight `--check` trên bundle mới: file check pass, chỉ báo lỗi rõ `ComfyUI server chưa bật` (exit 1) vì không có ComfyUI thật. Toàn suite 405 test (404 pass + 1 skip), exit 0 — làm thẳng trên GitHub (gateway moma-dev 502) nhưng chạy test trên bản clone để kiểm chứng.
 - Còn lại: gắn `ControlNetApplyAdvanced` vào Wan I2V có chạy đúng trên ComfyUI thật hay không VẪN CHƯA KIỂM CHỨNG — bắt buộc verify trên ComfyUI thật sau khi merge.
 
+## Phase 7 — đã xong (v1.9.0, 2026-12-07, chưa push)
+
+- Audio Synthesizer (`pipeline/audio_engine.py`): sinh file `.wav` (16-bit PCM, 44100 Hz mono) bằng Python stdlib từ `tracks.audio_timeline` (`foley`/`sfx`/`tts`/`bgm`), trộn `audio/master-audio.wav` và xuất `audio-manifest.json`; thêm subcommand thứ 15 `cli.py audio` và tích hợp vào `cli.py run`.
+- HTML Preview Web Audio (`generation-adapter/html_preview_generator.py`): hiển thị Audio Track Lane và phát âm thanh đồng bộ Play/Pause/Scrubber/Mute/Volume qua `AudioContext` (1 file HTML độc lập, không cần server).
+- FFmpeg Audio Mux (`pipeline/ffmpeg_local_renderer.py`): tự động mux `audio/master-audio.wav` thành AAC (`-c:v copy -c:a aac -b:a 192k -shortest`) vào `final-sequence.mp4` và ghi `has_audio` / `audio_codec` / `audio_duration_sec` vào `render-report.json`.
+
 ## Phase 7 (core) — đã xong (v1.9.0-alpha.1, 2026-12-07, chưa push)
 
 - Sequence State (`pipeline/schemas/sequence-state.schema.json` + `pipeline/state_manager.py`): hợp nhất `tracks.shots`, `tracks.handoffs`, `tracks.audio_timeline`, `global_locks`, `audit_status` (`state_hash` SHA-256) vào `sequence-state.json`, tự động xuất kèm khi chạy `sequence` / `compose` / `run`.

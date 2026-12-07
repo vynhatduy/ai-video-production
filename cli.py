@@ -148,6 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     rf.add_argument("--bo-qua-duyet", action="store_true", help="bo qua chot duyet (in canh bao)")
     rf.add_argument("--frames-dir", default=None, help="thu muc frame that (<dir>/shot-001/frame_0000.png...); mac dinh: ve frame animatic")
     rf.add_argument("--hud-overlay", choices=["none", "static", "dynamic"], default="none", help="HUD: none (mac dinh), static (drawtext) hoac dynamic (Pillow composite)")
+    rf.add_argument("--audio-manifest", default=None, help="duong dan audio-manifest.json (mac dinh: tu tim ben canh manifest)")
 
     co = sub.add_parser("compose", help="ghep scene-script thanh blueprint chain + manifest (qua Scene Composer)")
     co.add_argument("script", help="scene-script JSON (composer/examples/*.script.json)")
@@ -186,6 +187,10 @@ def build_parser() -> argparse.ArgumentParser:
     pt.add_argument("state", help="input sequence-state.json")
     pt.add_argument("--ops", required=True, help="file JSON chua danh sach patch operations")
     pt.add_argument("--strict", action="store_true", help="tu dong rollback neu gap loi vat ly")
+
+    au = sub.add_parser("audio", help="sinh file am thanh cuc bo (.wav) va audio-manifest.json tu sequence-state.json")
+    au.add_argument("state", help="input sequence-state.json")
+    au.add_argument("--output-dir", default=None, help="mac dinh: thu muc chua sequence-state.json")
     return parser
 
 
@@ -546,7 +551,18 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         print(f"COMPOSE: PASS -- {manifest['shot_count']} shots, "
               f"{manifest['total_frames']} frames, "
               f"{manifest['total_duration_sec']}s -> {out_dir}")
-        # Buoc 2: preview HTML (de user mo duyet ngay).
+        # Buoc 2: sinh audio cuc bo tu sequence-state.json.
+        state_path = out_dir / "sequence-state.json"
+        if state_path.is_file():
+            ae = _load("audio_engine", "pipeline/audio_engine.py")
+            try:
+                au_manifest = ae.synthesize_sequence_audio(state_path, out_dir)
+                print(f"AUDIO: PASS -- {au_manifest['cue_count']} cues, "
+                      f"{au_manifest['total_duration_sec']}s -> {au_manifest['master_wav_path']}")
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                print(f"ERROR: khong sinh duoc audio: {exc}", file=sys.stderr)
+                return 1
+        # Buoc 3: preview HTML (de user mo duyet ngay).
         manifest_path = out_dir / "sequence-manifest.json"
         html_path = out_dir / "sequence-preview.html"
         gen = _load("html_preview_generator",
@@ -666,6 +682,24 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             print(f"  preview: {html_path}")
         return 0
 
+    if args.command == "audio":
+        ae = _load("audio_engine", "pipeline/audio_engine.py")
+        state_path = Path(args.state)
+        if not state_path.is_file():
+            print(f"ERROR: state not found: {state_path}", file=sys.stderr)
+            return 2
+        out_dir = Path(args.output_dir) if args.output_dir else state_path.parent
+        try:
+            manifest = ae.synthesize_sequence_audio(state_path, out_dir)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print(f"AUDIO: FAIL -- {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"AUDIO: PASS -- {manifest['cue_count']} cues, "
+            f"duration={manifest['total_duration_sec']}s -> {manifest['master_wav_path']}"
+        )
+        return 0
+
     if args.command == "render":
         ex = _load("render_executor", "pipeline/render_executor.py")
         manifest = Path(args.manifest)
@@ -734,7 +768,8 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
     try:
         report = rend.render(manifest, out_dir, script_only=args.script_only, skip_approval=args.bo_qua_duyet,
                              runner=runner or subprocess.run, which=which or shutil.which,
-                             frames_dir=args.frames_dir, hud_overlay=args.hud_overlay)
+                             frames_dir=args.frames_dir, hud_overlay=args.hud_overlay,
+                             audio_manifest=args.audio_manifest)
     except rend.ApprovalError as exc:
         print(str(exc), file=sys.stderr)
         return 3
