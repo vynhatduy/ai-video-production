@@ -1489,3 +1489,12 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Batch Conditioning Node (`generation-adapter/drivers/comfyui_exporter.py`):** When `enable_controlnet=true` and `controlnet_batch_mode="directory"` (default), node `14` uses **`VHS_LoadImages`** (`directory="conditioning/<shot_id>"`, `frame_load_cap=frame_count`) feeding its `IMAGE` batch tensor into `ControlNetApplyAdvanced` (`image: ["14", 0]`).
 - **Backward Compatibility (`generation-adapter/comfyui_profile.py`):** `controlnet_batch_mode` accepts `"directory"` (v2.2.0) or `"single"` (v2.1.0 `LoadImage` with `cond_0000.png`).
 - **Pre-flight Custom Node Check (`run_comfyui_batch.py --check`):** Calls `GET /object_info` to verify `VHS_LoadImages` is registered on the ComfyUI server; emits a non-blocking warning advising installation of `ComfyUI-VideoHelperSuite` via ComfyUI Manager if missing.
+
+---
+
+## Dynamic LoRA Injection & Identity Lock (`v2.3.0`)
+
+- **Asset Registry (`generation-adapter/asset_registry.py`):** `AssetRegistry` maps `character_id` to LoRA configs (`filename`, `strength_model`, `strength_clip`, `trigger_word`) loaded from `generation-adapter/examples/asset_registry.json` (or custom path), with safe `None` fallback via `get_lora_config(character_id)`.
+- **Chained `LoraLoader` Graph (`generation-adapter/drivers/comfyui_exporter.py`):** Reads `global_locks.characters` from `sequence-state.json` (with `render-payload` fallback), chains `LoraLoader` nodes (`"20"`, `"21"`, ...) between `UNETLoader`/`CLIPLoader` and `KSampler`/`CLIPTextEncode`, and prepends deduplicated `trigger_word`s to the positive prompt.
+- **Pre-flight LoRA Check (`run_comfyui_batch.py --check`):** Extracts `lora_name` from `LoraLoader` nodes and verifies availability via `GET /object_info`, emitting non-blocking warnings if any `.safetensors` file is missing from `models/loras/`.
+- **CLI Integration (`cli.py`):** `export-comfyui` and `run` accept `--asset-registry` (defaulting to `generation-adapter/examples/asset_registry.json`).

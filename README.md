@@ -11,6 +11,13 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v2.3.0 — Dynamic LoRA Injection & Identity Lock (2026-12-07)
+
+- **Asset Registry (`generation-adapter/asset_registry.py` + `generation-adapter/examples/asset_registry.json`):** Quản lý ánh xạ `character_id` → cấu hình LoRA (`filename`, `strength_model`, `strength_clip`, `trigger_word`) với `AssetRegistry.get_lora_config(character_id)` fallback an toàn.
+- **Dynamic LoRA Chaining (`generation-adapter/drivers/comfyui_exporter.py`):** Tự động đọc `global_locks.characters` từ `sequence-state.json`, nối chuỗi node `LoraLoader` (`"20"`, `"21"`, ...) giữa `UNETLoader`/`CLIPLoader` và `KSampler`/`CLIPTextEncode`, đồng thời chèn `trigger_word` vào đầu positive prompt.
+- **Pre-flight LoRA Check (`run_comfyui_batch.py --check`):** Kiểm tra `GET /object_info` và cảnh báo non-blocking nếu thiếu file LoRA `.safetensors` trên ComfyUI server.
+- **CLI (`cli.py`):** Thêm `--asset-registry` cho `export-comfyui` và `run` (mặc định `generation-adapter/examples/asset_registry.json`).
+
 ## v2.2.0 — Full Video ControlNet (Frame-by-Frame Guidance) (2026-12-07)
 
 - **Batch ControlNet (`generation-adapter/drivers/comfyui_exporter.py`):** Khi `enable_controlnet=true` và `controlnet_batch_mode="directory"` (mặc định), node 14 dùng **`VHS_LoadImages`** (`directory="conditioning/<shot_id>"`, `frame_load_cap=frame_count`) nối vào `ControlNetApplyAdvanced` để dẫn hướng từng khung hình thay vì chỉ frame đầu tiên.
