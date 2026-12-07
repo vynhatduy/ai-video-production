@@ -52,6 +52,13 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Chạy thử tay: `export-comfyui --profile` với ControlNet bật exit 0, workflow 14 node đúng như trên; pre-flight `--check` trên bundle mới: file check pass, chỉ báo lỗi rõ `ComfyUI server chưa bật` (exit 1) vì không có ComfyUI thật. Toàn suite 405 test (404 pass + 1 skip), exit 0 — làm thẳng trên GitHub (gateway moma-dev 502) nhưng chạy test trên bản clone để kiểm chứng.
 - Còn lại: gắn `ControlNetApplyAdvanced` vào Wan I2V có chạy đúng trên ComfyUI thật hay không VẪN CHƯA KIỂM CHỨNG — bắt buộc verify trên ComfyUI thật sau khi merge.
 
+## Phase 6 — đã xong (v1.8.0, 2026-12-07, chưa push)
+
+- Theme Prompt Pattern Library (`prompt-library/`): JSON Schema `prompt-library/schemas/prompt-pack.schema.json` + 4 bộ prompt mẫu trong `prompt-library/packs/` (`indoor-lifestyle`, `commercial-product`, `dynamic-action`, `cinematic-atmospheric`).
+- `prompt-library/pack_manager.py`: `list_packs()`, `load_pack()`, `validate_pack()`, `apply_pack_to_script()`, `apply_pack_to_payload()`, `generate_starter_script()`.
+- Tích hợp `--theme <theme>` vào `cli.py compile`, `cli.py compose`, `cli.py run`, `BlueprintCompiler`, `orchestrate_sequence`, `SceneComposer`; giữ nguyên 100% tọa độ, contacts, `initial_state_cue` và đạt `Physics Auditor` 0 error / 0 warning, `strict_match=true`.
+- Subcommand thứ 13: `python3 cli.py prompt-pack list | show <theme> | init-script <theme> -o <output.script.json>`.
+
 ## Phase 4 — đã xong (v1.6.0, 2026-11-30, chưa push)
 
 - Conditioning & Reference Frame Renderer (`generation-adapter/conditioning_renderer.py`, Pillow 13.0.0): `render_conditioning(payload, wan, output_dir, resolution=(1280, 720))` sinh ảnh PNG thật cho mỗi shot — `conditioning/<shot_id>/<shot_id>_reference.png` (t=0.0, nền sáng, mặt bằng top-down, root + yaw, góc cửa/prop, contact khởi điểm) và `conditioning/<shot_id>/cond_%04d.png` đủ `frame_count` (nền tối tương phản cao, root + yaw, quỹ đạo root/prop, contact mã hóa theo màu: root trắng, right_hand đỏ, left_hand cam, left_foot xanh lá, right_foot xanh dương, quỹ đạo prop vàng). Wan-request không có `joints` nên không vẽ khung xương. Exporter tự gọi renderer ở phase 2: node `LoadImage` trong workflow giờ trỏ file ảnh thật, không còn placeholder.

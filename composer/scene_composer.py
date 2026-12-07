@@ -566,7 +566,8 @@ def _start_pose(blueprint: dict) -> dict:
 
 
 # ---------------------------------------------------------- compose
-def compose_scene(script_path, output_dir=None, model: str = "both") -> dict:
+def compose_scene(script_path, output_dir=None, model: str = "both",
+                  theme: str | dict | None = None) -> dict:
     """Compose mot scene-script thanh manifest (xem module docstring)."""
     script_path = Path(script_path)
     try:
@@ -581,6 +582,17 @@ def compose_scene(script_path, output_dir=None, model: str = "both") -> dict:
     if model not in VALID_MODELS:
         raise ComposerError(
             f"model phai la mot trong {VALID_MODELS}, nhan {model!r}")
+    effective_theme = theme if theme is not None else script.get("theme")
+    if effective_theme is not None:
+        pm = _load_module("composer_pack_manager",
+                          REPO / "prompt-library" / "pack_manager.py")
+        try:
+            pack = (pm.load_pack(effective_theme)
+                    if isinstance(effective_theme, str)
+                    else pm.validate_pack(effective_theme))
+        except (FileNotFoundError, ValueError) as exc:
+            raise ComposerError(f"theme khong hop le: {exc}") from exc
+        script = pm.apply_pack_to_script(script, pack)
     modules = _modules()
     loader = modules["loader"]
     transformer = modules["transformer"]
@@ -666,7 +678,8 @@ def compose_scene(script_path, output_dir=None, model: str = "both") -> dict:
             except transformer.HandoffError as exc:
                 raise ComposerError(
                     f"handoff {shot_id} -> {next_shot_id}: {exc}") from exc
-    return orchestrator.orchestrate(blueprint_paths, model, out_dir)
+    return orchestrator.orchestrate(blueprint_paths, model, out_dir,
+                                  theme=effective_theme)
 
 
 def main(argv: list[str] | None = None) -> int:

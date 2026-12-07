@@ -1,4 +1,10 @@
-# TASK.md — Branch `muse/ai-video-continuity-shot03-adapter`
+# TASK.md — Branch `muse/prompt-pattern-library`
+
+Task hiện tại (v1.8.0): Triển khai Theme Prompt Pattern Library (`prompt-library/`), tích hợp `--theme` vào `compile` / `compose` / `run` và subcommand thứ 13 `cli.py prompt-pack` (`list`, `show`, `init-script`).
+
+---
+
+# Lịch sử trước đó — Branch `muse/ai-video-continuity-shot03-adapter`
 
 Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nối bằng đồng bộ state-handoff (3 quyết định đã chốt 2026-11-30), Shot 01 khép kín 3-Shot Pipeline, Model Driver Kling/Wan, và push branch lên remote.
 

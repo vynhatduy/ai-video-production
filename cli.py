@@ -114,6 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("blueprint", help="input *.blueprint.json")
     c.add_argument("--model", choices=["kling", "wan", "both"], default="both")
     c.add_argument("--output-dir", default=None, help="mac dinh: thu muc hien tai")
+    c.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
 
     s = sub.add_parser("sequence", help="chay chuoi shot: validate + audit + handoff + compile + manifest")
     s.add_argument("blueprints", nargs="+", help="blueprint files in shot order")
@@ -154,6 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
     co.add_argument("--models", nargs="+", choices=["kling", "wan"],
                     default=["kling", "wan"],
                     help="mac dinh: ca hai model (both)")
+    co.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
 
     ec = sub.add_parser("export-comfyui", help="xuat ComfyUI bundle tu sequence-manifest.json")
     ec.add_argument("manifest", help="input sequence-manifest.json")
@@ -169,6 +171,16 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
     rn.add_argument("--profile", default=None,
                     help="duong dan file .comfyui-profile.json cho buoc export-comfyui (mac dinh: gia tri Phase 3)")
+    rn.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
+
+    pp = sub.add_parser("prompt-pack", help="quan ly va khoi tao theme prompt packs (prompt-library)")
+    pp_sub = pp.add_subparsers(dest="prompt_pack_command")
+    pp_sub.add_parser("list", help="liet ke cac theme prompt pack")
+    pp_show = pp_sub.add_parser("show", help="xem chi tiet mot theme prompt pack")
+    pp_show.add_argument("theme", help="ten theme hoac pack_id")
+    pp_init = pp_sub.add_parser("init-script", help="khoi tao nhanh scene-script.json theo theme")
+    pp_init.add_argument("theme", help="ten theme hoac pack_id")
+    pp_init.add_argument("-o", "--output", required=True, help="duong dan file *.script.json dau ra")
     return parser
 
 
@@ -189,7 +201,7 @@ _COMPOSE_USAGE_MARKERS = (
     "shot phai la dict", "khong thuoc scene", "shot_id lap lai",
     "phai tang dan", "template khong ton tai", "khong build duoc",
     "params phai la dict", "params thua", "thieu param bat buoc",
-    "o scene props", "model phai la",
+    "o scene props", "model phai la", "theme khong hop le",
 )
 
 
@@ -396,7 +408,7 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         tag = _shot_tag(shot_id, 0)
         payload_path = out_dir / f"shot-{tag}.render-payload.json"
         try:
-            comp.compile_blueprint_file(src, payload_path)
+            comp.compile_blueprint_file(src, payload_path, theme=args.theme)
         except (ValueError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2
@@ -449,7 +461,7 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         model = ("both" if set(args.models) == {"kling", "wan"}
                  else args.models[0])
         try:
-            manifest = comp.compose_scene(src, out_dir, model)
+            manifest = comp.compose_scene(src, out_dir, model, theme=args.theme)
         except comp.ComposerError as exc:
             code = _compose_error_code(exc)
             print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
@@ -514,7 +526,7 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             print(f"ERROR: {profile_err}", file=sys.stderr)
             return 2
         try:
-            manifest = comp.compose_scene(src, out_dir, "both")
+            manifest = comp.compose_scene(src, out_dir, "both", theme=args.theme)
         except comp.ComposerError as exc:
             code = _compose_error_code(exc)
             print(f"COMPOSE: FAIL -- {exc}", file=sys.stderr)
@@ -558,6 +570,41 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
               f"bang 'python3 cli.py render-ffmpeg {manifest_path} "
               "--bo-qua-duyet'.")
         return 0
+
+    if args.command == "prompt-pack":
+        pm = _load("pack_manager", "prompt-library/pack_manager.py")
+        subcmd = getattr(args, "prompt_pack_command", None)
+        if subcmd is None:
+            parser.error("prompt-pack requires a subcommand: list | show | init-script")
+        if subcmd == "list":
+            packs = pm.list_packs()
+            for p in packs:
+                s = p["recommended_sampler"]
+                cl = p["camera_and_lighting"]
+                print(
+                    f"{p['theme']} ({p['pack_id']}): {p['display_name']} — "
+                    f"{cl['lens']}, {cl['aperture']} | "
+                    f"sampler: steps={s['steps']}, cfg={s['cfg']}, "
+                    f"denoise={s['denoise']}, cn={s['controlnet_strength']}"
+                )
+                print(f"  {p['description']}")
+            return 0
+        if subcmd == "show":
+            try:
+                pack = pm.load_pack(args.theme)
+            except (FileNotFoundError, ValueError) as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+            print(json.dumps(pack, indent=2, ensure_ascii=False))
+            return 0
+        if subcmd == "init-script":
+            try:
+                script = pm.generate_starter_script(args.theme, output_path=args.output)
+            except (FileNotFoundError, ValueError, OSError) as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+            print(f"Wrote starter script ({script['theme']} / {script['scene_id']}): {args.output}")
+            return 0
 
     if args.command == "render":
         ex = _load("render_executor", "pipeline/render_executor.py")

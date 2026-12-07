@@ -1376,3 +1376,15 @@ mock lệnh hệ thống bằng `FakeRunner` (bảng `(tuple cmd) →
 FakeCompleted`), inject `input_fn` ghi lại prompt cho luồng y/n.
 Chạy: `.venv/bin/python -m unittest discover -s scripts/tests -t
 scripts/tests`. Toàn suite 431 test (430 pass + 1 skip), exit 0.
+
+
+---
+
+## Theme Prompt Pattern Library (`prompt-library/`, v1.8.0)
+
+- **Packs (`prompt-library/packs/`):** `indoor-lifestyle`, `commercial-product`, `dynamic-action`, `cinematic-atmospheric` (validated against `prompt-library/schemas/prompt-pack.schema.json`).
+- **CLI Subcommand (`prompt-pack`):**
+  - `python3 cli.py prompt-pack list`
+  - `python3 cli.py prompt-pack show <theme>`
+  - `python3 cli.py prompt-pack init-script <theme> -o <output.script.json>`
+- **Theme Application (`--theme <theme>`):** Supported on `cli.py compile`, `cli.py compose`, and `cli.py run` to enrich `global_scene_lock`, `temporal_phase_prompts`, `physics_negative_constraints`, and `comfyui_profile_override` while preserving physical coordinates, contacts, and `initial_state_cue`.

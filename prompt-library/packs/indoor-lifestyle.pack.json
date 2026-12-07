@@ -1,0 +1,104 @@
+{
+  "pack_id": "PACK_INDOOR_LIFESTYLE_V1",
+  "theme": "indoor-lifestyle",
+  "display_name": "Indoor Lifestyle",
+  "description": "Natural indoor human-interaction scenes with soft morning daylight, tactile skin/fabric realism, and grounded daily movement.",
+  "camera_and_lighting": {
+    "lens": "35mm anamorphic",
+    "aperture": "f/2.8",
+    "lighting_preset": "soft_diffused_morning_daylight",
+    "camera_style": "35mm anamorphic, f/2.8, soft diffused morning daylight, 24fps",
+    "visual_style_prefix": "35mm anamorphic, f/2.8, soft diffused morning daylight, realistic skin texture, natural fabric folds, 24fps."
+  },
+  "phase_style_cues": {
+    "approach": "Smooth unhurried approach in soft window light, natural weight shift, crisp fabric creases.",
+    "contact": "Tactile palm-and-finger contact with surface, subtle ambient occlusion at contact point.",
+    "grip": "Natural finger curl and relaxed wrist tension, realistic skin compression on handle or prop.",
+    "rotation": "Controlled wrist and forearm rotation aligned to hinge or object pivot without wrist snap.",
+    "swing": "Fluid, natural arc of prop and arm through diffused indoor light with subtle bounce reflection.",
+    "release": "Clean finger release with natural hand relaxation and zero lingering surface stickiness.",
+    "follow_through": "Gentle natural deceleration into resting posture with subtle breathing and fabric settle.",
+    "walk": "Steady indoor stride, heel-to-toe foot placement on floor with natural arm swing and fabric sway.",
+    "stand": "Balanced upward rise from seated posture, natural torso lean and smooth weight transfer to feet."
+  },
+  "negative_prompt_base": [
+    "no hand interpenetrating door handle or prop",
+    "no foot sliding on floor",
+    "no deformed fingers or extra digits",
+    "no sudden wardrobe or fabric shift",
+    "no frame jitter or temporal flicker"
+  ],
+  "recommended_sampler": {
+    "steps": 24,
+    "cfg": 5.0,
+    "denoise": 0.85,
+    "controlnet_strength": 0.95,
+    "sampler_name": "euler",
+    "scheduler": "simple"
+  },
+  "default_script_template": {
+    "script_version": "1.0",
+    "scene_id": "SCENE_010",
+    "scene_name": "Morning indoor lifestyle interaction",
+    "environment_id": "ENV_LIVING_ROOM_01",
+    "fps": 24,
+    "character_id": "CHAR_PROTAGONIST_01",
+    "asset_version": "v1.0.0",
+    "continuity_type": "continuous",
+    "camera": {
+      "shot_size": "medium_shot",
+      "angle": "eye_level",
+      "movement": "static",
+      "lens_mm": 35
+    },
+    "props": [
+      {
+        "object_id": "PROP_CHAIR_01",
+        "initial_state": "occupied",
+        "position": {"x": 0.0, "y": 0.45, "z": -0.61}
+      },
+      {
+        "object_id": "PROP_COFFEE_CUP_01",
+        "initial_state": "on_table",
+        "position": {"x": 0.35, "y": 0.98, "z": 3.2}
+      }
+    ],
+    "shots": [
+      {
+        "shot_id": "SCENE_010_SHOT_001",
+        "template": "sit_to_stand",
+        "params": {
+          "chair_position": {"x": 0.0, "y": 0.45, "z": -0.61},
+          "chair_id": "PROP_CHAIR_01",
+          "duration_sec": 1.2
+        }
+      },
+      {
+        "shot_id": "SCENE_010_SHOT_002",
+        "template": "walk_segment",
+        "params": {
+          "distance_m": 2.9,
+          "target_label": "PROP_COFFEE_CUP_01"
+        },
+        "camera": {
+          "movement": "tracking"
+        }
+      },
+      {
+        "shot_id": "SCENE_010_SHOT_003",
+        "template": "reach_and_grasp",
+        "params": {
+          "target_object_id": "PROP_COFFEE_CUP_01",
+          "target_position": {"x": 0.35, "y": 0.98, "z": 3.2},
+          "target_state_before": "on_table",
+          "target_state_after": "held_in_hand",
+          "hand": "right_hand"
+        },
+        "camera": {
+          "angle": "over_shoulder",
+          "movement": "dolly_in"
+        }
+      }
+    ]
+  }
+}

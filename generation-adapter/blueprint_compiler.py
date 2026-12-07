@@ -45,6 +45,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_SCHEMA_DIR = REPO / "motion-blueprint/schemas"
 VALIDATOR_PATH = REPO / "motion-blueprint/validation/validate_blueprint.py"
+PACK_MANAGER_PATH = REPO / "prompt-library/pack_manager.py"
 TARGET_MODELS = ["kling", "runway", "wan", "controlnet-video"]
 
 
@@ -466,19 +467,37 @@ def _build_physics_negative_constraints(blueprint: dict) -> list[dict]:
     return constraints
 
 
+def _load_pack_manager():
+    """Load prompt-library/pack_manager.py by file path (no package import)."""
+    if not PACK_MANAGER_PATH.is_file():
+        raise RuntimeError(f"pack_manager not found: {PACK_MANAGER_PATH}")
+    if "pack_manager" in sys.modules:
+        return sys.modules["pack_manager"]
+    spec = importlib.util.spec_from_file_location(
+        "pack_manager", PACK_MANAGER_PATH
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["pack_manager"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def compile_blueprint(
-    blueprint: dict, schema_dir: str | Path | None = None
+    blueprint: dict,
+    schema_dir: str | Path | None = None,
+    theme: str | dict | None = None,
 ) -> dict:
     """Compile one validated blueprint dict into a render payload.
 
-    Raises ``ValueError`` if the blueprint fails schema validation.
+    Raises ``ValueError`` if the blueprint fails schema validation or
+    if ``theme`` is unknown/invalid.
     """
     if not isinstance(blueprint, dict):
         raise ValueError("blueprint must be a JSON object")
     _validate(
         blueprint, Path(schema_dir) if schema_dir else None
     )
-    return {
+    payload = {
         "global_scene_lock": _build_global_scene_lock(blueprint),
         "temporal_phase_prompts": _build_temporal_phase_prompts(blueprint),
         "spatial_control_tracks": _build_spatial_control_tracks(blueprint),
@@ -486,17 +505,26 @@ def compile_blueprint(
             blueprint
         ),
     }
+    if theme is not None:
+        pm = _load_pack_manager()
+        try:
+            pack = pm.load_pack(theme) if isinstance(theme, str) else pm.validate_pack(theme)
+        except FileNotFoundError as exc:
+            raise ValueError(str(exc)) from exc
+        payload = pm.apply_pack_to_payload(payload, pack)
+    return payload
 
 
 def compile_blueprint_file(
     input_path: str | Path,
     output_path: str | Path,
     schema_dir: str | Path | None = None,
+    theme: str | dict | None = None,
 ) -> dict:
     """Compile a ``*.blueprint.json`` file and write the payload JSON."""
     with open(input_path, "r", encoding="utf-8") as fh:
         blueprint = json.load(fh)
-    payload = compile_blueprint(blueprint, schema_dir)
+    payload = compile_blueprint(blueprint, schema_dir, theme=theme)
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
@@ -513,9 +541,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", required=True,
                         help="render-payload.json output path")
     parser.add_argument("--schema-dir", default=None)
+    parser.add_argument("--theme", default=None,
+                        help="optional theme prompt pack name or pack_id")
     args = parser.parse_args(argv)
     try:
-        compile_blueprint_file(args.blueprint, args.output, args.schema_dir)
+        compile_blueprint_file(
+            args.blueprint, args.output, args.schema_dir, theme=args.theme
+        )
     except (ValueError, OSError, json.JSONDecodeError, RuntimeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### Phase 6 — Theme Prompt Pattern Library (2026-12-07, VERSION 1.8.0)
+
+#### Added
+- `prompt-library/schemas/prompt-pack.schema.json`: JSON Schema Draft-07 chuẩn hóa cho các bộ prompt mẫu (`pack_id`, `theme`, `camera_and_lighting`, `phase_style_cues`, `negative_prompt_base`, `recommended_sampler`, `default_script_template`).
+- 4 bộ prompt mẫu trong `prompt-library/packs/`: `indoor-lifestyle.pack.json` (`PACK_INDOOR_LIFESTYLE_V1`), `commercial-product.pack.json` (`PACK_COMMERCIAL_PRODUCT_V1`), `dynamic-action.pack.json` (`PACK_DYNAMIC_ACTION_V1`), `cinematic-atmospheric.pack.json` (`PACK_CINEMATIC_ATMOSPHERIC_V1`).
+- `prompt-library/pack_manager.py`: `list_packs()`, `load_pack()`, `validate_pack()`, `apply_pack_to_script()`, `apply_pack_to_payload()`, `generate_starter_script()` — làm giàu `global_scene_lock`, `temporal_phase_prompts`, `physics_negative_constraints` (khử trùng lặp) và xuất `comfyui_profile_override`, giữ nguyên 100% tọa độ, contacts, `initial_state_cue` và tính toàn vẹn vật lý.
+- Tích hợp `--theme <theme>` vào `BlueprintCompiler` (`generation-adapter/blueprint_compiler.py`), `orchestrate_sequence.py`, `SceneComposer` (`composer/scene_composer.py`), và `cli.py` (`compile`, `compose`, `run`).
+- Subcommand thứ 13 trong `cli.py`: `prompt-pack` (`list`, `show <theme>`, `init-script <theme> -o <output.script.json>`).
+- 13 test mới trong `prompt-library/tests/` (`test_pack_manager.py`, `test_prompt_pack_cli.py`), kiểm tra schema validation, giữ nguyên vật lý (`Physics Auditor` 0 error / 0 warning, `strict_match=true`) và toàn bộ lệnh `cli.py prompt-pack`.
+
 ### Phase 5 — Environment & Installer Manager (2026-12-01, VERSION 1.7.0)
 
 #### Added
