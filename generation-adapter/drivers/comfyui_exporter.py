@@ -539,7 +539,8 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
                    controlnet_batch_mode: str | None = None,
                    conditioning_dir: str | None = None,
                    reference_image: str | None = None,
-                   loras: list[dict] | None = None) -> dict:
+                   loras: list[dict] | None = None,
+                   post_processing: dict | None = None) -> dict:
     """Build one ComfyUI API-format workflow for a shot.
 
     Node graph (ASSUMPTION -- see module docstring; node ids are
@@ -780,6 +781,54 @@ def build_workflow(wan: dict, resolution: tuple[int, int], *,
             workflow["5"]["inputs"]["text"] = (
                 f"{prefix}, {base_prompt}" if base_prompt else prefix
             )
+    pp = (
+        post_processing
+        if post_processing is not None
+        else (resolved_profile.get("post_processing") if resolved_profile else None)
+    )
+    if pp:
+        cur_image = ["10", 0]
+        next_pp_id = 30
+        if pp.get("enable_upscale", False):
+            upscale_model = pp.get("upscale_model", "RealESRGAN_x4plus.pth")
+            loader_id = str(next_pp_id)
+            upscale_id = str(next_pp_id + 1)
+            next_pp_id += 2
+            workflow[loader_id] = {
+                "class_type": "UpscaleModelLoader",
+                "inputs": {
+                    "model_name": upscale_model,
+                },
+            }
+            workflow[upscale_id] = {
+                "class_type": "ImageUpscaleWithModel",
+                "inputs": {
+                    "upscale_model": [loader_id, 0],
+                    "image": cur_image,
+                },
+            }
+            cur_image = [upscale_id, 0]
+        if pp.get("enable_interpolation", False):
+            multiplier = int(pp.get("interpolation_multiplier", 2))
+            rife_id = str(next_pp_id)
+            next_pp_id += 1
+            workflow[rife_id] = {
+                "class_type": "RIFE VFI",
+                "inputs": {
+                    "ckpt_name": "rife47.pth",
+                    "clear_cache_after_n_frames": 10,
+                    "multiplier": multiplier,
+                    "fast_mode": True,
+                    "ensemble": True,
+                    "scale_factor": 1.0,
+                    "frames": cur_image,
+                },
+            }
+            cur_image = [rife_id, 0]
+        workflow["11"]["inputs"]["images"] = cur_image
+        for node in workflow.values():
+            if isinstance(node, dict) and node.get("class_type") == "VHS_VideoCombine":
+                node.setdefault("inputs", {})["images"] = cur_image
     return workflow
 
 
@@ -1037,6 +1086,9 @@ def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
     except Exception as exc:  # noqa: BLE001 -- preflight: bao loi ro
         errors.append(f"khong kiem tra duoc ComfyUI {url}: {exc}")
     lora_names: list[str] = []
+    upscale_models: list[str] = []
+    need_upscale = False
+    need_rife = False
     workflows_dir = bundle_dir / "workflows"
     if workflows_dir.is_dir():
         for wf_path in sorted(workflows_dir.glob("*.comfyui.json")):
@@ -1046,12 +1098,25 @@ def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
                 continue
             if isinstance(wf_data, dict):
                 for node in wf_data.values():
-                    if isinstance(node, dict) and node.get("class_type") == "LoraLoader":
-                        lname = (node.get("inputs") or {}).get("lora_name")
+                    if not isinstance(node, dict):
+                        continue
+                    ctype = node.get("class_type")
+                    inputs = node.get("inputs") or {}
+                    if ctype == "LoraLoader":
+                        lname = inputs.get("lora_name")
                         if isinstance(lname, str) and lname and lname not in lora_names:
                             lora_names.append(lname)
+                    elif ctype == "UpscaleModelLoader":
+                        need_upscale = True
+                        mname = inputs.get("model_name")
+                        if isinstance(mname, str) and mname and mname not in upscale_models:
+                            upscale_models.append(mname)
+                    elif ctype == "ImageUpscaleWithModel":
+                        need_upscale = True
+                    elif ctype == "RIFE VFI":
+                        need_rife = True
     need_vhs = server_ok and require_controlnet and controlnet_batch_mode == "directory"
-    if server_ok and (need_vhs or lora_names):
+    if server_ok and (need_vhs or lora_names or need_upscale or upscale_models or need_rife):
         obj_url = f"{comfyui_url.rstrip('/')}/object_info"
         obj_info = None
         try:
@@ -1069,6 +1134,15 @@ def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
                         warnings.append(
                             f"Khong kiem tra duoc LoRA tren ComfyUI qua {obj_url} (HTTP {status})."
                         )
+                    if need_upscale or upscale_models:
+                        warnings.append(
+                            f"Khong kiem tra duoc Upscale node/model tren ComfyUI qua {obj_url} (HTTP {status})."
+                        )
+                    if need_rife:
+                        warnings.append(
+                            f"Khong kiem tra duoc custom node 'RIFE VFI' qua {obj_url} (HTTP {status}). "
+                            "Hay cai dat 'ComfyUI-Frame-Interpolation' qua ComfyUI Manager."
+                        )
                 else:
                     obj_info = json.loads(body)
         except Exception as exc:  # noqa: BLE001 -- non-blocking warning
@@ -1080,6 +1154,15 @@ def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
             if lora_names:
                 warnings.append(
                     f"Khong kiem tra duoc LoRA tren ComfyUI qua {obj_url} ({exc})."
+                )
+            if need_upscale or upscale_models:
+                warnings.append(
+                    f"Khong kiem tra duoc Upscale node/model tren ComfyUI qua {obj_url} ({exc})."
+                )
+            if need_rife:
+                warnings.append(
+                    f"Khong kiem tra duoc custom node 'RIFE VFI' qua {obj_url} ({exc}). "
+                    "Hay dam bao da cai 'ComfyUI-Frame-Interpolation' qua ComfyUI Manager."
                 )
         if isinstance(obj_info, dict):
             if need_vhs and "VHS_LoadImages" not in obj_info:
@@ -1105,6 +1188,32 @@ def preflight_check(bundle_dir, manifest_path, *, comfyui_url,
                         warnings.append(
                             f"Khong xac minh duoc LoRA '{lname}' trong LoraLoader /object_info."
                         )
+            if need_upscale and "ImageUpscaleWithModel" not in obj_info:
+                warnings.append(
+                    "Thieu custom node 'ImageUpscaleWithModel' tren ComfyUI server."
+                )
+            if upscale_models:
+                up_node_info = obj_info.get("UpscaleModelLoader")
+                available_up_models: list[str] = []
+                if isinstance(up_node_info, dict):
+                    req = (up_node_info.get("input") or {}).get("required") or {}
+                    raw_spec = req.get("model_name")
+                    if isinstance(raw_spec, list) and raw_spec and isinstance(raw_spec[0], list):
+                        available_up_models = [str(x) for x in raw_spec[0]]
+                for mname in upscale_models:
+                    if available_up_models and mname not in available_up_models:
+                        warnings.append(
+                            f"Thieu file upscale model '{mname}' trong models/upscale_models/ cua ComfyUI server."
+                        )
+                    elif not available_up_models:
+                        warnings.append(
+                            f"Khong xac minh duoc upscale model '{mname}' trong UpscaleModelLoader /object_info."
+                        )
+            if need_rife and "RIFE VFI" not in obj_info:
+                warnings.append(
+                    "Thieu custom node 'RIFE VFI' tren ComfyUI server. "
+                    "Hay cai dat 'ComfyUI-Frame-Interpolation' qua ComfyUI Manager."
+                )
     return {"ok": not errors, "errors": errors, "warnings": warnings}
 
 
@@ -1437,6 +1546,9 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
     resolved_unet = models.get("unet_name", UNET_NAME)
     resolved_clip = models.get("clip_name", CLIP_NAME)
     resolved_vae = models.get("vae_name", VAE_NAME)
+    post_processing = (
+        resolved_profile.get("post_processing") if resolved_profile else None
+    )
     profile_resolution = None
     if resolved_profile is not None:
         res = resolved_profile["resolution"]
@@ -1579,6 +1691,7 @@ def export_comfyui_bundle(manifest_path, output_dir, *,
             conditioning_dir=f"conditioning/{shot_id}",
             reference_image=reference_rel,
             loras=shot_loras,
+            post_processing=post_processing,
         )
         workflow_rel = f"workflows/{shot_id}.comfyui.json"
         with open(out_dir / workflow_rel, "w", encoding="utf-8") as fh:

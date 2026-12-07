@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v2.4.0 — Post-Production Engine (Upscale & Frame Interpolation) (2026-12-07, VERSION 2.4.0)
+
+#### Added & Changed
+- `generation-adapter/comfyui_profile.py`, `generation-adapter/examples/default.comfyui-profile.json` & `generation-adapter/examples/cinematic-postproc.comfyui-profile.json`: Bổ sung khối cấu hình `post_processing` (`enable_upscale`, `upscale_model`, `upscale_factor`, `enable_interpolation`, `interpolation_multiplier`) với validation đầy đủ.
+- `generation-adapter/drivers/comfyui_exporter.py`: Nâng cấp `build_workflow` & `export_comfyui_bundle` tự động chèn chuỗi node hậu kỳ sau `VAEDecode` (`"10"`): `UpscaleModelLoader` + `ImageUpscaleWithModel` khi `enable_upscale=true`, và `RIFE VFI` (tham số `multiplier` từ cấu hình) khi `enable_interpolation=true`, nối output cuối cùng vào `SaveImage` (`"11"`) / `VHS_VideoCombine`.
+- `run_comfyui_batch.py` (`preflight_check` & `--check`): Kiểm tra qua `GET /object_info` sự tồn tại của `ImageUpscaleWithModel`, file upscale model trong `UpscaleModelLoader`, và node `RIFE VFI` (cảnh báo non-blocking yêu cầu cài `ComfyUI-Frame-Interpolation` nếu thiếu).
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/drivers/tests/test_comfyui_post_processing.py`.
+
 ### v2.3.0 — Dynamic LoRA Injection & Identity Lock (2026-12-07, VERSION 2.3.0)
 
 #### Added & Changed

@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v2.4.0 — Post-Production Engine (Upscale & Frame Interpolation) (2026-12-07)
+
+- **Post-Processing Profile (`generation-adapter/comfyui_profile.py`):** Bổ sung khối `post_processing` (`enable_upscale`, `upscale_model`, `upscale_factor`, `enable_interpolation`, `interpolation_multiplier`) vào schema, `default.comfyui-profile.json`, và thêm `generation-adapter/examples/cinematic-postproc.comfyui-profile.json`.
+- **Workflow Post-Processing Chain (`generation-adapter/drivers/comfyui_exporter.py`):** Khi bật `enable_upscale` / `enable_interpolation`, tự động chèn `UpscaleModelLoader` + `ImageUpscaleWithModel` và `RIFE VFI` sau `VAEDecode` (`"10"`), nối kết quả cuối vào `SaveImage` (`"11"`).
+- **Pre-flight Post-Processing Check (`run_comfyui_batch.py --check`):** Kiểm tra `GET /object_info` cho `ImageUpscaleWithModel`, `UpscaleModelLoader` (`model_name`), và `RIFE VFI` (cảnh báo non-blocking cài `ComfyUI-Frame-Interpolation` nếu thiếu).
+
 ## v2.3.0 — Dynamic LoRA Injection & Identity Lock (2026-12-07)
 
 - **Asset Registry (`generation-adapter/asset_registry.py` + `generation-adapter/examples/asset_registry.json`):** Quản lý ánh xạ `character_id` → cấu hình LoRA (`filename`, `strength_model`, `strength_clip`, `trigger_word`) với `AssetRegistry.get_lora_config(character_id)` fallback an toàn.

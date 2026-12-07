@@ -1,0 +1,30 @@
+{
+  "controlnet_batch_mode": "directory",
+  "enable_controlnet": false,
+  "models": {
+    "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+    "controlnet_name": null,
+    "unet_name": "wan2.1_i2v_720p_14B_fp8_e4m3fn.safetensors",
+    "vae_name": "wan_2.1_vae.safetensors"
+  },
+  "post_processing": {
+    "enable_upscale": true,
+    "upscale_model": "RealESRGAN_x4plus.pth",
+    "upscale_factor": 2.0,
+    "enable_interpolation": true,
+    "interpolation_multiplier": 2
+  },
+  "resolution": {
+    "height": 720,
+    "width": 1280
+  },
+  "sampler": {
+    "cfg": 5.0,
+    "denoise": 1.0,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed_base": 0,
+    "seed_mode": "fixed",
+    "steps": 20
+  }
+}
