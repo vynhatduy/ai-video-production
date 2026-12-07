@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.3.0 — Cloud Generative BGM & Smart Social Auto-Framer (Pan & Scan) (2026-12-07)
+
+- **Cloud Generative BGM (`generation-adapter/drivers/audio_clients.py`, `pipeline/audio_engine.py`):** Bổ sung `MusicGenClient` (`MUSIC_API_KEY`, `MUSIC_API_BASE_URL`) và tự động route các cue `track_type == "bgm"` sang Cloud Music API khi thiếu `asset_path`, lưu cache vào `audio/raw/`.
+- **Smart Auto-Framer (`pipeline/social_exporter.py`):** Xây dựng `DynamicAutoFramer` đọc `root.position.x` từ `sequence-state.json` để nội suy biểu thức FFmpeg `crop=w=405:h=720:x='...':y=0` trượt mượt theo nhân vật cho khung hình dọc 9:16 (TikTok/Shorts).
+- **Social Export CLI (`cli.py`, `pipeline/ffmpeg_local_renderer.py`):** Bổ sung subcommand thứ 20 `export-social <sequence-state.json> --format 9:16 --output-dir <dir>` kết hợp `crop` động, phụ đề phong cách TikTok to/đậm (`subtitle_style="tiktok"`), và toàn bộ Audio/BGM.
+
 ## v3.2.0 — Cloud Audio Engine: TTS Voice Cloning & Foley Synthesis (2026-12-07)
 
 - **Cloud Audio Clients (`generation-adapter/drivers/audio_clients.py`):** Triển khai `OpenAITTSClient` (`/v1/audio/speech`, hỗ trợ `voice`: `alloy`, `echo`, `fable`, `nova`...) và `ElevenLabsSFXClient` (`/v1/sound-generation`) với `generate_and_download`, xử lý HTTP 401 và timeout retry.

@@ -280,6 +280,74 @@ class TestAudioEngine(unittest.TestCase):
             self.assertEqual(len(fake_tts.calls), 0)
             self.assertEqual(len(fake_sfx.calls), 0)
 
+    def test_cloud_audio_routes_bgm_to_musicgen_and_caches(self):
+        class _FakeBGMClient:
+            def __init__(self):
+                self.calls = []
+
+            def generate_and_download(self, prompt, output_path, api_key=None, **kwargs):
+                out = Path(output_path)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(b"CLOUD_BGM_0")
+                self.calls.append((prompt, out, api_key, kwargs))
+                return out
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "sequence-state.json"
+            state = {
+                "sequence_id": "SCENE_099",
+                "total_duration_sec": 2.0,
+                "tracks": {
+                    "shots": [],
+                    "audio_timeline": [
+                        {
+                            "audio_id": "AUD_BGM_01",
+                            "track_type": "bgm",
+                            "shot_id": "SCENE_099_SHOT_001",
+                            "sync_to_event_id": None,
+                            "offset_sec": 0.0,
+                            "start_sec": 0.0,
+                            "end_sec": 2.0,
+                            "cue_prompt": "Warm lo-fi office morning beat",
+                            "tts_text": None,
+                            "volume_db": -14.0,
+                            "asset_path": None,
+                        },
+                    ],
+                },
+                "audit_status": {
+                    "overall_status": "PASS",
+                    "errors": 0,
+                    "warnings": 0,
+                    "state_hash": "0" * 64,
+                },
+            }
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            fake_bgm = _FakeBGMClient()
+
+            with mock.patch.dict(os.environ, {"MUSIC_API_KEY": "music-test-key"}):
+                manifest = self.ae.synthesize_sequence_audio(
+                    state_path,
+                    tmp,
+                    write_state=True,
+                    bgm_client=fake_bgm,
+                )
+
+            self.assertEqual(len(fake_bgm.calls), 1)
+            self.assertEqual(fake_bgm.calls[0][0], "Warm lo-fi office morning beat")
+            self.assertIn("SCENE_099/audio/raw/AUD_BGM_01.mp3", fake_bgm.calls[0][1].as_posix())
+            self.assertEqual(manifest["cues"][0]["cloud_provider"], "musicgen_bgm")
+
+            # Second run reuses cached asset_path without calling MusicGenClient again
+            fake_bgm.calls.clear()
+            self.ae.synthesize_sequence_audio(
+                state_path,
+                tmp,
+                write_state=False,
+                bgm_client=fake_bgm,
+            )
+            self.assertEqual(len(fake_bgm.calls), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/cloud-music-and-social-framer`
+
+Task hiện tại (v3.3.0): Triển khai Cloud Generative BGM & Smart Social Auto-Framer (Pan & Scan): xây dựng `MusicGenClient` (`generation-adapter/drivers/audio_clients.py`) và route `track_type == "bgm"` trong `pipeline/audio_engine.py` kèm `MUSIC_API_KEY` trong `scripts/setup_env.py` & `.env.example`; xây dựng `DynamicAutoFramer` (`pipeline/social_exporter.py`) đọc `root.position.x` từ `sequence-state.json` sinh biểu thức FFmpeg `crop` động 9:16; tích hợp `crop_filter` & `subtitle_style="tiktok"` vào `pipeline/ffmpeg_local_renderer.py` và bổ sung subcommand thứ 20 `cli.py export-social`; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/cloud-audio-engine`
 
 Task hiện tại (v3.2.0): Triển khai Cloud Audio Engine (TTS Voice Cloning & Foley Synthesis): xây dựng `OpenAITTSClient` và `ElevenLabsSFXClient` (`generation-adapter/drivers/audio_clients.py`) với `generate_and_download`, HTTP 401 & timeout retry; nâng cấp `pipeline/audio_engine.py` tự động gọi Cloud Audio API cho `tts`/`sfx`/`foley` khi thiếu `asset_path`, lưu cache vào `pipeline/output/<scene_id>/audio/raw/`; bổ sung `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` trong `.env.example` & `scripts/setup_env.py`, cùng `GET /api/audio` trên `studio/server.py` & `studio/static/index.html`; viết TDD tests.

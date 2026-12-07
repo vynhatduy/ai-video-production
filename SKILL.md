@@ -1570,3 +1570,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Cloud Audio Clients (`generation-adapter/drivers/audio_clients.py`):** Implements `OpenAITTSClient` (`/v1/audio/speech` with configurable `voice`) and `ElevenLabsSFXClient` (`/v1/sound-generation`) with `generate_and_download(prompt, output_path, api_key)` streaming, HTTP 401 `AudioAuthError`, and timeout retries.
 - **Audio Engine (`pipeline/audio_engine.py`):** Routes `tts` cues (`tts_text`) to `OpenAITTSClient` and `sfx`/`foley` cues (`cue_prompt`) to `ElevenLabsSFXClient` when `asset_path` is missing, caching raw `.mp3` files under `pipeline/output/<scene_id>/audio/raw/` and updating `asset_path` in `sequence-state.json`.
 - **Web Studio & Credentials (`.env.example`, `scripts/setup_env.py`, `studio/server.py`, `studio/static/index.html`):** Adds `OPENAI_API_KEY` and `ELEVENLABS_API_KEY` templates plus `GET /api/audio?audio_id=...` so Web Audio API can fetch and play generated cloud audio cues synchronously.
+
+---
+
+## Cloud Generative BGM & Smart Social Auto-Framer (`v3.3.0`)
+
+- **Cloud Generative BGM (`generation-adapter/drivers/audio_clients.py`, `pipeline/audio_engine.py`, `scripts/setup_env.py`, `.env.example`):** Adds `MusicGenClient` (`/v1/music/generate` with `MUSIC_API_KEY` / `MUSIC_API_BASE_URL`) and routes `track_type == "bgm"` cues in `synthesize_sequence_audio` to `MusicGenClient` with local raw caching (`cloud_provider: "musicgen_bgm"`).
+- **Smart Auto-Framer (`pipeline/social_exporter.py`):** Implements `DynamicAutoFramer`, which extracts `root.position.x` from `pose_timeline` / `start_pose` / `motion_timeline` in `sequence-state.json`, maps world X coordinates to 16:9 pixel space (1280x720), and synthesizes a smooth piecewise-linear FFmpeg `crop=w=405:h=720:x='clip(...)':y=0` pan-and-scan expression for 9:16 (plus 1:1 and 4:5).
+- **Social Export Pipeline (`pipeline/ffmpeg_local_renderer.py`, `cli.py`):** Extends `build_editorial_concat_cmd` and `render` with `crop_filter` and `subtitle_style="tiktok"` (bold, large `force_style`), and adds the 20th CLI subcommand `export-social <sequence-state.json> --format 9:16 --output-dir <dir>`.

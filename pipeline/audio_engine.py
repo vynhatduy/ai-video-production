@@ -236,6 +236,7 @@ def synthesize_sequence_audio(
     write_state: bool = True,
     tts_client=None,
     sfx_client=None,
+    bgm_client=None,
 ) -> dict:
     """Synthesize WAV cues and master-audio.wav from sequence-state.json."""
     state_path = Path(sequence_state_path)
@@ -251,12 +252,16 @@ def synthesize_sequence_audio(
 
     openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
     elevenlabs_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    music_key = os.environ.get("MUSIC_API_KEY", "").strip()
     if tts_client is None and openai_key and AUDIO_CLIENTS_PATH.is_file():
         ac_mod = _load("audio_clients", AUDIO_CLIENTS_PATH)
         tts_client = ac_mod.OpenAITTSClient()
     if sfx_client is None and elevenlabs_key and AUDIO_CLIENTS_PATH.is_file():
         ac_mod = _load("audio_clients", AUDIO_CLIENTS_PATH)
         sfx_client = ac_mod.ElevenLabsSFXClient()
+    if bgm_client is None and music_key and AUDIO_CLIENTS_PATH.is_file():
+        ac_mod = _load("audio_clients", AUDIO_CLIENTS_PATH)
+        bgm_client = ac_mod.MusicGenClient()
 
     total_dur = float(state.get("total_duration_sec", 0.0))
     total_samples = max(1, round(total_dur * SAMPLE_RATE))
@@ -320,6 +325,20 @@ def synthesize_sequence_audio(
             cue_samples = _synth_tts_fallback(dur, amp)
             _write_wav(wav_path, cue_samples)
             cue["asset_path"] = _to_portable_path(wav_path, out_dir)
+        elif track_type == "bgm" and cue.get("cue_prompt") and bgm_client is not None:
+            raw_file = raw_dir / f"{audio_id}.mp3"
+            bgm_client.generate_and_download(
+                cue["cue_prompt"],
+                raw_file,
+                music_key or None,
+                duration_seconds=dur,
+            )
+            cue["asset_path"] = _to_portable_path(raw_file, out_dir)
+            cloud_provider = "musicgen_bgm"
+            cue_samples = _decode_audio_to_samples(
+                raw_file, track_type, cue, dur, amp, seed=1000 + idx
+            )
+            _write_wav(wav_path, cue_samples)
         elif track_type == "bgm":
             cue_samples = _synth_bgm(dur, amp, seed=1000 + idx)
             _write_wav(wav_path, cue_samples)
