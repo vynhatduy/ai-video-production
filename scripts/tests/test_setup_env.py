@@ -641,6 +641,8 @@ class OsScanTest(unittest.TestCase):
             self.assertIn("LLM_API_KEY=", text)
             self.assertIn("LLM_BASE_URL=", text)
             self.assertIn("COMFYUI_URL=", text)
+            self.assertIn("KLING_API_KEY=", text)
+            self.assertIn("WAN_API_KEY=", text)
 
             # Should not overwrite existing .env.example
             env_ex.write_text("CUSTOM=1\n", encoding="utf-8")

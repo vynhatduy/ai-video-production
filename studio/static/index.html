@@ -127,6 +127,11 @@ dd{margin:0;word-break:break-word}
         <label class="mut"><input type="checkbox" class="track-toggle" value="sfx" checked> sfx</label>
         <label class="mut"><input type="checkbox" class="track-toggle" value="tts" checked> tts</label>
         <label class="mut"><input type="checkbox" class="track-toggle" value="bgm" checked> bgm</label>
+        <select id="render-engine" title="Chọn Render Engine">
+          <option value="local_comfyui">Local ComfyUI</option>
+          <option value="cloud_kling">Cloud Kling</option>
+          <option value="cloud_wan">Cloud Wan</option>
+        </select>
         <button id="btn-render" type="button" class="render-btn">🚀 Render Real Video</button>
         <button id="btn-toggle-overlay" type="button" style="display:none">Ẩn Video AI</button>
       </div>
@@ -615,6 +620,7 @@ dd{margin:0;word-break:break-word}
   var renderBar = $("render-bar");
   var renderFill = $("render-progress-fill");
   var renderStatusText = $("render-status-text");
+  var renderEngineSelect = $("render-engine");
   var btnRender = $("btn-render");
 
   function setOverlayVisible(visible) {
@@ -662,10 +668,16 @@ dd{margin:0;word-break:break-word}
     renderStatusText.textContent = "Đang khởi tạo render...";
     setOverlayVisible(false);
     try {
-      var res = await fetch("/api/render", {method: "POST", body: "{}"});
+      var engine = renderEngineSelect ? renderEngineSelect.value : "local_comfyui";
+      var res = await fetch("/api/render", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({engine: engine})
+      });
       var data = await res.json();
       if (!res.ok || !data.job_id) {
         btnRender.disabled = false;
+        renderBar.classList.remove("active");
         addChatMsg("err", "Không thể bắt đầu render: " + (data.error || res.status));
         return;
       }

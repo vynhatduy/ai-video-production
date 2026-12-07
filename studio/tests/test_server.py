@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import pathlib
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 SERVER_PATH = REPO / "studio" / "server.py"
@@ -272,9 +276,106 @@ class TestStudioServer(unittest.TestCase):
                     html = resp.read().decode("utf-8")
                 self.assertIn("btn-render", html)
                 self.assertIn("Render Real Video", html)
+                self.assertIn("render-engine", html)
+                self.assertIn("cloud_kling", html)
+                self.assertIn("cloud_wan", html)
                 self.assertIn("/api/render", html)
                 self.assertIn("/api/render-status", html)
                 self.assertIn("ai-video-overlay", html)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_cloud_render_missing_api_key_returns_400(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            server = srv_mod.create_studio_server(state_path, port=0)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with mock.patch.dict(os.environ, {}, clear=True):
+                    code_k, res_k = _http_json(
+                        f"{base}/api/render",
+                        method="POST",
+                        payload={"engine": "cloud_kling"},
+                    )
+                    self.assertEqual(code_k, 400)
+                    self.assertIn("KLING_API_KEY", res_k["error"])
+
+                    code_w, res_w = _http_json(
+                        f"{base}/api/render",
+                        method="POST",
+                        payload={"engine": "cloud_wan"},
+                    )
+                    self.assertEqual(code_w, 400)
+                    self.assertIn("WAN_API_KEY", res_w["error"])
+
+                    code_bad, _ = _http_json(
+                        f"{base}/api/render",
+                        method="POST",
+                        payload={"engine": "unknown_engine"},
+                    )
+                    self.assertEqual(code_bad, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_cloud_render_reports_per_shot_progress(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            out_mp4 = pathlib.Path(tmp) / "cloud-final.mp4"
+
+            def fake_cloud_runner(session_obj, job_id, update_cb):
+                update_cb(
+                    stage="cloud_poll",
+                    progress=55,
+                    shots_progress=[
+                        {"shot_id": "SHOT_001", "status": "running", "progress": 45},
+                        {"shot_id": "SHOT_002", "status": "completed", "progress": 100},
+                    ],
+                    message="Shot 1: 45% - Shot 2: 100%",
+                )
+                time.sleep(0.05)
+                out_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+                return out_mp4
+
+            server = srv_mod.create_studio_server(
+                state_path, port=0, render_runner=fake_cloud_runner
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with mock.patch.dict(os.environ, {"KLING_API_KEY": "secret-kling"}):
+                    code_start, res_start = _http_json(
+                        f"{base}/api/render",
+                        method="POST",
+                        payload={"engine": "cloud_kling"},
+                    )
+                self.assertEqual(code_start, 202)
+                job_id = res_start["job_id"]
+                self.assertEqual(res_start["engine"], "cloud_kling")
+
+                seen_shot_msg = False
+                final_st = None
+                for _ in range(40):
+                    code_s, st = _http_json(f"{base}/api/render-status?job_id={job_id}")
+                    self.assertEqual(code_s, 200)
+                    if "Shot 1: 45%" in st.get("message", ""):
+                        seen_shot_msg = True
+                    if st["status"] == "done":
+                        final_st = st
+                        break
+                    time.sleep(0.02)
+                self.assertIsNotNone(final_st)
+                self.assertTrue(seen_shot_msg)
+                self.assertEqual(final_st["engine"], "cloud_kling")
+                self.assertEqual(len(final_st.get("shots_progress", [])), 2)
             finally:
                 server.shutdown()
                 server.server_close()

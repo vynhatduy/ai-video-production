@@ -38,7 +38,12 @@ ENV_EXAMPLE_TEMPLATE = (
     "LLM_BASE_URL=https://api.openai.com/v1\n"
     "LLM_MODEL=gpt-4o-mini\n\n"
     "# Local or remote ComfyUI server URL for Live Render Bridge\n"
-    "COMFYUI_URL=http://127.0.0.1:8188\n"
+    "COMFYUI_URL=http://127.0.0.1:8188\n\n"
+    "# Cloud AI Video Engine API Keys (Kling & Wan)\n"
+    "KLING_API_KEY=\n"
+    "KLING_API_BASE_URL=https://api.klingai.com\n"
+    "WAN_API_KEY=\n"
+    "WAN_API_BASE_URL=https://dashscope.aliyuncs.com/api/v1\n"
 )
 
 

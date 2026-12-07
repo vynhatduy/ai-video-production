@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### v3.0.0 — Cloud AI Video Engine (Native API Integration) (2026-12-07, VERSION 3.0.0)
+
+#### Added & Changed
+- **Cloud API Clients (`generation-adapter/drivers/cloud_clients.py`)**: Xây dựng `BaseCloudVideoClient`, `KlingAPIClient`, và `WanAPIClient` sử dụng `requests` với `submit_task(payload_dict, api_key)`, `poll_task_status(task_id, api_key)` (chuẩn hóa trạng thái `queued`, `running`, `completed`, `failed`, `%` hoàn thành, `video_url`), `download_video(video_url, output_path)` (chunk streaming), xử lý HTTP 401 (`CloudAuthError`) và retry khi timeout (`CloudTimeoutError`).
+- **Parallel Cloud Render Executor (`pipeline/render_executor.py`)**: Bổ sung `engine="cloud_kling"` và `engine="cloud_wan"` cùng `execute_cloud_render` sử dụng `ThreadPoolExecutor` để submit, poll trạng thái, và tải `.mp4` song song cho toàn bộ shot trong `sequence-manifest.json`.
+- **Web Studio & API Keys (`studio/server.py`, `studio/static/index.html`, `scripts/setup_env.py`, `.env.example`)**:
+  - Thêm dropdown `#render-engine` (Local ComfyUI / Cloud Kling / Cloud Wan) cạnh nút `🚀 Render Real Video`.
+  - Cập nhật `POST /api/render` (trả HTTP 400 rõ ràng khi thiếu `KLING_API_KEY` / `WAN_API_KEY`) và `GET /api/render-status` (báo cáo chi tiết tiến trình từng shot, VD: `Shot 1: 45% - Shot 2: 100%`), tự động ghép & mux audio bằng FFmpeg sau khi tải về.
+  - Bổ sung `KLING_API_KEY`, `KLING_API_BASE_URL`, `WAN_API_KEY`, `WAN_API_BASE_URL` vào `.env.example` và `scripts/setup_env.py`.
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/drivers/tests/test_cloud_clients.py`, `pipeline/tests/test_cloud_render_executor.py`, `studio/tests/test_server.py`, và `scripts/tests/test_setup_env.py`.
+
 ### v2.9.0 — Smart Audio Mixing (Auto-Ducking & NLE Volume Keyframing) (2026-12-07, VERSION 2.9.0)
 
 #### Added & Changed

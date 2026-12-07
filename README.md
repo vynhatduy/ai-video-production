@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.0.0 — Cloud AI Video Engine: Native API Integration (2026-12-07)
+
+- **Cloud API Clients (`generation-adapter/drivers/cloud_clients.py`):** Triển khai `KlingAPIClient` và `WanAPIClient` (`requests`) hỗ trợ `submit_task`, `poll_task_status` (`queued`/`running`/`completed`/`failed` + `%` + `video_url`), `download_video` (chunk stream), xử lý HTTP 401 và retry khi timeout.
+- **Parallel Cloud Render (`pipeline/render_executor.py`):** Bổ sung `engine="cloud_kling"` / `"cloud_wan"` và `execute_cloud_render` chạy đa luồng qua `ThreadPoolExecutor` cho toàn bộ shot trong `sequence-manifest.json`.
+- **Web Studio & Environment (`studio/server.py`, `studio/static/index.html`, `scripts/setup_env.py`, `.env.example`):** Thêm dropdown chọn Render Engine (`Local ComfyUI` / `Cloud Kling` / `Cloud Wan`), trả HTTP 400 nếu thiếu `KLING_API_KEY`/`WAN_API_KEY`, báo cáo tiến trình từng shot trên `/api/render-status`, và tự động mux FFmpeg sau khi tải `.mp4`.
+
 ## v2.9.0 — Smart Audio Mixing: Auto-Ducking & NLE Volume Keyframing (2026-12-07)
 
 - **Audio Mix Config (`sequence-state.schema.json`, `pipeline/state_manager.py`):** Bổ sung `global_locks.audio_mix_settings` (`enable_auto_ducking`, `ducking_attenuation_db: -12.0`, `ducking_attack_sec: 0.2`, `ducking_release_sec: 0.5`) khởi tạo mặc định khi build state.

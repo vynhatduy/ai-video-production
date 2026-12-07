@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/cloud-api-video-engine`
+
+Task hiện tại (v3.0.0): Triển khai Cloud AI Video Engine (Native API Integration): xây dựng `KlingAPIClient` và `WanAPIClient` (`generation-adapter/drivers/cloud_clients.py`) với `submit_task`, `poll_task_status`, `download_video` (chunk stream), HTTP 401 & timeout retry; nâng cấp `pipeline/render_executor.py` với `engine="cloud_kling"` / `"cloud_wan"` dùng `ThreadPoolExecutor` submit/poll/download song song; thêm dropdown chọn engine và báo cáo tiến trình từng shot trong `studio/server.py` & `studio/static/index.html` (trả HTTP 400 khi thiếu API key); cập nhật `KLING_API_KEY` & `WAN_API_KEY` trong `scripts/setup_env.py` & `.env.example`; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/smart-audio-mixing-ducking`
 
 Task hiện tại (v2.9.0): Triển khai Smart Audio Mixing (Auto-Ducking & NLE Volume Keyframing): bổ sung `global_locks.audio_mix_settings` vào `sequence-state.schema.json` và `state_manager.py`; tự động sinh 4 `<keyframe>` (`Audio Levels`) trên track BGM khi giao cắt TTS trong `pipeline/nle_exporter.py`; tích hợp filter `sidechaincompress` + `amix` trong `pipeline/ffmpeg_local_renderer.py` mà vẫn bảo toàn `xfade`/`eq`/`subtitles`; viết TDD tests.
