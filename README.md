@@ -186,3 +186,11 @@ Cloud pipeline + dựng cục bộ FFmpeg + Scene Composer + ComfyUI export chun
 ## Quy tắc làm việc
 
 - Xem `CLAUDE.md` (git branch `muse/<ten-viec>`, TDD, không push) và `TASK.md` (task hiện tại).
+
+## Phase 8 — Natural Prompt to Audited Script Compiler (v1.10.0)
+
+- `prompt-library/natural_parser.py`: `parse_natural_prompt(prompt)` trích xuất `theme`, chuỗi hành động (`sit_to_stand`, `walk_segment`, `reach_and_grasp`), `character_id` và `props` từ prompt tiếng Việt/Anh.
+- `prompt-library/script_generator.py`: `generate_script_from_prompt(prompt, output_script_path)` sinh `scene-script.json` chuẩn schema với tọa độ nội suy nối tiếp `A -> B -> C`.
+- Unified CLI subcommand thứ 16 `generate`:
+  `python3 cli.py generate "Một người đứng dậy, đi tới bàn và cầm cốc, phong cách cinematic" --output-dir composer/output/SCENE_050 --auto-run`
+  tự động chạy `Generate -> Compose -> Audit -> Blueprint -> Audio -> Preview -> ComfyUI Export -> FFmpeg Mux` ra `.mp4` có âm thanh.
