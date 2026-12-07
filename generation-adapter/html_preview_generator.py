@@ -143,6 +143,22 @@ def _color_grade_css(color_grade: dict | None) -> str:
     return " ".join(parts)
 
 
+def _load_subtitles(manifest_dir: Path) -> list[dict]:
+    state_path = manifest_dir / "sequence-state.json"
+    if not state_path.is_file():
+        return []
+    try:
+        st = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    srt_mod_path = Path(__file__).resolve().parents[1] / "pipeline" / "srt_generator.py"
+    spec = importlib.util.spec_from_file_location("srt_generator", srt_mod_path)
+    srt_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(srt_mod)
+    subs = srt_mod.extract_subtitles_from_state(st)
+    return [{"start": s["start"], "end": s["end"], "text": s["text"]} for s in subs]
+
+
 def build_payload(manifest_path: Path, video_dir: str = "video", manifest_display: str | None = None) -> dict:
     m_path = Path(manifest_path)
     timeline = _load_timeline().build_timeline(m_path)
@@ -163,6 +179,7 @@ def build_payload(manifest_path: Path, video_dir: str = "video", manifest_displa
     timeline["b_roll_shots"] = _load_b_roll_shots(m_path.parent)
     timeline["color_grade"] = color_grade
     timeline["color_grade_css"] = _color_grade_css(color_grade)
+    timeline["subtitles"] = _load_subtitles(m_path.parent)
     return timeline
 
 
@@ -225,6 +242,8 @@ main{display:grid;grid-template-columns:minmax(320px,1.4fr) minmax(300px,1fr);ga
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .card h2{font-size:13px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
 canvas{width:100%;height:auto;background:#0b0f14;border-radius:6px;display:block;filter:__CANVAS_FILTER__}
+.canvas-stage{position:relative}
+.subtitle-overlay{position:absolute;left:5%;right:5%;bottom:18px;text-align:center;pointer-events:none;z-index:3;font-size:18px;font-weight:700;line-height:1.35;color:#fff;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 6px rgba(0,0,0,0.92);white-space:pre-line;display:none}
 .transition-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#3a2459;border:1px solid #a371f7;color:#e9d8fd;font-size:10px;font-weight:600}
 .jl-badge{display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;background:#1f3a5f;border:1px solid #58a6ff;color:#cfe8ff;font-size:10px}
 .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
@@ -267,7 +286,10 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
 <section>
 <div class="card">
 <h2>Mặt bằng nhìn từ trên xuống</h2>
+<div class="canvas-stage">
 <canvas id="plan" width="900" height="560" aria-label="Mặt bằng 2D của chuỗi shot"></canvas>
+<div id="subtitle-overlay" class="subtitle-overlay" aria-live="polite"></div>
+</div>
 <div class="legend" id="legend"></div>
 <div class="legend" id="editorial-badges">__EDITORIAL_BADGES__</div>
 <div class="track-lane-label">Video Track 2 (B-Roll)</div>
@@ -501,6 +523,17 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
       v.appendChild(row);
     });
     draw(f);
+    var subEl = $("subtitle-overlay");
+    if (subEl) {
+      var activeSubs = (D.subtitles || []).filter(function (s) { return f.t >= s.start && f.t <= s.end; });
+      if (activeSubs.length) {
+        subEl.textContent = activeSubs.map(function (s) { return s.text; }).join("\n");
+        subEl.style.display = "block";
+      } else {
+        subEl.textContent = "";
+        subEl.style.display = "none";
+      }
+    }
     var v2Lane = $("v2-lane");
     if (v2Lane) {
       var v2Blocks = v2Lane.querySelectorAll(".v2-clip");

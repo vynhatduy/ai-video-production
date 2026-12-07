@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/subtitles-dynamic-typography`
+
+Task hiện tại (v2.8.0): Triển khai Subtitles Engine & Dynamic Typography: xây dựng `pipeline/srt_generator.py` xuất `sequence-subtitles.srt` từ `tracks.audio_timeline` (`tts_text`); nhúng `subtitles` JSON + lớp `#subtitle-overlay` vào `html_preview_generator.py` & `studio/static/index.html`; nối filter `subtitles=...` (escape đường dẫn an toàn) sau `xfade`/`eq`/`colorbalance` trong `ffmpeg_local_renderer.py`; thêm subcommand thứ 19 `cli.py export-srt` và tích hợp vào `cli.py run`; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/editorial-transitions-color-grading`
 
 Task hiện tại (v2.7.0): Triển khai Smart Editorial Transitions (J/L-Cuts, Cross-Dissolve) & Theme Color Grading: mở rộng schema `transition`, J/L-Cut (`j_cut_lead_sec`/`l_cut_trail_sec`) và `color_grade` cho 4 Prompt Pack; xuất `<transitionitem>` và audio J/L-Cut trong `nle_exporter.py`; áp dụng `eq`/`colorbalance`/`xfade` trong `ffmpeg_local_renderer.py`; hiển thị badge & CSS filter trên `html_preview_generator.py` và `studio/static/index.html`; viết TDD tests.

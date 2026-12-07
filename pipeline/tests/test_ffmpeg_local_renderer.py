@@ -404,6 +404,85 @@ class EditorialFiltersTests(Base):
         self.assertIn("colorbalance=rs=0.08:bs=-0.08", joined)
         self.assertNotIn("-c copy", " ".join(fake.calls[-1]))
 
+    def test_escape_ffmpeg_filter_path_and_subtitles_in_concat_cmd(self):
+        escaped = rend.escape_ffmpeg_filter_path(pathlib.Path("/tmp/a:b/sub's[1],test;2.srt"))
+        self.assertEqual(escaped, r"/tmp/a\\:b/sub\\\'s\[1\]\,test\;2.srt")
+
+        # Without xfade or color_grade, srt_path triggers -vf subtitles=...
+        cmd_sub_only = rend.build_editorial_concat_cmd(
+            "ffmpeg",
+            [pathlib.Path("s1.mp4"), pathlib.Path("s2.mp4")],
+            [{"shot_id": "S1", "duration_sec": 1.0}, {"shot_id": "S2", "duration_sec": 1.0}],
+            pathlib.Path("out.mp4"),
+            24,
+            concat_txt=pathlib.Path("concat.txt"),
+            mode="copy",
+            srt_path=pathlib.Path("/tmp/dir:1/sequence-subtitles.srt"),
+        )
+        self.assertIn("-vf", cmd_sub_only)
+        vf_val = cmd_sub_only[cmd_sub_only.index("-vf") + 1]
+        self.assertEqual(vf_val, r"subtitles=/tmp/dir\\:1/sequence-subtitles.srt")
+        self.assertNotIn("-c", cmd_sub_only)
+
+    def test_render_burns_in_subtitles_after_xfade_and_color_grade(self):
+        (self.manifest.parent / "sequence-state.json").write_text(json.dumps({
+            "schema_version": "1.0",
+            "sequence_id": "SCENE_TEST",
+            "fps": 10,
+            "total_frames": 15,
+            "total_duration_sec": 1.5,
+            "global_locks": {
+                "characters": [],
+                "environment_id": None,
+                "lighting_preset": None,
+                "color_grade": {"contrast": 1.1, "saturation": 1.0, "warmth": 0.0},
+            },
+            "tracks": {
+                "shots": [
+                    {
+                        "shot_id": "SEQ_TEST_SHOT_001",
+                        "order": 1,
+                        "start_frame": 0,
+                        "end_frame": 10,
+                        "start_sec": 0.0,
+                        "end_sec": 1.0,
+                        "transition": {"type": "cross_dissolve", "duration_sec": 0.2},
+                        "blueprint_ref": "s1.json",
+                        "blueprint": {},
+                    },
+                    {
+                        "shot_id": "SEQ_TEST_SHOT_002",
+                        "order": 2,
+                        "start_frame": 10,
+                        "end_frame": 15,
+                        "start_sec": 1.0,
+                        "end_sec": 1.5,
+                        "transition": {"type": "cut", "duration_sec": 0.0},
+                        "blueprint_ref": "s2.json",
+                        "blueprint": {},
+                    },
+                ],
+                "handoffs": [],
+                "audio_timeline": [],
+            },
+            "audit_status": {"overall_status": "PASS", "errors": 0, "warnings": 0, "state_hash": "0" * 64},
+        }), encoding="utf-8")
+        srt_file = self.manifest.parent / "sequence-subtitles.srt"
+        srt_file.write_text("1\n00:00:00,000 --> 00:00:01,000\nHello world\n", encoding="utf-8")
+
+        rend.approve(self.manifest)
+        fake = FakeFfmpeg()
+        report = rend.render(self.manifest, self.out, runner=fake, which=which_both)
+        self.assertEqual(report["status"], "rendered")
+        concat_cmds = [c for c in fake.calls if "final-sequence.mp4" in " ".join(c) and "ffprobe" not in c[0]]
+        self.assertTrue(concat_cmds)
+        concat_cmd = " ".join(concat_cmds[-1])
+        self.assertIn("xfade=transition=fade", concat_cmd)
+        self.assertIn("eq=contrast=1.1:saturation=1", concat_cmd)
+        self.assertIn("subtitles=", concat_cmd)
+        # Subtitles must come after eq in the filtergraph
+        self.assertLess(concat_cmd.index("eq=contrast=1.1"), concat_cmd.index("subtitles="))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1530,3 +1530,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Editorial Schemas & Prompt Packs (`composer/schemas/scene-script.schema.json`, `pipeline/schemas/sequence-state.schema.json`, `prompt-library/packs/*.pack.json`):** Supports per-shot `transition` (`cut`, `cross_dissolve`, `fade_black`, `duration_sec`), audio J/L-Cuts (`j_cut_lead_sec`, `l_cut_trail_sec` clamped to `[0, total_duration_sec]`), and per-pack `color_grade` (`lut_name`, `contrast`, `saturation`, `warmth`) propagated into `global_locks.color_grade`.
 - **NLE Exporter (`pipeline/nle_exporter.py`):** Emits FCP7 `<transitionitem>` (`Cross Dissolve`, `center` alignment) between adjacent clips on `cross_dissolve` and preserves J/L-Cut extended `<start>`/`<end>` frames on audio tracks.
 - **FFmpeg Renderer & Preview (`pipeline/ffmpeg_local_renderer.py`, `generation-adapter/html_preview_generator.py`, `studio/static/index.html`):** Applies `eq`/`colorbalance` and `xfade` filters when configured (preserving `-c copy` fast-path otherwise), and renders transition/J/L-Cut badges plus CSS Canvas `filter` in HTML Preview and Web Studio.
+
+---
+
+## Subtitles Engine & Dynamic Typography (`v2.8.0`)
+
+- **SRT Generator (`pipeline/srt_generator.py`):** Filters `tracks.audio_timeline` for `track_type == "tts"` with non-empty `tts_text`, formats SubRip (`HH:MM:SS,mmm`) timestamps with natural line wrapping, and writes `sequence-subtitles.srt`.
+- **HTML Preview & Web Studio (`generation-adapter/html_preview_generator.py`, `studio/static/index.html`):** Embeds `subtitles` JSON (`[{start, end, text}]`) and renders a synchronized `<div id="subtitle-overlay">` typography layer over the Canvas during playback and scrubbing.
+- **FFmpeg Burn-in & CLI (`pipeline/ffmpeg_local_renderer.py`, `cli.py`):** Escapes `.srt` paths safely for libavfilter and appends `subtitles=...` after `xfade` and `eq`/`colorbalance` when `sequence-subtitles.srt` exists; adds the 19th CLI subcommand `export-srt` and integrates SRT generation into `cli.py run`.

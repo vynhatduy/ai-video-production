@@ -543,6 +543,21 @@ def _load_editorial_metadata(manifest_path: Path) -> tuple[dict | None, dict[str
     return color_grade, transitions
 
 
+def escape_ffmpeg_filter_path(path: Path | str) -> str:
+    """Escape special characters in a file path for FFmpeg libavfilter subtitles."""
+    s = str(path).replace("\\", "\\\\").replace(":", "\\\\:").replace("'", "\\\\\\'")
+    for ch in ("[", "]", ",", ";"):
+        s = s.replace(ch, f"\\{ch}")
+    return s
+
+
+def build_subtitle_filter(srt_path: Path | str | None) -> str | None:
+    """Build FFmpeg subtitles filter expression from an .srt file path."""
+    if not srt_path:
+        return None
+    return f"subtitles={escape_ffmpeg_filter_path(srt_path)}"
+
+
 def build_color_grade_filter(color_grade: dict | None) -> str | None:
     """Build FFmpeg eq + colorbalance filter chain from color_grade dict."""
     if not color_grade or not isinstance(color_grade, dict):
@@ -567,10 +582,14 @@ def build_editorial_concat_cmd(
     transitions_by_shot: dict[str, dict] | None = None,
     concat_txt: Path | None = None,
     mode: str = "copy",
+    srt_path: Path | str | None = None,
 ) -> list[str]:
-    """Build FFmpeg concat command with optional xfade transitions and color grading."""
+    """Build FFmpeg concat command with optional xfade, color grading, and subtitles."""
     transitions_by_shot = transitions_by_shot or {}
     cg_filter = build_color_grade_filter(color_grade)
+    sub_filter = build_subtitle_filter(srt_path)
+    post_filters = [f for f in (cg_filter, sub_filter) if f]
+    post_chain = ",".join(post_filters) if post_filters else None
     has_dissolve = len(shot_files) >= 2 and any(
         (transitions_by_shot.get(s["shot_id"]) or {}).get("type") == "cross_dissolve"
         and float((transitions_by_shot.get(s["shot_id"]) or {}).get("duration_sec") or 0.0) > 0
@@ -592,21 +611,21 @@ def build_editorial_concat_cmd(
                 tr_dur = 0.001
             offset = round(max(0.0, offset + dur_s - tr_dur), 4)
             is_last = idx == len(shots) - 2
-            out_label = "[vx]" if (is_last and cg_filter) else ("[vout]" if is_last else f"[v{idx + 1}]")
+            out_label = "[vx]" if (is_last and post_chain) else ("[vout]" if is_last else f"[v{idx + 1}]")
             filter_parts.append(
                 f"{prev_label}[{idx + 1}:v]xfade=transition=fade:duration={tr_dur:g}:offset={offset:g}{out_label}"
             )
             prev_label = out_label
-        if cg_filter:
-            filter_parts.append(f"[vx]{cg_filter}[vout]")
+        if post_chain:
+            filter_parts.append(f"[vx]{post_chain}[vout]")
         cmd += ["-filter_complex", ";".join(filter_parts), "-map", "[vout]",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), str(out_path)]
         return cmd
 
-    if cg_filter:
+    if post_chain:
         return [
             ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-            "-vf", cg_filter, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), str(out_path),
+            "-vf", post_chain, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), str(out_path),
         ]
 
     if mode == "copy":
@@ -764,6 +783,11 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         probes = [_planned(s) for s in timeline["shots"]]
     mode, reasons = decide_concat(probes)
     color_grade, transitions_by_shot = _load_editorial_metadata(manifest_path)
+    srt_file = None
+    for candidate in (manifest_path.parent / "sequence-subtitles.srt", output_dir / "sequence-subtitles.srt"):
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            srt_file = candidate
+            break
     final = output_dir / FINAL_NAME
     concat_out = (output_dir / "silent-sequence.mp4") if master_audio is not None else final
     shot_files = [output_dir / f"{tl.shot_name(s)}.mp4" for s in timeline["shots"]]
@@ -777,6 +801,7 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         transitions_by_shot=transitions_by_shot,
         concat_txt=output_dir / "concat.txt",
         mode=mode,
+        srt_path=srt_file,
     )
     result = runner(cmd, capture_output=True, text=True)
     if result.returncode != 0:
