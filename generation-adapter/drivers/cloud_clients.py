@@ -8,12 +8,26 @@ tasks, polling task status with normalized progress/state, and streaming
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import requests
+
+
+def _load_resilience():
+    res_path = Path(__file__).resolve().parent / "resilience.py"
+    spec = importlib.util.spec_from_file_location("resilience", res_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_RESILIENCE = _load_resilience()
+RetryPolicy = _RESILIENCE.RetryPolicy
+execute_with_retry = _RESILIENCE.execute_with_retry
 
 
 class CloudAPIError(RuntimeError):
@@ -120,6 +134,8 @@ class BaseCloudVideoClient:
         max_retries: int = 3,
         backoff_sec: float = 0.5,
         session: requests.Session | None = None,
+        retry_policy: RetryPolicy | None = None,
+        sleep_fn: Callable[[float], Any] = time.sleep,
     ) -> None:
         raw_base = base_url or os.environ.get(self.ENV_BASE_URL, "") or self.DEFAULT_BASE_URL
         self.base_url = raw_base.rstrip("/")
@@ -127,6 +143,11 @@ class BaseCloudVideoClient:
         self.max_retries = max(1, int(max_retries))
         self.backoff_sec = float(backoff_sec)
         self._session = session or requests.Session()
+        self.retry_policy = retry_policy or RetryPolicy(
+            max_attempts=self.max_retries,
+            base_delay_sec=self.backoff_sec,
+        )
+        self.sleep_fn = sleep_fn
 
     def _headers(self, api_key: str) -> dict[str, str]:
         if not api_key or not str(api_key).strip():
@@ -140,39 +161,37 @@ class BaseCloudVideoClient:
         }
 
     def _request_with_retry(self, method: str, url: str, **kwargs) -> requests.Response:
-        last_exc: Exception | None = None
-        for attempt in range(1, self.max_retries + 1):
-            try:
-                fn = self._session.post if method == "POST" else self._session.get
-                resp = fn(url, timeout=self.timeout_sec, **kwargs)
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
-                last_exc = exc
-                if attempt < self.max_retries:
-                    if self.backoff_sec > 0:
-                        time.sleep(self.backoff_sec * attempt)
-                    continue
-                raise CloudTimeoutError(
-                    f"{self.PROVIDER_NAME} request timed out after {self.max_retries} attempts: {exc}"
-                ) from exc
+        def _do_request() -> requests.Response:
+            fn = self._session.post if method == "POST" else self._session.get
+            return fn(url, timeout=self.timeout_sec, **kwargs)
 
-            if resp.status_code in (401, 403):
-                raise CloudAuthError(
-                    f"{self.PROVIDER_NAME} authentication failed (HTTP {resp.status_code})",
-                    status_code=resp.status_code,
-                )
-            if resp.status_code >= 500 and attempt < self.max_retries:
-                if self.backoff_sec > 0:
-                    time.sleep(self.backoff_sec * attempt)
-                continue
-            if resp.status_code < 200 or resp.status_code >= 300:
-                raise CloudAPIError(
-                    f"{self.PROVIDER_NAME} API error HTTP {resp.status_code}: {resp.text[:200]}",
-                    status_code=resp.status_code,
-                )
-            return resp
-        raise CloudTimeoutError(
-            f"{self.PROVIDER_NAME} request failed: {last_exc}"
-        )
+        try:
+            resp = execute_with_retry(
+                _do_request,
+                policy=self.retry_policy,
+                sleep_fn=self.sleep_fn,
+            )
+        except (
+            requests.exceptions.Timeout,
+            requests.exceptions.ConnectionError,
+            TimeoutError,
+            ConnectionError,
+        ) as exc:
+            raise CloudTimeoutError(
+                f"{self.PROVIDER_NAME} request timed out after {self.retry_policy.max_attempts} attempts: {exc}"
+            ) from exc
+
+        if resp.status_code in (401, 403):
+            raise CloudAuthError(
+                f"{self.PROVIDER_NAME} authentication failed (HTTP {resp.status_code})",
+                status_code=resp.status_code,
+            )
+        if resp.status_code < 200 or resp.status_code >= 300:
+            raise CloudAPIError(
+                f"{self.PROVIDER_NAME} API error HTTP {resp.status_code}: {resp.text[:200]}",
+                status_code=resp.status_code,
+            )
+        return resp
 
     def submit_task(self, payload_dict: dict, api_key: str) -> str:
         """Submit a video generation job via POST and return the vendor task_id."""

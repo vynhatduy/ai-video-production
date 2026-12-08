@@ -141,6 +141,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="tiep tuc tu render-checkpoint.json, bo qua shot da hoan tat")
     r.add_argument("--clear-checkpoint", action="store_true",
                    help="xoa render-checkpoint.json truoc khi render")
+    r.add_argument("--fallback-engine", default="none",
+                   choices=["cloud_kling", "cloud_wan", "none"],
+                   help="engine du phong cho tung shot khi engine chinh loi/QA FAIL (mac dinh: none)")
 
     p = sub.add_parser("preview", help="sinh sequence-preview.html tu sequence-manifest.json")
     p.add_argument("manifest")
@@ -195,6 +198,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="tiep tuc tu render-checkpoint.json, bo qua shot da hoan tat")
     rn.add_argument("--clear-checkpoint", action="store_true",
                     help="xoa render-checkpoint.json truoc khi chay")
+    rn.add_argument("--fallback-engine", default="none",
+                    choices=["cloud_kling", "cloud_wan", "none"],
+                    help="engine du phong cho tung shot khi engine chinh loi/QA FAIL (mac dinh: none)")
 
     pp = sub.add_parser("prompt-pack", help="quan ly va khoi tao theme prompt packs (prompt-library)")
     pp_sub = pp.add_subparsers(dest="prompt_pack_command")
@@ -990,12 +996,14 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             for cp_dir in {out.parent, manifest.parent / "video"}:
                 cp_mod.CheckpointManager(cp_dir / cp_mod.DEFAULT_CHECKPOINT_NAME).clear()
         try:
+            fb_engine = None if args.fallback_engine == "none" else args.fallback_engine
             report = ex.execute(manifest, model,
                                 mode="live" if args.live else "dry-run",
                                 output_path=out,
                                 seconds_per_frame=args.seconds_per_frame,
                                 max_budget_usd=args.max_budget_usd,
-                                resume=args.resume)
+                                resume=args.resume,
+                                fallback_engine=fb_engine)
         except ex.ConfigurationError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2

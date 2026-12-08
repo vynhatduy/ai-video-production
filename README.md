@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.8.0 — Smart Cloud Failover & Adaptive Rate-Limit Resilience (2026-12-08)
+
+- **Adaptive Backoff & Retry Policy (`generation-adapter/drivers/resilience.py`, `cloud_clients.py`):** `RetryPolicy` và `execute_with_retry` xử lý HTTP `429/500/502/503/504` và timeout/connection error bằng exponential backoff, ưu tiên header `Retry-After` (có trần `max_delay_sec`), đồng thời fail-fast với `400/401/403/404`.
+- **Per-Shot Cloud Failover (`pipeline/render_executor.py`, `pipeline/render_checkpoint.py`):** Tham số `fallback_engine` tự động chuyển shot lỗi hoặc `Vision QA FAIL` sang engine dự phòng (nếu `Budget Guard` còn đủ ngân sách), bảo toàn `init_image_path` trong chuỗi `continuous` và ghi nhận `engine_used`, `fallback_triggered`, `fallback_reason` vào `render-report.json` & `render-checkpoint.json`.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`):** Cờ `--fallback-engine` cho `render`/`run`, tham số `fallback_engine` trong `POST /api/render`, dropdown **Fallback Engine** và badge `⚠️ Fallback: <engine>` trên Web Studio.
+
 ## v3.7.0 — Resumable Render Checkpoints & Smart Artifact Cache (2026-12-08)
 
 - **Checkpoint Manager (`pipeline/render_checkpoint.py`):** Quản lý `render-checkpoint.json` bằng ghi file atomic (`tempfile` + `os.replace`) và `threading.Lock`; cung cấp `compute_payload_hash`, `record_shot`, `can_reuse_shot` (xác thực trạng thái `COMPLETED`/`PASS`, khớp `payload_hash` và SHA-256 của file video trên đĩa), và `clear()`.

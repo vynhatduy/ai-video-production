@@ -620,6 +620,52 @@ class TestStudioServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_api_render_accepts_and_validates_fallback_engine(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            out_mp4 = pathlib.Path(tmp) / "out.mp4"
+            observed_fallbacks = []
+
+            def fake_runner(session_obj, job_id, update_cb):
+                observed_fallbacks.append(session_obj.render_jobs[job_id].get("fallback_engine"))
+                out_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+                return out_mp4
+
+            server = srv_mod.create_studio_server(
+                state_path, port=0, render_runner=fake_runner
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn("fallback-engine", html)
+                self.assertIn("Fallback:", html)
+
+                with mock.patch.dict(os.environ, {"KLING_API_KEY": "k", "WAN_API_KEY": "w"}):
+                    code_ok, res_ok = _http_json(
+                        f"{base}/api/render",
+                        method="POST",
+                        payload={"engine": "cloud_kling", "fallback_engine": "cloud_wan"},
+                    )
+                    self.assertEqual(code_ok, 202)
+                    self.assertEqual(res_ok.get("fallback_engine"), "cloud_wan")
+
+                    code_bad, _ = _http_json(
+                        f"{base}/api/render",
+                        method="POST",
+                        payload={"engine": "cloud_kling", "fallback_engine": "bad_engine"},
+                    )
+                    self.assertEqual(code_bad, 400)
+                time.sleep(0.1)
+                self.assertEqual(observed_fallbacks, ["cloud_wan"])
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

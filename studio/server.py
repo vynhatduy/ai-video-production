@@ -177,6 +177,7 @@ class StudioSession:
             with self._lock:
                 max_budget_usd = self.render_jobs.get(job_id, {}).get("max_budget_usd")
                 resume = bool(self.render_jobs.get(job_id, {}).get("resume", False))
+                fallback_engine = self.render_jobs.get(job_id, {}).get("fallback_engine")
             report = render_exec.execute_cloud_render(
                 manifest_path,
                 engine=engine,
@@ -185,6 +186,7 @@ class StudioSession:
                 lip_sync=lip_sync,
                 max_budget_usd=max_budget_usd,
                 resume=resume,
+                fallback_engine=fallback_engine,
             )
             update_cb(
                 shots_progress=report.get("shots", []),
@@ -398,9 +400,17 @@ class StudioSession:
         lip_sync: bool = False,
         max_budget_usd: float | None = None,
         resume: bool = False,
+        fallback_engine: str | None = None,
     ) -> dict:
         if engine not in SUPPORTED_ENGINES:
             raise ValueError(f"Render engine không hợp lệ: {engine!r}")
+        norm_fallback = (
+            None
+            if fallback_engine is None or str(fallback_engine).strip().lower() in ("", "none")
+            else str(fallback_engine).strip()
+        )
+        if norm_fallback is not None and norm_fallback not in CLOUD_ENGINES:
+            raise ValueError(f"Fallback engine không hợp lệ: {fallback_engine!r}")
         if engine in CLOUD_ENGINES:
             _, env_key = CLOUD_ENGINES[engine]
             if not os.environ.get(env_key, "").strip():
@@ -412,6 +422,7 @@ class StudioSession:
             job = {
                 "job_id": job_id,
                 "engine": engine,
+                "fallback_engine": norm_fallback,
                 "lip_sync": bool(lip_sync),
                 "max_budget_usd": max_budget_usd,
                 "resume": bool(resume),
@@ -467,6 +478,7 @@ class StudioSession:
             "job_id": job_id,
             "status": "queued",
             "engine": engine,
+            "fallback_engine": norm_fallback,
             "lip_sync": bool(lip_sync),
             "resume": bool(resume),
             "max_budget_usd": max_budget_usd,
@@ -726,6 +738,7 @@ def _make_handler(session: StudioSession, static_root: Path):
 
             if path == "/api/render":
                 engine = body.get("engine", "local_comfyui") if isinstance(body, dict) else "local_comfyui"
+                fallback_engine = body.get("fallback_engine") if isinstance(body, dict) else None
                 lip_sync = bool(body.get("lip_sync", False)) if isinstance(body, dict) else False
                 resume = bool(body.get("resume", False)) if isinstance(body, dict) else False
                 raw_budget = body.get("max_budget_usd") if isinstance(body, dict) else None
@@ -742,6 +755,7 @@ def _make_handler(session: StudioSession, static_root: Path):
                         lip_sync=lip_sync,
                         max_budget_usd=max_budget_usd,
                         resume=resume,
+                        fallback_engine=fallback_engine,
                     )
                     self._send_json(HTTPStatus.ACCEPTED, res)
                 except ValueError as exc:

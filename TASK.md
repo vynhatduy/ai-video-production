@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/cloud-failover-resilience`
+
+Task hiện tại (v3.8.0): Triển khai Smart Cloud Failover & Adaptive Rate-Limit Resilience: xây dựng `generation-adapter/drivers/resilience.py` (`RetryPolicy` + `execute_with_retry` exponential backoff, tôn trọng `Retry-After`, fail-fast 400/401/403/404) và tích hợp vào `KlingAPIClient`/`WanAPIClient`; tích hợp `fallback_engine` cấp từng shot vào `pipeline/render_executor.py` & `pipeline/render_checkpoint.py` (failover khi hết retry HTTP/timeout hoặc Vision QA `FAIL`, kiểm tra `Budget Guard`, bảo toàn `init_image_path` chuỗi `continuous`, ghi `engine_used`/`fallback_triggered`/`fallback_reason`); bổ sung `--fallback-engine` cho `cli.py render`/`run`, `fallback_engine` trong `POST /api/render`, dropdown **Fallback Engine** & badge `⚠️ Fallback: <engine>` trên Web Studio; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/resumable-render-checkpoints`
 
 Task hiện tại (v3.7.0): Triển khai Resumable Render Checkpoints & Smart Artifact Cache (`--resume`): xây dựng `pipeline/render_checkpoint.py` (`CheckpointManager` ghi atomic vào `render-checkpoint.json`, `compute_payload_hash`, `record_shot`, `can_reuse_shot`, `clear`); tích hợp `resume: bool = False` vào `pipeline/render_executor.py` (ghi checkpoint sau mỗi shot hoàn tất/lỗi/`BUDGET_EXCEEDED`, bỏ qua `submit_task` với `$0` chi phí và `resumed_from_checkpoint: true` khi hợp lệ, khôi phục/trích xuất lại `last_frame_info` cho chuỗi `continuous`, vô hiệu hóa cache khi payload đổi); bổ sung `--resume` & `--clear-checkpoint` cho `cli.py render`/`run`, `GET /api/checkpoint` + `resume` trong `POST /api/render` + checkbox **Resume Checkpoint** trên Web Studio (`studio/server.py`, `studio/static/index.html`); viết TDD tests.

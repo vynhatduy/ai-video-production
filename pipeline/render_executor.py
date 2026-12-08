@@ -1176,12 +1176,26 @@ def execute_cloud_render(
     lipsync_api_key: str | None = None,
     max_budget_usd: float | None = None,
     resume: bool = False,
+    fallback_engine: str | None = None,
+    fallback_client=None,
+    fallback_api_key: str | None = None,
 ) -> dict:
     """Execute parallel cloud video rendering (submit, poll, download, Vision QA) for all shots."""
     if engine not in CLOUD_ENGINE_CONFIG:
         raise RenderError(
             f"engine must be one of {tuple(CLOUD_ENGINE_CONFIG)}, got {engine!r}"
         )
+    norm_fallback = (
+        None
+        if fallback_engine is None or str(fallback_engine).strip().lower() in ("", "none")
+        else str(fallback_engine).strip()
+    )
+    if norm_fallback is not None and norm_fallback not in CLOUD_ENGINE_CONFIG:
+        raise RenderError(
+            f"fallback_engine must be one of {tuple(CLOUD_ENGINE_CONFIG)} or 'none', got {fallback_engine!r}"
+        )
+    if norm_fallback == engine:
+        norm_fallback = None
     cfg = CLOUD_ENGINE_CONFIG[engine]
     model = cfg["model"]
     env_key = cfg["env_key"]
@@ -1284,6 +1298,9 @@ def execute_cloud_render(
             "visual_handoff_applied": False,
             "init_image_path": None,
             "resumed_from_checkpoint": False,
+            "engine_used": engine,
+            "fallback_triggered": False,
+            "fallback_reason": None,
             "error": None,
         }
         for i, s in enumerate(shots)
@@ -1328,6 +1345,8 @@ def execute_cloud_render(
                 shots_state[idx]["local_video_path"] = cp_entry["video_path"]
                 shots_state[idx]["qa_status"] = cp_entry.get("qa_status")
                 shots_state[idx]["resumed_from_checkpoint"] = True
+                shots_state[idx]["engine_used"] = cp_entry.get("engine_used") or engine
+                shots_state[idx]["fallback_triggered"] = bool(cp_entry.get("fallback_triggered", False))
             _emit("checkpoint_resumed")
             return shots_state[idx]
 
@@ -1336,128 +1355,219 @@ def execute_cloud_render(
         )
         local_file = out_dir / f"{shot_id}.mp4"
         shot_duration = float(shot.get("duration_sec") or 0.0)
-        shot_video_cost = round(shot_duration * pricing[f"{model}_per_sec"], 6)
         qa_cost = round(pricing["vision_qa_per_shot"], 6)
         lipsync_cost = round(shot_duration * pricing["lipsync_per_sec"], 6)
         shot_spent_usd = 0.0
 
-        for attempt in range(allowed_retries + 1):
-            if not _try_reserve_budget(shot_video_cost):
-                return _halt_shot_for_budget(idx, shot_video_cost, shot_spent_usd=shot_spent_usd)
-            shot_spent_usd = round(shot_spent_usd + shot_video_cost, 6)
-
-            task_id = client.submit_task(request_payload, resolved_key)
-            with state_lock:
-                shots_state[idx]["task_id"] = task_id
-                shots_state[idx]["status"] = "queued"
-                if "seed" in request_payload:
-                    shots_state[idx]["seed"] = request_payload["seed"]
-            _emit("cloud_submit")
-
-            video_url = None
-            for _ in range(max_poll_attempts):
-                poll_res = client.poll_task_status(task_id, resolved_key)
-                status = poll_res.get("status", "running")
-                pct = int(poll_res.get("progress", 0))
-                with state_lock:
-                    shots_state[idx]["status"] = status
-                    shots_state[idx]["progress"] = pct
-                    if poll_res.get("video_url"):
-                        shots_state[idx]["video_url"] = poll_res["video_url"]
-                    if poll_res.get("error"):
-                        shots_state[idx]["error"] = poll_res["error"]
-                _emit("cloud_poll")
-                if status == "completed":
-                    video_url = poll_res.get("video_url")
-                    break
-                if status == "failed":
-                    raise RenderError(
-                        f"{shot_id}: cloud render failed: {poll_res.get('error') or 'unknown error'}"
-                    )
-                if poll_interval > 0:
-                    time.sleep(poll_interval)
+        def _build_fallback_payload(fb_model: str) -> dict:
+            fb_raw = req_paths.get(fb_model)
+            fb_path = _resolve_manifest_path(fb_raw, manifest_dir)
+            if fb_path and fb_path.is_file():
+                fb_payload = _read_json_file(str(fb_path))
+                val_errs = VALIDATORS[fb_model](fb_payload)
+                if val_errs:
+                    raise RenderError(f"{shot_id}: {fb_model} fallback request invalid: {'; '.join(val_errs)}")
             else:
-                raise RenderError(f"{shot_id}: cloud render timed out after {max_poll_attempts} polls")
-
-            if not video_url:
-                raise RenderError(f"{shot_id}: completed without video_url")
-
+                fb_payload = dict(request_payload)
+                fb_payload["model"] = fb_model
             with state_lock:
-                shots_state[idx]["status"] = "downloading"
-            _emit("cloud_download")
-
-            client.download_video(video_url, local_file)
-
-            if evaluator is None:
-                with state_lock:
-                    shots_state[idx]["status"] = "completed"
-                    shots_state[idx]["progress"] = 100
-                    shots_state[idx]["local_video_path"] = str(local_file)
-                    shots_state[idx]["qa_status"] = "SKIPPED"
-                    shots_state[idx]["qa_reason"] = "LLM_API_KEY not configured"
-                _emit("cloud_download")
-                break
-
-            with state_lock:
-                shots_state[idx]["status"] = "qa_checking"
-                shots_state[idx]["local_video_path"] = str(local_file)
-            _emit("qa_checking")
-
-            if not _try_reserve_budget(qa_cost):
-                return _halt_shot_for_budget(idx, qa_cost, shot_spent_usd=shot_spent_usd)
-            shot_spent_usd = round(shot_spent_usd + qa_cost, 6)
-
-            qa_res = evaluator.evaluate(
-                local_file,
-                physics_negative_constraints=constraints,
-                visual_prompt=visual_prompt,
-                shot_id=shot_id,
+                tracked_init = shots_state[idx].get("init_image_path")
+            preserved_init = (
+                tracked_init
+                or request_payload.get("init_image")
+                or request_payload.get("image")
+                or request_payload.get("reference_image")
+                or (request_payload.get("visual_handoff") or {}).get("init_image_path")
             )
-            qa_status = str(qa_res.get("status", "FAIL")).upper()
-            qa_reason = str(qa_res.get("reason") or "")
-            qa_conf = qa_res.get("confidence")
+            if preserved_init:
+                fb_payload["image"] = str(preserved_init)
+                fb_payload["init_image"] = str(preserved_init)
+                fb_payload["reference_image"] = str(preserved_init)
+            if isinstance(request_payload.get("visual_handoff"), dict):
+                fb_payload["visual_handoff"] = dict(request_payload["visual_handoff"])
+            elif preserved_init and "visual_handoff" not in fb_payload:
+                fb_payload["visual_handoff"] = {"init_image_path": str(preserved_init)}
+            return fb_payload
 
-            if qa_status == "PASS":
-                with state_lock:
-                    shots_state[idx]["status"] = "completed"
-                    shots_state[idx]["progress"] = 100
-                    shots_state[idx]["local_video_path"] = str(local_file)
-                    shots_state[idx]["qa_status"] = "PASS"
-                    shots_state[idx]["qa_reason"] = qa_reason
-                    shots_state[idx]["qa_confidence"] = qa_conf
-                _emit("qa_pass")
-                break
+        def _run_engine_attempts(
+            active_model: str,
+            active_client,
+            active_key: str,
+            active_payload: dict,
+        ) -> str:
+            nonlocal shot_spent_usd
+            active_video_cost = round(shot_duration * pricing[f"{active_model}_per_sec"], 6)
 
-            if attempt < allowed_retries:
-                if local_file.is_file():
-                    local_file.unlink()
-                new_seed = random.randint(1, 2_147_483_647)
-                request_payload["seed"] = new_seed
-                if rp_path is not None and rp_path.is_file():
-                    rp_data = _read_json_file(str(rp_path))
-                    rp_data["seed"] = new_seed
-                    _write_json(rp_path, rp_data)
+            for attempt in range(allowed_retries + 1):
+                if not _try_reserve_budget(active_video_cost):
+                    _halt_shot_for_budget(idx, active_video_cost, shot_spent_usd=shot_spent_usd)
+                    return "BUDGET_EXCEEDED"
+                shot_spent_usd = round(shot_spent_usd + active_video_cost, 6)
+
+                task_id = active_client.submit_task(active_payload, active_key)
                 with state_lock:
-                    shots_state[idx]["status"] = "qa_retrying"
-                    shots_state[idx]["progress"] = 0
-                    shots_state[idx]["local_video_path"] = None
-                    shots_state[idx]["qa_status"] = "FAIL"
-                    shots_state[idx]["qa_reason"] = qa_reason
-                    shots_state[idx]["qa_confidence"] = qa_conf
-                    shots_state[idx]["qa_retries"] = attempt + 1
-                    shots_state[idx]["seed"] = new_seed
-                _emit("qa_retry")
-            else:
+                    shots_state[idx]["task_id"] = task_id
+                    shots_state[idx]["status"] = "queued"
+                    if "seed" in active_payload:
+                        shots_state[idx]["seed"] = active_payload["seed"]
+                _emit("cloud_submit")
+
+                video_url = None
+                for _ in range(max_poll_attempts):
+                    poll_res = active_client.poll_task_status(task_id, active_key)
+                    status = poll_res.get("status", "running")
+                    pct = int(poll_res.get("progress", 0))
+                    with state_lock:
+                        shots_state[idx]["status"] = status
+                        shots_state[idx]["progress"] = pct
+                        if poll_res.get("video_url"):
+                            shots_state[idx]["video_url"] = poll_res["video_url"]
+                        if poll_res.get("error"):
+                            shots_state[idx]["error"] = poll_res["error"]
+                    _emit("cloud_poll")
+                    if status == "completed":
+                        video_url = poll_res.get("video_url")
+                        break
+                    if status == "failed":
+                        raise RenderError(
+                            f"{shot_id}: cloud render failed: {poll_res.get('error') or 'unknown error'}"
+                        )
+                    if poll_interval > 0:
+                        time.sleep(poll_interval)
+                else:
+                    raise RenderError(f"{shot_id}: cloud render timed out after {max_poll_attempts} polls")
+
+                if not video_url:
+                    raise RenderError(f"{shot_id}: completed without video_url")
+
                 with state_lock:
-                    shots_state[idx]["status"] = "completed"
-                    shots_state[idx]["progress"] = 100
+                    shots_state[idx]["status"] = "downloading"
+                _emit("cloud_download")
+
+                active_client.download_video(video_url, local_file)
+
+                if evaluator is None:
+                    with state_lock:
+                        shots_state[idx]["status"] = "completed"
+                        shots_state[idx]["progress"] = 100
+                        shots_state[idx]["local_video_path"] = str(local_file)
+                        shots_state[idx]["qa_status"] = "SKIPPED"
+                        shots_state[idx]["qa_reason"] = "LLM_API_KEY not configured"
+                    _emit("cloud_download")
+                    return "COMPLETED"
+
+                with state_lock:
+                    shots_state[idx]["status"] = "qa_checking"
                     shots_state[idx]["local_video_path"] = str(local_file)
-                    shots_state[idx]["qa_status"] = "FAIL"
-                    shots_state[idx]["qa_reason"] = qa_reason
-                    shots_state[idx]["qa_confidence"] = qa_conf
-                    shots_state[idx]["qa_retries"] = allowed_retries
-                _emit("qa_fail")
-                break
+                _emit("qa_checking")
+
+                if not _try_reserve_budget(qa_cost):
+                    _halt_shot_for_budget(idx, qa_cost, shot_spent_usd=shot_spent_usd)
+                    return "BUDGET_EXCEEDED"
+                shot_spent_usd = round(shot_spent_usd + qa_cost, 6)
+
+                qa_res = evaluator.evaluate(
+                    local_file,
+                    physics_negative_constraints=constraints,
+                    visual_prompt=visual_prompt,
+                    shot_id=shot_id,
+                )
+                qa_status = str(qa_res.get("status", "FAIL")).upper()
+                qa_reason = str(qa_res.get("reason") or "")
+                qa_conf = qa_res.get("confidence")
+
+                if qa_status == "PASS":
+                    with state_lock:
+                        shots_state[idx]["status"] = "completed"
+                        shots_state[idx]["progress"] = 100
+                        shots_state[idx]["local_video_path"] = str(local_file)
+                        shots_state[idx]["qa_status"] = "PASS"
+                        shots_state[idx]["qa_reason"] = qa_reason
+                        shots_state[idx]["qa_confidence"] = qa_conf
+                    _emit("qa_pass")
+                    return "COMPLETED"
+
+                if attempt < allowed_retries:
+                    if local_file.is_file():
+                        local_file.unlink()
+                    new_seed = random.randint(1, 2_147_483_647)
+                    active_payload["seed"] = new_seed
+                    if rp_path is not None and rp_path.is_file():
+                        rp_data = _read_json_file(str(rp_path))
+                        rp_data["seed"] = new_seed
+                        _write_json(rp_path, rp_data)
+                    with state_lock:
+                        shots_state[idx]["status"] = "qa_retrying"
+                        shots_state[idx]["progress"] = 0
+                        shots_state[idx]["local_video_path"] = None
+                        shots_state[idx]["qa_status"] = "FAIL"
+                        shots_state[idx]["qa_reason"] = qa_reason
+                        shots_state[idx]["qa_confidence"] = qa_conf
+                        shots_state[idx]["qa_retries"] = attempt + 1
+                        shots_state[idx]["seed"] = new_seed
+                    _emit("qa_retry")
+                else:
+                    with state_lock:
+                        shots_state[idx]["status"] = "completed"
+                        shots_state[idx]["progress"] = 100
+                        shots_state[idx]["local_video_path"] = str(local_file)
+                        shots_state[idx]["qa_status"] = "FAIL"
+                        shots_state[idx]["qa_reason"] = qa_reason
+                        shots_state[idx]["qa_confidence"] = qa_conf
+                        shots_state[idx]["qa_retries"] = allowed_retries
+                    _emit("qa_fail")
+                    return "QA_FAIL"
+            return "COMPLETED"
+
+        fallback_reason: str | None = None
+        primary_outcome = "COMPLETED"
+        try:
+            primary_outcome = _run_engine_attempts(model, client, resolved_key, request_payload)
+        except Exception as primary_exc:  # noqa: BLE001
+            if norm_fallback is None:
+                raise
+            fallback_reason = str(primary_exc)
+        else:
+            if primary_outcome == "BUDGET_EXCEEDED":
+                return shots_state[idx]
+            if primary_outcome == "QA_FAIL" and norm_fallback is not None:
+                with state_lock:
+                    qa_r = shots_state[idx].get("qa_reason") or "unknown"
+                fallback_reason = f"Vision QA FAIL after {allowed_retries} retries: {qa_r}"
+
+        if fallback_reason is not None and norm_fallback is not None:
+            fb_cfg = CLOUD_ENGINE_CONFIG[norm_fallback]
+            fb_model = fb_cfg["model"]
+            fb_key = (
+                fallback_api_key
+                if fallback_api_key is not None
+                else os.environ.get(fb_cfg["env_key"], "")
+            ).strip()
+            fb_client = fallback_client
+            if fb_client is None:
+                if not fb_key:
+                    raise ConfigurationError(
+                        f"Thiếu {fb_cfg['env_key']} trong file .env cho fallback engine {norm_fallback}"
+                    )
+                cc_mod = _load_cloud_clients()
+                fb_client = getattr(cc_mod, fb_cfg["client_cls"])()
+
+            fb_payload = _build_fallback_payload(fb_model)
+            if local_file.is_file():
+                local_file.unlink()
+            with state_lock:
+                shots_state[idx]["engine_used"] = norm_fallback
+                shots_state[idx]["fallback_triggered"] = True
+                shots_state[idx]["fallback_reason"] = fallback_reason
+                shots_state[idx]["status"] = "fallback_retrying"
+                shots_state[idx]["progress"] = 0
+                shots_state[idx]["qa_retries"] = 0
+                shots_state[idx]["local_video_path"] = None
+            _emit("cloud_fallback")
+
+            fb_outcome = _run_engine_attempts(fb_model, fb_client, fb_key, fb_payload)
+            if fb_outcome == "BUDGET_EXCEEDED":
+                return shots_state[idx]
 
         if lip_sync and ls_client is not None:
             tts_audio = _find_shot_tts_audio(manifest_dir, shot_id)
@@ -1485,6 +1595,8 @@ def execute_cloud_render(
         with state_lock:
             final_vid = shots_state[idx]["local_video_path"]
             final_qa = shots_state[idx]["qa_status"]
+            final_engine = shots_state[idx]["engine_used"]
+            final_fb = shots_state[idx]["fallback_triggered"]
         cp_mgr.record_shot(
             shot_id=shot_id,
             status="COMPLETED",
@@ -1492,6 +1604,8 @@ def execute_cloud_render(
             video_path=final_vid,
             qa_status=final_qa,
             spent_usd=shot_spent_usd,
+            engine_used=final_engine,
+            fallback_triggered=final_fb,
         )
         return shots_state[idx]
 
@@ -1560,6 +1674,8 @@ def execute_cloud_render(
                                     qa_status=cp_entry.get("qa_status"),
                                     last_frame_info=frame_info,
                                     spent_usd=cp_entry.get("spent_usd", 0.0),
+                                    engine_used=cp_entry.get("engine_used"),
+                                    fallback_triggered=bool(cp_entry.get("fallback_triggered", False)),
                                 )
                         except (RuntimeError, OSError):
                             pending_handoff = None
@@ -1609,6 +1725,7 @@ def execute_cloud_render(
         "executor_version": EXECUTOR_VERSION,
         "mode": "cloud",
         "engine": engine,
+        "fallback_engine": norm_fallback,
         "model": model,
         "manifest_path": str(manifest_path),
         "sequence_id": manifest.get("sequence_id"),
@@ -1647,7 +1764,8 @@ def execute(manifest_path: str | Path, model: str | None = None,
             lipsync_client=None,
             lipsync_api_key: str | None = None,
             max_budget_usd: float | None = None,
-            resume: bool = False) -> dict:
+            resume: bool = False,
+            fallback_engine: str | None = None) -> dict:
     """Execute the manifest's shots for ``model``; return the report.
 
     In dry-run mode no client is needed and no network call is made.
@@ -1672,6 +1790,7 @@ def execute(manifest_path: str | Path, model: str | None = None,
             lipsync_api_key=lipsync_api_key,
             max_budget_usd=max_budget_usd,
             resume=resume,
+            fallback_engine=fallback_engine,
         )
         if output_path is not None:
             _write_json(output_path, report)
