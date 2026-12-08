@@ -42,6 +42,7 @@ FFMPEG_RENDERER_PATH = REPO / "pipeline" / "ffmpeg_local_renderer.py"
 RENDER_EXECUTOR_PATH = REPO / "pipeline" / "render_executor.py"
 RENDER_CHECKPOINT_PATH = REPO / "pipeline" / "render_checkpoint.py"
 COST_ESTIMATOR_PATH = REPO / "pipeline" / "cost_estimator.py"
+DELIVERY_PACKAGER_PATH = REPO / "pipeline" / "delivery_packager.py"
 
 SUPPORTED_ENGINES = ("local_comfyui", "cloud_kling", "cloud_wan")
 CLOUD_ENGINES = {
@@ -64,17 +65,204 @@ class StudioSession:
     """Thread-safe in-memory state + undo/redo snapshots backed by disk."""
 
     def __init__(self, state_path: str | Path, render_runner=None) -> None:
-        self.state_path = Path(state_path).resolve()
-        if not self.state_path.is_file():
-            raise FileNotFoundError(f"Sequence state not found: {self.state_path}")
-        self.state_dir = self.state_path.parent
-        self.state: dict = json.loads(self.state_path.read_text(encoding="utf-8"))
+        input_path = Path(state_path).resolve()
+        if not input_path.is_file():
+            raise FileNotFoundError(f"Sequence state or project manifest not found: {input_path}")
+        raw = json.loads(input_path.read_text(encoding="utf-8"))
+        is_project = (
+            isinstance(raw, dict)
+            and isinstance(raw.get("scenes"), list)
+            and "project_id" in raw
+            and "tracks" not in raw
+        )
+        if is_project:
+            self.mode = "project"
+            self.project_path: Path | None = input_path
+            self.project_dir: Path | None = input_path.parent
+            self.project_data: dict | None = raw
+            self.project_scenes: list[dict] = self._resolve_project_scenes(raw)
+            first_ready = next((s for s in self.project_scenes if s["state_available"]), None)
+            if first_ready is None:
+                raise FileNotFoundError(
+                    f"No scene with sequence-state.json found in project: {input_path}"
+                )
+            self.active_scene_id: str | None = first_ready["scene_id"]
+            self.state_path = Path(first_ready["state_path"])
+            self.state_dir = self.state_path.parent
+            self.state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        else:
+            self.mode = "single_scene"
+            self.project_path = None
+            self.project_dir = None
+            self.project_data = None
+            self.project_scenes = []
+            self.state_path = input_path
+            self.state_dir = input_path.parent
+            self.state = raw
+            self.active_scene_id = self.state.get("sequence_id")
+
         self.undo_stack: list[dict] = []
         self.redo_stack: list[dict] = []
         self._lock = threading.Lock()
         self.render_jobs: dict[str, dict] = {}
         self.latest_render_job_id: str | None = None
         self._render_runner = render_runner or self._default_render_runner
+
+    def _resolve_scene_state_path(self, scene: dict) -> Path | None:
+        scene_id = str(scene.get("scene_id", ""))
+        source_type = str(scene.get("source_type", ""))
+        source_path_str = str(scene.get("source_path", ""))
+        candidates: list[Path] = []
+        if source_path_str:
+            cand = Path(source_path_str)
+            if cand.is_absolute():
+                resolved = cand
+            else:
+                rel_proj = (self.project_dir / cand).resolve() if self.project_dir else cand.resolve()
+                rel_repo = (REPO / cand).resolve()
+                resolved = rel_proj if rel_proj.exists() else (rel_repo if rel_repo.exists() else rel_proj)
+            if source_type == "state":
+                candidates.append(resolved)
+            elif source_type == "manifest":
+                candidates.append(resolved.parent / "sequence-state.json")
+            elif source_type == "script":
+                candidates.append(resolved.parent / "sequence-state.json")
+        if self.project_dir and scene_id:
+            candidates.append(self.project_dir / "scenes" / scene_id / "sequence-state.json")
+        for p in candidates:
+            if p.is_file():
+                return p.resolve()
+        return None
+
+    def _resolve_project_scenes(self, project_data: dict) -> list[dict]:
+        scenes = sorted(project_data.get("scenes", []), key=lambda s: int(s.get("order", 0)))
+        resolved_list: list[dict] = []
+        for scene in scenes:
+            st_path = self._resolve_scene_state_path(scene)
+            resolved_list.append(
+                {
+                    "scene_id": scene["scene_id"],
+                    "order": int(scene.get("order", 0)),
+                    "state_available": st_path is not None,
+                    "state_path": str(st_path) if st_path is not None else None,
+                }
+            )
+        return resolved_list
+
+    def _load_project_status_map(self) -> tuple[dict[str, str], float, float | None]:
+        status_by_scene: dict[str, str] = {}
+        total_spent = 0.0
+        remaining: float | None = None
+        if not self.project_dir:
+            return status_by_scene, total_spent, remaining
+        report_path = self.project_dir / "project-report.json"
+        cp_path = self.project_dir / "project-checkpoint.json"
+        if report_path.is_file():
+            try:
+                rep = json.loads(report_path.read_text(encoding="utf-8"))
+                total_spent = float(rep.get("total_spent_usd", 0.0) or 0.0)
+                if rep.get("remaining_budget_usd") is not None:
+                    remaining = float(rep["remaining_budget_usd"])
+                for sc in rep.get("scenes", []):
+                    if isinstance(sc, dict) and sc.get("scene_id"):
+                        status_by_scene[sc["scene_id"]] = str(sc.get("status", "UNKNOWN"))
+            except (OSError, json.JSONDecodeError, TypeError, ValueError):
+                pass
+        elif cp_path.is_file():
+            try:
+                cp = json.loads(cp_path.read_text(encoding="utf-8"))
+                total_spent = float(cp.get("total_spent_usd", 0.0) or 0.0)
+                for sid, sc in (cp.get("scenes") or {}).items():
+                    if isinstance(sc, dict):
+                        status_by_scene[sid] = str(sc.get("status", "UNKNOWN"))
+            except (OSError, json.JSONDecodeError, TypeError, ValueError):
+                pass
+        return status_by_scene, total_spent, remaining
+
+    def get_project_info(self) -> dict:
+        with self._lock:
+            if self.mode != "project" or not self.project_data:
+                return {
+                    "mode": "single_scene",
+                    "project_id": None,
+                    "project_name": None,
+                    "active_scene_id": self.state.get("sequence_id"),
+                    "scenes": [],
+                    "project_budget_usd": None,
+                    "total_spent_usd": 0.0,
+                    "remaining_budget_usd": None,
+                }
+            status_map, total_spent, rem_from_report = self._load_project_status_map()
+            budget = self.project_data.get("project_budget_usd")
+            budget_val = float(budget) if budget is not None else None
+            if rem_from_report is not None:
+                remaining_val = rem_from_report
+            elif budget_val is not None:
+                remaining_val = round(budget_val - total_spent, 6)
+            else:
+                remaining_val = None
+            scenes_out = []
+            for sc in self.project_scenes:
+                sid = sc["scene_id"]
+                default_status = "READY" if sc["state_available"] else "PENDING"
+                scenes_out.append(
+                    {
+                        "scene_id": sid,
+                        "order": sc["order"],
+                        "status": status_map.get(sid, default_status),
+                        "state_available": sc["state_available"],
+                    }
+                )
+            return {
+                "mode": "project",
+                "project_id": self.project_data.get("project_id"),
+                "project_name": self.project_data.get("project_name"),
+                "active_scene_id": self.active_scene_id,
+                "scenes": scenes_out,
+                "project_budget_usd": budget_val,
+                "total_spent_usd": total_spent,
+                "remaining_budget_usd": remaining_val,
+            }
+
+    def select_scene(self, scene_id: str) -> dict:
+        with self._lock:
+            if self.mode != "project":
+                raise ValueError("Server is not running in project mode")
+            target = next((s for s in self.project_scenes if s["scene_id"] == scene_id), None)
+            if target is None:
+                raise ValueError(f"Unknown scene_id: {scene_id}")
+            if not target["state_available"] or not target["state_path"]:
+                raise ValueError(f"Scene {scene_id} has no available sequence-state.json")
+            st_path = Path(target["state_path"])
+            if not st_path.is_file():
+                raise ValueError(f"Scene state file not found: {st_path}")
+            self.active_scene_id = scene_id
+            self.state_path = st_path
+            self.state_dir = st_path.parent
+            self.state = json.loads(st_path.read_text(encoding="utf-8"))
+            self.undo_stack.clear()
+            self.redo_stack.clear()
+            return {
+                "status": "ok",
+                "active_scene_id": self.active_scene_id,
+                "state": copy.deepcopy(self.state),
+            }
+
+    def package_project(
+        self,
+        dest_dir: str | Path | None = None,
+        create_zip: bool = True,
+        source_dir: str | Path | None = None,
+    ) -> dict:
+        dp = _load("delivery_packager", DELIVERY_PACKAGER_PATH)
+        with self._lock:
+            src = (
+                Path(source_dir)
+                if source_dir
+                else (self.project_dir if self.mode == "project" and self.project_dir else self.state_dir)
+            )
+            dest = Path(dest_dir) if dest_dir else (src / "delivery-package")
+        return dp.package_delivery(src, dest, create_zip=create_zip)
 
     def _sync_disk(self) -> None:
         sm = _load("state_manager", STATE_MANAGER_PATH)
@@ -596,6 +784,9 @@ def _make_handler(session: StudioSession, static_root: Path):
             if path == "/api/state":
                 self._send_json(HTTPStatus.OK, session.get_state())
                 return
+            if path == "/api/project":
+                self._send_json(HTTPStatus.OK, session.get_project_info())
+                return
             if path == "/api/estimate":
                 qs = parse_qs(parsed.query)
                 engine = qs.get("engine", ["kling"])[0]
@@ -682,6 +873,35 @@ def _make_handler(session: StudioSession, static_root: Path):
                     return
                 self._serve_file(target)
                 return
+            if path == "/api/project/select-scene":
+                if not isinstance(body, dict) or not isinstance(body.get("scene_id"), str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {scene_id: '...'}"})
+                    return
+                try:
+                    res = session.select_scene(body["scene_id"])
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/project/package":
+                if not isinstance(body, dict):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected JSON object"})
+                    return
+                dest_dir = body.get("dest_dir")
+                source_dir = body.get("source_dir")
+                create_zip = bool(body.get("create_zip", True))
+                try:
+                    res = session.package_project(
+                        dest_dir=dest_dir,
+                        create_zip=create_zip,
+                        source_dir=source_dir,
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
         def do_POST(self) -> None:  # noqa: N802
@@ -759,6 +979,35 @@ def _make_handler(session: StudioSession, static_root: Path):
                     )
                     self._send_json(HTTPStatus.ACCEPTED, res)
                 except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/project/select-scene":
+                if not isinstance(body, dict) or not isinstance(body.get("scene_id"), str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {scene_id: '...'}"})
+                    return
+                try:
+                    res = session.select_scene(body["scene_id"])
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/project/package":
+                if not isinstance(body, dict):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected JSON object"})
+                    return
+                dest_dir = body.get("dest_dir")
+                source_dir = body.get("source_dir")
+                create_zip = bool(body.get("create_zip", True))
+                try:
+                    res = session.package_project(
+                        dest_dir=dest_dir,
+                        create_zip=create_zip,
+                        source_dir=source_dir,
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                except Exception as exc:  # noqa: BLE001
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 

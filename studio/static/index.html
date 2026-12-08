@@ -12,6 +12,9 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
 header{padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0}
+.project-bar{display:none;padding:6px 16px;border-bottom:1px solid var(--line);background:#121923;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;font-size:12px}
+.project-bar.active{display:flex}
+.project-bar-left,.project-bar-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .brand{display:flex;align-items:baseline;gap:10px}
 .brand h1{font-size:15px;margin:0;color:#fff}
 .mut{color:var(--mut)}
@@ -102,6 +105,18 @@ dd{margin:0;word-break:break-word}
     <button id="btn-redo" type="button" disabled>Redo</button>
   </div>
 </header>
+
+<div id="project-bar" class="project-bar">
+  <div class="project-bar-left">
+    <strong>Project:</strong> <span id="project-name-label">-</span>
+    <label for="scene-switcher" class="mut">Scene:</label>
+    <select id="scene-switcher"></select>
+  </div>
+  <div class="project-bar-right">
+    <span id="project-budget-badge" class="badge NA">Budget: $0.00 / -</span>
+    <button id="btn-package-delivery" type="button" class="primary">Package Delivery</button>
+  </div>
+</div>
 
 <div class="studio-grid">
   <!-- Area 1: Canvas + Inspector -->
@@ -814,9 +829,101 @@ dd{margin:0;word-break:break-word}
     }
   });
 
+  var projectBar = $("project-bar");
+  var projectNameLabel = $("project-name-label");
+  var sceneSwitcher = $("scene-switcher");
+  var projectBudgetBadge = $("project-budget-badge");
+  var btnPackageDelivery = $("btn-package-delivery");
+
+  async function refreshProjectBar() {
+    if (!projectBar) return;
+    try {
+      var res = await fetch("/api/project");
+      if (!res.ok) return;
+      var proj = await res.json();
+      if (proj.mode !== "project") {
+        projectBar.classList.remove("active");
+        return;
+      }
+      projectBar.classList.add("active");
+      if (projectNameLabel) {
+        projectNameLabel.textContent = (proj.project_name || proj.project_id || "Project");
+      }
+      if (projectBudgetBadge) {
+        var spent = Number(proj.total_spent_usd || 0).toFixed(2);
+        var limit = proj.project_budget_usd != null ? "$" + Number(proj.project_budget_usd).toFixed(2) : "unlimited";
+        projectBudgetBadge.textContent = "Budget: $" + spent + " / " + limit;
+      }
+      if (sceneSwitcher && Array.isArray(proj.scenes)) {
+        sceneSwitcher.innerHTML = proj.scenes.map(function (sc) {
+          var sel = sc.scene_id === proj.active_scene_id ? " selected" : "";
+          var dis = sc.state_available ? "" : " disabled";
+          var label = sc.order + ". " + sc.scene_id + " (" + (sc.status || "READY") + ")";
+          return '<option value="' + sc.scene_id + '"' + sel + dis + ">" + label + "</option>";
+        }).join("");
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  if (sceneSwitcher) {
+    sceneSwitcher.addEventListener("change", async function () {
+      var targetScene = sceneSwitcher.value;
+      if (!targetScene) return;
+      try {
+        var res = await fetch("/api/project/select-scene", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({scene_id: targetScene})
+        });
+        var data = await res.json();
+        if (!res.ok) {
+          addChatMsg("err", "Không chuyển được scene: " + (data.error || res.status));
+          await refreshProjectBar();
+          return;
+        }
+        await refreshAll(false, false);
+        await refreshCostEstimate();
+        await refreshCheckpointStatus();
+        await refreshProjectBar();
+        addChatMsg("agent", "Đã chuyển sang scene: " + targetScene);
+      } catch (err) {
+        addChatMsg("err", "Lỗi chuyển scene: " + err);
+      }
+    });
+  }
+
+  if (btnPackageDelivery) {
+    btnPackageDelivery.addEventListener("click", async function () {
+      btnPackageDelivery.disabled = true;
+      try {
+        var res = await fetch("/api/project/package", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({create_zip: true})
+        });
+        var data = await res.json();
+        if (!res.ok) {
+          addChatMsg("err", "Package Delivery thất bại: " + (data.error || res.status));
+        } else {
+          addChatMsg(
+            "agent",
+            "Đã đóng gói Delivery (" + data.package_type + "): " +
+            data.artifact_count + " files, " + data.total_bytes + " bytes" +
+            (data.zip_path ? " → " + data.zip_path : "")
+          );
+        }
+      } catch (err) {
+        addChatMsg("err", "Lỗi Package Delivery: " + err);
+      } finally {
+        btnPackageDelivery.disabled = false;
+      }
+    });
+  }
+
   refreshAll(false, false);
   refreshCostEstimate();
   refreshCheckpointStatus();
+  refreshProjectBar();
 })();
 </script>
 </body>

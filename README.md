@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v4.0.0 — Multi-Scene Web Studio & Verified Delivery Packager (2026-12-08)
+
+- **Verified Delivery Packager (`pipeline/delivery_packager.py`):** Đóng gói deliverable của Multi-Scene Project hoặc Single Scene vào cấu trúc chuẩn (`video/`, `subtitles/`, `reports/`, `nle/`, `social/`), xuất `delivery-manifest.json` + `SHA256SUMS.txt` (kèm tùy chọn `--zip` bằng stdlib `zipfile`), và kiểm định toàn vẹn `verify_delivery_package()` (`PASS`/`FAIL` theo SHA-256).
+- **Multi-Scene Web Studio (`studio/server.py`, `studio/static/index.html`):** Hỗ trợ mở trực tiếp `project.json` song song `sequence-state.json`; bổ sung `GET /api/project`, `POST /api/project/select-scene`, `POST /api/project/package` và thanh **Project Bar** (Scene Switcher, Shared Budget, nút **Package Delivery**).
+- **CLI (`cli.py`):** Bổ sung subcommand thứ 23 `cli.py package` (đóng gói & `--verify`) và cập nhật `cli.py studio <path>` nhận cả `project.json`.
+
 ## v3.9.0 — Multi-Scene Project Orchestrator & Master Assembly (2026-12-08)
 
 - **Project Manifest Schema (`pipeline/schemas/project-manifest.schema.json`, `pipeline/examples/office-day-short.project.json`):** Định nghĩa JSON Schema (Draft 2020-12) cho `project.json` điều phối nhiều phân cảnh (`script` | `manifest` | `state`) với `project_budget_usd` và `global_locks`.

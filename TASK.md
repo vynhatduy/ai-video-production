@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/v4-project-studio-delivery`
+
+Task hiện tại (v4.0.0): Triển khai Multi-Scene Web Studio & Verified Delivery Packager: xây dựng `pipeline/delivery_packager.py` (`package_delivery` đóng gói cấu trúc chuẩn `video/`/`subtitles/`/`reports/`/`nle/`/`social/` + `delivery-manifest.json` + `SHA256SUMS.txt` + tùy chọn `.zip`, `verify_delivery_package` kiểm tra SHA-256 trả `PASS`/`FAIL`); nâng cấp Web Studio (`studio/server.py` & `studio/static/index.html`) hỗ trợ mở trực tiếp `project.json` (`mode="project"`, `GET /api/project`, `POST /api/project/select-scene`, `POST /api/project/package`, thanh **Project Bar** với Scene Switcher, Shared Budget, nút **Package Delivery**); tích hợp subcommand thứ 23 `cli.py package` (`--dest`, `--zip`, `--verify`) và cập nhật `cli.py studio <path>`; viết TDD tests trong `pipeline/tests/test_delivery_packager.py` & `studio/tests/test_server.py`.
+
+---
+
 # TASK.md — Branch `muse/multi-scene-project-orchestrator`
 
 Task hiện tại (v3.9.0): Triển khai Multi-Scene Project Orchestrator & Master Assembly: định nghĩa `pipeline/schemas/project-manifest.schema.json` (Draft 2020-12) & `pipeline/examples/office-day-short.project.json`; xây dựng `pipeline/project_orchestrator.py` (`validate_project_manifest`, `merge_srt_files` cộng dồn offset, `assemble_master_video` FFmpeg concat, `run_project` quản lý Shared Budget Pool, atomic `project-checkpoint.json` cho `--resume`, xuất `master-film.mp4`, `master-subtitles.srt`, `project-report.json`); tích hợp subcommand thứ 22 `cli.py project`; viết TDD tests trong `pipeline/tests/test_project_orchestrator.py`.

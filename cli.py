@@ -226,8 +226,8 @@ def build_parser() -> argparse.ArgumentParser:
     gn.add_argument("--scene-id", default="SCENE_050", help="scene_id dich (mac dinh: SCENE_050)")
     gn.add_argument("--auto-run", action="store_true", help="tu dong chay compose -> audio -> preview -> comfyui export -> ffmpeg mux")
 
-    st = sub.add_parser("studio", help="khoi dong Local Web Studio tuong tac (v2.0.0)")
-    st.add_argument("state", help="input sequence-state.json")
+    st = sub.add_parser("studio", help="khoi dong Local Web Studio tuong tac (single-scene hoac multi-scene project)")
+    st.add_argument("state", help="input sequence-state.json hoac project.json")
     st.add_argument("--port", type=int, default=8080, help="cong HTTP server (mac dinh: 8080)")
     st.add_argument("--host", default="127.0.0.1", help="dia chi bind (mac dinh: 127.0.0.1)")
 
@@ -275,6 +275,13 @@ def build_parser() -> argparse.ArgumentParser:
                       help="tran ngan sach dung chung cho toan du an (USD)")
     proj.add_argument("--resume", action="store_true",
                       help="tiep tuc tu project-checkpoint.json, bo qua cac canh da COMPLETED")
+
+    pkg = sub.add_parser("package", help="dong goi ban ban giao kem SHA-256 manifest va kiem dinh toan ven")
+    pkg.add_argument("source", nargs="?", default=None, help="thu muc output nguon (Multi-Scene Project hoac Single Scene)")
+    pkg.add_argument("--dest", default=None, help="thu muc dich chua goi ban giao")
+    pkg.add_argument("--zip", action="store_true", help="dong goi them file <dest>.zip")
+    pkg.add_argument("--verify", default=None, help="kiem dinh goi ban giao da dong goi theo delivery-manifest.json")
+    pkg.add_argument("--json", action="store_true", dest="as_json", help="xuat ket qua dang JSON")
     return parser
 
 
@@ -1017,6 +1024,50 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         if report.get("master_video_path"):
             print(f"Master Video: {report['master_video_path']}")
         return 0 if report["overall_status"] == "COMPLETED" else 1
+
+    if args.command == "package":
+        dp = _load("delivery_packager", "pipeline/delivery_packager.py")
+        if args.verify:
+            pkg_dir = Path(args.verify)
+            if not pkg_dir.is_dir():
+                print(f"ERROR: package directory not found: {pkg_dir}", file=sys.stderr)
+                return 2
+            try:
+                res = dp.verify_delivery_package(pkg_dir)
+            except dp.DeliveryPackageError as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+            if args.as_json:
+                print(json.dumps(res, indent=2, ensure_ascii=False))
+            else:
+                print(f"VERIFY: {res['status']} ({res['checked_count']} artifacts checked)")
+                if res["missing"]:
+                    print(f"  missing: {', '.join(res['missing'])}")
+                if res["corrupted"]:
+                    print(f"  corrupted: {', '.join(res['corrupted'])}")
+            return 0 if res["status"] == "PASS" else 1
+
+        if not args.source:
+            parser.error("package requires <source-dir> or --verify <package-dir>")
+        src_dir = Path(args.source)
+        if not src_dir.is_dir():
+            print(f"ERROR: source directory not found: {src_dir}", file=sys.stderr)
+            return 2
+        dest_dir = Path(args.dest) if args.dest else src_dir.resolve().parent / f"{src_dir.name}-delivery"
+        try:
+            manifest = dp.package_delivery(src_dir, dest_dir, create_zip=args.zip)
+        except dp.DeliveryPackageError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        if args.as_json:
+            print(json.dumps(manifest, indent=2, ensure_ascii=False))
+        else:
+            print(f"PACKAGE: OK ({manifest['package_type']})")
+            print(f"  artifacts: {manifest['artifact_count']} | total_bytes: {manifest['total_bytes']}")
+            print(f"  manifest: {Path(manifest['dest_dir']) / 'delivery-manifest.json'}")
+            if manifest.get("zip_path"):
+                print(f"  zip: {manifest['zip_path']}")
+        return 0
 
     if args.command == "render":
         ex = _load("render_executor", "pipeline/render_executor.py")
