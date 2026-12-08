@@ -272,12 +272,24 @@ def build_timeline(manifest_path: Path) -> dict:
     transitions = []
     for tr in manifest.get("transitions", []):
         target = next((s for s in shots if s["shot_id"] == tr.get("target_shot_id")), None)
+        continuity_type = tr.get("continuity_type")
+        if not continuity_type and tr.get("handoff_path"):
+            hp = Path(tr["handoff_path"])
+            if not hp.is_absolute():
+                cand = base / hp
+                hp = cand if cand.is_file() else REPO / hp
+            if hp.is_file():
+                try:
+                    continuity_type = load_json(hp).get("continuity_type")
+                except (OSError, json.JSONDecodeError):
+                    continuity_type = None
         transitions.append(
             {
                 "source_shot_id": tr.get("source_shot_id"),
                 "target_shot_id": tr.get("target_shot_id"),
                 "status": tr.get("status", "N/A"),
                 "strict_match": tr.get("strict_match"),
+                "continuity_type": continuity_type,
                 "at_frame": target["start_frame"] if target else None,
                 "at_time_sec": target["start_time_sec"] if target else None,
                 "physics": tr.get("physics", {}),

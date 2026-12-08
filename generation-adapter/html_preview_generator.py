@@ -198,6 +198,13 @@ def _editorial_badges_html(data: dict) -> str:
             badges.append(f'<span class="jl-badge">{html_mod.escape(c["audio_id"])}: J-Cut</span>')
         if float(c.get("l_cut_trail_sec") or 0.0) > 0:
             badges.append(f'<span class="jl-badge">{html_mod.escape(c["audio_id"])}: L-Cut</span>')
+    for tr in data.get("transitions", []):
+        if tr.get("continuity_type") == "continuous":
+            src = html_mod.escape(str(tr.get("source_shot_id") or ""))
+            tgt = html_mod.escape(str(tr.get("target_shot_id") or ""))
+            badges.append(
+                f'<span class="visual-chain-badge">🔗 Visual I2V Chain: {src} → {tgt}</span>'
+            )
     return "".join(badges)
 
 
@@ -246,6 +253,7 @@ canvas{width:100%;height:auto;background:#0b0f14;border-radius:6px;display:block
 .subtitle-overlay{position:absolute;left:5%;right:5%;bottom:18px;text-align:center;pointer-events:none;z-index:3;font-size:18px;font-weight:700;line-height:1.35;color:#fff;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 6px rgba(0,0,0,0.92);white-space:pre-line;display:none}
 .transition-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#3a2459;border:1px solid #a371f7;color:#e9d8fd;font-size:10px;font-weight:600}
 .jl-badge{display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;background:#1f3a5f;border:1px solid #58a6ff;color:#cfe8ff;font-size:10px}
+.visual-chain-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#122b39;border:1px solid #39c5cf;color:#a5f3fc;font-size:10px;font-weight:600}
 .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
 button,select{background:#222c39;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
 button:hover{border-color:var(--acc)}
@@ -403,7 +411,8 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
       if (t.at_frame == null) return;
       var m = el("div", "marker");
       m.style.left = (D.total_frames > 1 ? (t.at_frame / (D.total_frames - 1)) * 100 : 0) + "%";
-      m.appendChild(el("span", null, "Handoff @" + t.at_frame));
+      var label = (t.continuity_type === "continuous" ? "🔗 Visual I2V Chain @" : "Handoff @") + t.at_frame;
+      m.appendChild(el("span", null, label));
       m.title = t.source_shot_id + " → " + t.target_shot_id + " (frame " + t.at_frame + ", t=" + t.at_time_sec + " s)";
       box.appendChild(m);
     });
@@ -520,6 +529,9 @@ textarea{width:100%;min-height:150px;background:#0b0f14;color:#c9d1d9;border:1px
     D.transitions.forEach(function (t) {
       var row = el("div"); row.appendChild(el("span", null, "Handoff " + t.source_shot_id + " → " + t.target_shot_id + "  "));
       row.appendChild(badge(t.status));
+      if (t.continuity_type === "continuous") {
+        row.appendChild(el("span", "visual-chain-badge", "🔗 Visual I2V Chain"));
+      }
       v.appendChild(row);
     });
     draw(f);

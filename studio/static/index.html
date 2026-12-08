@@ -400,6 +400,15 @@ dd{margin:0;word-break:break-word}
       b.dataset.shotIdx = String(si);
       laneShots.appendChild(b);
 
+      var trChain = (D.transitions || []).find(function (t) {
+        return t.target_shot_id === sh.shot_id && t.continuity_type === "continuous";
+      });
+      if (trChain) {
+        var linkBadge = el("span", "badge", "🔗 Visual I2V Chain");
+        linkBadge.style.cssText = "position:absolute;top:1px;left:" + left.toFixed(2) + "%;transform:translateX(-50%);z-index:5;background:#122b39;border:1px solid #39c5cf;color:#a5f3fc;font-size:9px;padding:1px 5px;pointer-events:none;";
+        laneShots.appendChild(linkBadge);
+      }
+
       sh.phases.forEach(function (ph) {
         var pl = ((curSec + ph.start_time_sec) / tot) * 100;
         var pw = ((ph.end_time_sec - ph.start_time_sec) / tot) * 100;
@@ -451,7 +460,11 @@ dd{margin:0;word-break:break-word}
     setText("char-info", "x " + f.x.toFixed(2) + ", z " + f.z.toFixed(2) + ", yaw " + f.yaw.toFixed(1) + "°, v " + f.v.toFixed(2) + " m/s");
     setText("prop-info", Object.keys(f.props).map(function (id) { return id + ": " + f.props[id].toFixed(1) + "°"; }).join(" · ") || "-");
     setText("state-hash", S.audit_status ? S.audit_status.state_hash.slice(0, 16) + "…" : "-");
-    setText("handoff-info", (D.transitions || []).map(function (t) { return t.source_shot_id + "→" + t.target_shot_id + ":" + t.status; }).join(" | ") || "Single shot");
+    setText("handoff-info", (D.transitions || []).map(function (t) {
+      var txt = t.source_shot_id + "→" + t.target_shot_id + ":" + t.status;
+      if (t.continuity_type === "continuous") txt += " [🔗 Visual I2V Chain]";
+      return txt;
+    }).join(" | ") || "Single shot");
 
     $("lane-shots").querySelectorAll(".tl-shot").forEach(function (b) {
       b.classList.toggle("active", Number(b.dataset.shotIdx) === f.shot);
