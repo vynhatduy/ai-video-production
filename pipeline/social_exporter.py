@@ -225,6 +225,9 @@ def export_social_video(
     target_aspect: str = "9:16",
     script_only: bool = False,
     skip_approval: bool = False,
+    lip_sync: bool = False,
+    lipsync_client=None,
+    lipsync_api_key: str | None = None,
 ) -> dict[str, Any]:
     """Run full social export: audio/BGM + SRT + DynamicAutoFramer + FFmpeg render."""
     state_path = Path(sequence_state_path)
@@ -268,6 +271,9 @@ def export_social_video(
         audio_manifest=audio_manifest_path if audio_manifest_path.is_file() else None,
         crop_filter=seq_crop_filter,
         subtitle_style="tiktok",
+        lip_sync=lip_sync,
+        lipsync_client=lipsync_client,
+        lipsync_api_key=lipsync_api_key,
     )
 
     social_report = {
@@ -281,6 +287,7 @@ def export_social_video(
         "subtitle_style": "tiktok",
         "audio_manifest": str(audio_manifest_path),
         "srt_path": str(srt_path),
+        "lip_sync": render_report.get("lip_sync", {"enabled": bool(lip_sync), "synced_shots": []}),
         "render_report": render_report,
     }
     report_path = out_dir / "social-export-report.json"

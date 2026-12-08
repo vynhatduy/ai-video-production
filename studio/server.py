@@ -158,7 +158,9 @@ class StudioSession:
             self._sync_disk()
             manifest_path = self.state_dir / "sequence-manifest.json"
             total_frames = int(self.state.get("total_frames", 0))
-            engine = self.render_jobs.get(job_id, {}).get("engine", "local_comfyui")
+            job_meta = self.render_jobs.get(job_id, {})
+            engine = job_meta.get("engine", "local_comfyui")
+            lip_sync = bool(job_meta.get("lip_sync", False))
 
         video_dir = self.state_dir / "video"
         if engine in CLOUD_ENGINES:
@@ -175,6 +177,7 @@ class StudioSession:
                 engine=engine,
                 output_dir=video_dir,
                 progress_cb=lambda **kw: update_cb(**kw),
+                lip_sync=lip_sync,
             )
             update_cb(
                 shots_progress=report.get("shots", []),
@@ -271,7 +274,7 @@ class StudioSession:
                 message="ComfyUI offline — đang render local + mux audio bằng FFmpeg...",
             )
             renderer = _load("ffmpeg_local_renderer", FFMPEG_RENDERER_PATH)
-            renderer.render(manifest_path, video_dir, skip_approval=True)
+            renderer.render(manifest_path, video_dir, skip_approval=True, lip_sync=lip_sync)
 
         update_cb(
             stage="ffmpeg_mux",
@@ -305,6 +308,15 @@ class StudioSession:
         color_grade, transitions_by_shot = renderer._load_editorial_metadata(manifest_path)
         master_audio, audio_manifest, _ = renderer._resolve_master_audio(manifest_path)
         concat_out = (final_mp4.parent / "silent-sequence.mp4") if master_audio is not None else final_mp4
+        concat_txt_path = final_mp4.parent / "concat.txt"
+        concat_lines = []
+        for sf in shot_mp4s:
+            try:
+                rel = os.path.relpath(Path(sf).resolve(), final_mp4.parent.resolve()).replace(os.sep, "/")
+            except ValueError:
+                rel = Path(sf).as_posix()
+            concat_lines.append(f"file '{rel}'\n")
+        concat_txt_path.write_text("".join(concat_lines), encoding="utf-8")
         cmd = renderer.build_editorial_concat_cmd(
             ffmpeg,
             shot_mp4s,
@@ -313,7 +325,7 @@ class StudioSession:
             fps,
             color_grade=color_grade,
             transitions_by_shot=transitions_by_shot,
-            concat_txt=final_mp4.parent / "concat.txt",
+            concat_txt=concat_txt_path,
             mode="concat",
         )
         res = subprocess.run(cmd, capture_output=True, text=True)
@@ -334,7 +346,7 @@ class StudioSession:
             if mux_res.returncode != 0:
                 raise RuntimeError(f"FFmpeg mux audio lỗi: {mux_res.stderr.strip()}")
 
-    def start_render(self, engine: str = "local_comfyui") -> dict:
+    def start_render(self, engine: str = "local_comfyui", lip_sync: bool = False) -> dict:
         if engine not in SUPPORTED_ENGINES:
             raise ValueError(f"Render engine không hợp lệ: {engine!r}")
         if engine in CLOUD_ENGINES:
@@ -348,6 +360,7 @@ class StudioSession:
             job = {
                 "job_id": job_id,
                 "engine": engine,
+                "lip_sync": bool(lip_sync),
                 "status": "queued",
                 "stage": "queued",
                 "progress": 0,
@@ -396,7 +409,7 @@ class StudioSession:
 
         t = threading.Thread(target=_worker, daemon=True)
         t.start()
-        return {"job_id": job_id, "status": "queued", "engine": engine}
+        return {"job_id": job_id, "status": "queued", "engine": engine, "lip_sync": bool(lip_sync)}
 
     def get_render_status(self, job_id: str | None = None) -> dict | None:
         with self._lock:
@@ -632,8 +645,9 @@ def _make_handler(session: StudioSession, static_root: Path):
 
             if path == "/api/render":
                 engine = body.get("engine", "local_comfyui") if isinstance(body, dict) else "local_comfyui"
+                lip_sync = bool(body.get("lip_sync", False)) if isinstance(body, dict) else False
                 try:
-                    res = session.start_render(engine=engine)
+                    res = session.start_render(engine=engine, lip_sync=lip_sync)
                     self._send_json(HTTPStatus.ACCEPTED, res)
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

@@ -149,6 +149,7 @@ def build_parser() -> argparse.ArgumentParser:
     rf.add_argument("--frames-dir", default=None, help="thu muc frame that (<dir>/shot-001/frame_0000.png...); mac dinh: ve frame animatic")
     rf.add_argument("--hud-overlay", choices=["none", "static", "dynamic"], default="none", help="HUD: none (mac dinh), static (drawtext) hoac dynamic (Pillow composite)")
     rf.add_argument("--audio-manifest", default=None, help="duong dan audio-manifest.json (mac dinh: tu tim ben canh manifest)")
+    rf.add_argument("--lip-sync", action="store_true", help="tu dong dong bo khau hinh cho cac shot co TTS qua SyncLabsClient")
 
     co = sub.add_parser("compose", help="ghep scene-script thanh blueprint chain + manifest (qua Scene Composer)")
     co.add_argument("script", help="scene-script JSON (composer/examples/*.script.json)")
@@ -181,6 +182,7 @@ def build_parser() -> argparse.ArgumentParser:
                     default=str(REPO / "generation-adapter" / "examples" / "asset_registry.json"),
                     help="duong dan file asset_registry.json de inject LoRA (mac dinh: generation-adapter/examples/asset_registry.json)")
     rn.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
+    rn.add_argument("--lip-sync", action="store_true", help="tu dong dong bo khau hinh cho cac shot co TTS qua SyncLabsClient")
 
     pp = sub.add_parser("prompt-pack", help="quan ly va khoi tao theme prompt packs (prompt-library)")
     pp_sub = pp.add_subparsers(dest="prompt_pack_command")
@@ -231,6 +233,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="chi xuat frame + script, khong chay ffmpeg")
     soc.add_argument("--bo-qua-duyet", action="store_true",
                      help="bo qua kiem tra duyet preview")
+    soc.add_argument("--lip-sync", action="store_true",
+                     help="tu dong dong bo khau hinh cho cac shot co TTS qua SyncLabsClient")
     return parser
 
 
@@ -372,7 +376,7 @@ def _print_export_ok(out_dir: Path, summary: dict | None) -> None:
 
 
 def _execute_run_pipeline(src: Path, out_dir: Path, profile=None, theme=None,
-                          asset_registry=None) -> int:
+                          asset_registry=None, lip_sync: bool = False) -> int:
     """Shared compose -> audio -> preview -> export-comfyui pipeline."""
     comp = _load("scene_composer", "composer/scene_composer.py")
     resolved_profile, profile_err = _resolve_cli_profile(profile)
@@ -424,6 +428,22 @@ def _execute_run_pipeline(src: Path, out_dir: Path, profile=None, theme=None,
         return 1
     print(f"PREVIEW: {html_path}")
     print("Mo file HTML bang trinh duyet de duyet chuoi shot.")
+    if lip_sync:
+        rend = _load("ffmpeg_local_renderer", "pipeline/ffmpeg_local_renderer.py")
+        am_path = out_dir / "audio-manifest.json"
+        try:
+            rep = rend.render(
+                manifest_path,
+                out_dir / "video",
+                skip_approval=True,
+                audio_manifest=am_path if am_path.is_file() else None,
+                lip_sync=True,
+            )
+            synced = (rep.get("lip_sync") or {}).get("synced_shots") or []
+            print(f"LIP-SYNC: OK -- synced {len(synced)} shot(s) -> {out_dir / 'video'}")
+        except Exception as exc:
+            print(f"LIP-SYNC: FAIL -- {exc}", file=sys.stderr)
+            return 1
     bundle_dir = out_dir / "comfyui-bundle"
     code, summary = _export_comfyui(manifest_path, bundle_dir,
                                     overwrite=True,
@@ -648,7 +668,8 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
                    else _default_run_output_dir(script_data))
         code = _execute_run_pipeline(src, out_dir, profile=args.profile,
                                      theme=args.theme,
-                                     asset_registry=args.asset_registry)
+                                     asset_registry=args.asset_registry,
+                                     lip_sync=args.lip_sync)
         if code != 0:
             return code
         manifest_path = out_dir / "sequence-manifest.json"
@@ -787,6 +808,7 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
                 target_aspect=args.aspect_format,
                 script_only=args.script_only,
                 skip_approval=args.bo_qua_duyet,
+                lip_sync=args.lip_sync,
             )
         except (FileNotFoundError, ValueError, KeyError, json.JSONDecodeError) as exc:
             print(f"EXPORT-SOCIAL: ERROR -- {exc}", file=sys.stderr)
@@ -951,7 +973,7 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         report = rend.render(manifest, out_dir, script_only=args.script_only, skip_approval=args.bo_qua_duyet,
                              runner=runner or subprocess.run, which=which or shutil.which,
                              frames_dir=args.frames_dir, hud_overlay=args.hud_overlay,
-                             audio_manifest=args.audio_manifest)
+                             audio_manifest=args.audio_manifest, lip_sync=args.lip_sync)
     except rend.ApprovalError as exc:
         print(str(exc), file=sys.stderr)
         return 3

@@ -474,6 +474,44 @@ class TestStudioServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_studio_ui_has_lip_sync_checkbox_and_api_render_forwards_flag(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            observed_flags = []
+            out_mp4 = pathlib.Path(tmp) / "ls-final.mp4"
+
+            def fake_runner(session_obj, job_id, update_cb):
+                observed_flags.append(session_obj.render_jobs[job_id].get("lip_sync"))
+                out_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+                return out_mp4
+
+            server = srv_mod.create_studio_server(
+                state_path, port=0, render_runner=fake_runner
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn("enable-lip-sync", html)
+                self.assertIn("Enable Lip-Sync", html)
+
+                code, res = _http_json(
+                    f"{base}/api/render",
+                    method="POST",
+                    payload={"engine": "local_comfyui", "lip_sync": True},
+                )
+                self.assertEqual(code, 202)
+                self.assertTrue(res.get("lip_sync"))
+                time.sleep(0.1)
+                self.assertEqual(observed_flags, [True])
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

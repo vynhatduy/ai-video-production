@@ -780,16 +780,65 @@ def build_editorial_concat_cmd(
     ]
 
 
-def write_concat(timeline: dict, video_dir: Path) -> Path:
-    path = Path(video_dir) / "concat.txt"
-    path.write_text("".join(f"file '{tl.shot_name(s)}.mp4'\n" for s in timeline["shots"]), encoding="utf-8")
+def find_shot_tts_audio(manifest_path: Path, shot_id: str, audio_manifest=None) -> Path | None:
+    """Locate an existing TTS audio file (.wav/.mp3) for ``shot_id`` next to the manifest."""
+    base_dir = Path(manifest_path).resolve().parent
+    cues: list[dict] = []
+    am_path = Path(audio_manifest) if audio_manifest else (base_dir / "audio-manifest.json")
+    if am_path.is_file():
+        try:
+            am_data = json.loads(am_path.read_text(encoding="utf-8"))
+            cues.extend(am_data.get("cues") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+    state_path = base_dir / "sequence-state.json"
+    if not cues and state_path.is_file():
+        try:
+            st_data = json.loads(state_path.read_text(encoding="utf-8"))
+            cues.extend(st_data.get("tracks", {}).get("audio_timeline") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+    for cue in cues:
+        if cue.get("track_type") != "tts" or cue.get("shot_id") != shot_id:
+            continue
+        for key in ("wav_path", "asset_path"):
+            raw = cue.get(key)
+            if not raw:
+                continue
+            p = Path(raw)
+            for cand in ([p] if p.is_absolute() else [base_dir / p, REPO / p]):
+                if cand.is_file():
+                    return cand
+        audio_id = cue.get("audio_id")
+        if audio_id:
+            fallback_wav = base_dir / "audio" / f"{audio_id}.wav"
+            if fallback_wav.is_file():
+                return fallback_wav
+    return None
+
+
+def write_concat(timeline: dict, video_dir: Path, shot_files: list[Path] | None = None) -> Path:
+    video_dir = Path(video_dir)
+    path = video_dir / "concat.txt"
+    if shot_files is None:
+        lines = [f"file '{tl.shot_name(s)}.mp4'\n" for s in timeline["shots"]]
+    else:
+        lines = []
+        for sf in shot_files:
+            try:
+                rel = os.path.relpath(Path(sf).resolve(), video_dir.resolve()).replace(os.sep, "/")
+            except ValueError:
+                rel = Path(sf).as_posix()
+            lines.append(f"file '{rel}'\n")
+    path.write_text("".join(lines), encoding="utf-8")
     return path
 
 
 # ------------------------------------------------------------------ main entry
 def render(manifest_path: Path, output_dir: Path, script_only: bool = False, skip_approval: bool = False,
            runner=subprocess.run, which=shutil.which, frames_dir=None, hud_overlay: str = "none",
-           audio_manifest=None, crop_filter: str | None = None, subtitle_style: str | None = None) -> dict:
+           audio_manifest=None, crop_filter: str | None = None, subtitle_style: str | None = None,
+           lip_sync: bool = False, lipsync_client=None, lipsync_api_key: str | None = None) -> dict:
     manifest_path, output_dir = Path(manifest_path), Path(output_dir)
     warnings: list[str] = []
     if hud_overlay not in HUD_OVERLAYS:
@@ -917,9 +966,40 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
         if hud_tmp is not None:
             shutil.rmtree(hud_tmp, ignore_errors=True)
 
+    shot_files = [output_dir / f"{tl.shot_name(s)}.mp4" for s in timeline["shots"]]
+    synced_shots: list[str] = []
+    if lip_sync:
+        ls_client = lipsync_client
+        if ls_client is None:
+            ls_mod = _load("lipsync_clients", "generation-adapter/drivers/lipsync_clients.py")
+            ls_client = ls_mod.SyncLabsClient()
+        for idx, (shot, entry) in enumerate(zip(timeline["shots"], shots_report)):
+            shot_id = shot["shot_id"]
+            tts_audio = find_shot_tts_audio(manifest_path, shot_id, audio_manifest=audio_manifest)
+            if tts_audio is not None:
+                synced_out = output_dir / "raw" / f"{shot_id}_lipsync.mp4"
+                synced_path = ls_client.sync(
+                    shot_files[idx],
+                    tts_audio,
+                    output_path=synced_out,
+                    api_key=lipsync_api_key,
+                )
+                shot_files[idx] = Path(synced_path)
+                entry["lip_sync_applied"] = True
+                entry["lip_sync_video_path"] = str(synced_path)
+                entry["lip_sync_audio_path"] = str(tts_audio)
+                synced_shots.append(shot_id)
+            else:
+                entry["lip_sync_applied"] = False
+        if synced_shots:
+            write_concat(timeline, output_dir, shot_files=shot_files)
+    else:
+        for entry in shots_report:
+            entry["lip_sync_applied"] = False
+
     ffprobe = which("ffprobe")
     if ffprobe:
-        probes = [_probe(output_dir / f"{tl.shot_name(s)}.mp4", runner, ffprobe) for s in timeline["shots"]]
+        probes = [_probe(sf, runner, ffprobe) for sf in shot_files]
         for entry, probe in zip(shots_report, probes):
             entry["probe"] = {k: probe.get(k) for k in (*PROBE_FIELDS, "nb_frames", "duration")}
     else:
@@ -934,7 +1014,6 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
             break
     final = output_dir / FINAL_NAME
     concat_out = (output_dir / "silent-sequence.mp4") if master_audio is not None else final
-    shot_files = [output_dir / f"{tl.shot_name(s)}.mp4" for s in timeline["shots"]]
     cmd = build_editorial_concat_cmd(
         ffmpeg,
         shot_files,
@@ -968,7 +1047,8 @@ def render(manifest_path: Path, output_dir: Path, script_only: bool = False, ski
             raise RenderError(f"ffmpeg loi o buoc mux audio: {mux_res.stderr}")
         report["audio_ducking"] = "-filter_complex" in mux_cmd
     report.update({"status": "rendered", "concat": {"mode": mode, "reasons": reasons},
-                   "final": str(final), "message": f"Da render {final}"})
+                   "final": str(final), "message": f"Da render {final}",
+                   "lip_sync": {"enabled": bool(lip_sync), "synced_shots": synced_shots}})
     if ffprobe:
         report["final_probe"] = _probe(final, runner, ffprobe)
     _write_report(output_dir, report)

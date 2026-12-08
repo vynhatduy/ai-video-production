@@ -50,7 +50,10 @@ ENV_EXAMPLE_TEMPLATE = (
     "ELEVENLABS_API_KEY=\n"
     "ELEVENLABS_API_BASE_URL=https://api.elevenlabs.io/v1\n"
     "MUSIC_API_KEY=\n"
-    "MUSIC_API_BASE_URL=https://api.suno.ai/v1\n"
+    "MUSIC_API_BASE_URL=https://api.suno.ai/v1\n\n"
+    "# Audio-Driven Lip-Sync API Keys (SyncLabs)\n"
+    "LIPSYNC_API_KEY=\n"
+    "LIPSYNC_API_BASE_URL=https://api.synclabs.so/v2\n"
 )
 
 

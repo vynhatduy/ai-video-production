@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.4.0 — Audio-Driven Lip-Sync Engine (2026-12-07)
+
+- **Lip-Sync API Client (`generation-adapter/drivers/lipsync_clients.py`, `scripts/setup_env.py`, `.env.example`):** Xây dựng `SyncLabsClient` (`LIPSYNC_API_KEY`, `LIPSYNC_API_BASE_URL`) đồng bộ khẩu hình nhân vật với file `.wav`/`.mp3` TTS và cache theo mã hash SHA-256 của cặp `(video + audio)` (`video/raw/<shot_id>_lipsync.mp4`).
+- **Pipeline Lip-Sync (`pipeline/render_executor.py`, `pipeline/ffmpeg_local_renderer.py`, `pipeline/social_exporter.py`):** Khi bật `lip_sync=True`, tự động phát hiện shot có `tts` trong `audio-manifest.json` / `sequence-state.json`, route qua `SyncLabsClient` và thay thế file video đầu vào trước chuỗi filter hậu kỳ (`xfade`, `eq`, `subtitles`), đồng thời ghi nhận trong `render-report.json`.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`):** Bổ sung cờ `--lip-sync` cho `cli.py run`, `cli.py export-social`, `cli.py render-ffmpeg` và checkbox **Enable Lip-Sync** cạnh dropdown chọn Render Engine trên Web Studio.
+
 ## v3.3.0 — Cloud Generative BGM & Smart Social Auto-Framer (Pan & Scan) (2026-12-07)
 
 - **Cloud Generative BGM (`generation-adapter/drivers/audio_clients.py`, `pipeline/audio_engine.py`):** Bổ sung `MusicGenClient` (`MUSIC_API_KEY`, `MUSIC_API_BASE_URL`) và tự động route các cue `track_type == "bgm"` sang Cloud Music API khi thiếu `asset_path`, lưu cache vào `audio/raw/`.

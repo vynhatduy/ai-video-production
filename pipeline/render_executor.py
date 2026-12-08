@@ -114,6 +114,7 @@ REPO = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_NAME = "render-report.json"
 DRIVER_PATH = REPO / "generation-adapter/drivers/video_model_driver.py"
 CLOUD_CLIENTS_PATH = REPO / "generation-adapter/drivers/cloud_clients.py"
+LIPSYNC_CLIENTS_PATH = REPO / "generation-adapter/drivers/lipsync_clients.py"
 VISION_QA_PATH = REPO / "pipeline/vision_qa_evaluator.py"
 
 EXECUTOR_VERSION = "1.1.0"
@@ -228,6 +229,54 @@ def _load_driver():
     spec.loader.exec_module(module)
     _DRIVER_MODULE = module
     return module
+
+
+_LIPSYNC_CLIENTS_MODULE = None
+
+
+def _load_lipsync_clients():
+    global _LIPSYNC_CLIENTS_MODULE
+    if _LIPSYNC_CLIENTS_MODULE is not None:
+        return _LIPSYNC_CLIENTS_MODULE
+    spec = importlib.util.spec_from_file_location(
+        "lipsync_clients", LIPSYNC_CLIENTS_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _LIPSYNC_CLIENTS_MODULE = module
+    return module
+
+
+def _find_shot_tts_audio(manifest_dir: Path, shot_id: str) -> Path | None:
+    cues: list[dict] = []
+    am_path = manifest_dir / "audio-manifest.json"
+    if am_path.is_file():
+        try:
+            cues.extend(json.loads(am_path.read_text(encoding="utf-8")).get("cues") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+    state_path = manifest_dir / "sequence-state.json"
+    if not cues and state_path.is_file():
+        try:
+            cues.extend(json.loads(state_path.read_text(encoding="utf-8")).get("tracks", {}).get("audio_timeline") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+    for cue in cues:
+        if cue.get("track_type") != "tts" or cue.get("shot_id") != shot_id:
+            continue
+        for key in ("wav_path", "asset_path"):
+            raw = cue.get(key)
+            if not raw:
+                continue
+            p = Path(raw)
+            for cand in ([p] if p.is_absolute() else [manifest_dir / p, REPO / p]):
+                if cand.is_file():
+                    return cand
+        audio_id = cue.get("audio_id")
+        if audio_id:
+            fb = manifest_dir / "audio" / f"{audio_id}.wav"
+            if fb.is_file():
+                return fb
+    return None
 
 
 def load_manifest(path: str | Path) -> dict:
@@ -813,6 +862,54 @@ def _load_vision_qa():
     return module
 
 
+_LIPSYNC_CLIENTS_MODULE = None
+
+
+def _load_lipsync_clients():
+    global _LIPSYNC_CLIENTS_MODULE
+    if _LIPSYNC_CLIENTS_MODULE is not None:
+        return _LIPSYNC_CLIENTS_MODULE
+    spec = importlib.util.spec_from_file_location(
+        "lipsync_clients", LIPSYNC_CLIENTS_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _LIPSYNC_CLIENTS_MODULE = module
+    return module
+
+
+def _find_shot_tts_audio(manifest_dir: Path, shot_id: str) -> Path | None:
+    cues: list[dict] = []
+    am_path = manifest_dir / "audio-manifest.json"
+    if am_path.is_file():
+        try:
+            cues.extend(json.loads(am_path.read_text(encoding="utf-8")).get("cues") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+    state_path = manifest_dir / "sequence-state.json"
+    if not cues and state_path.is_file():
+        try:
+            cues.extend(json.loads(state_path.read_text(encoding="utf-8")).get("tracks", {}).get("audio_timeline") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+    for cue in cues:
+        if cue.get("track_type") != "tts" or cue.get("shot_id") != shot_id:
+            continue
+        for key in ("wav_path", "asset_path"):
+            raw = cue.get(key)
+            if not raw:
+                continue
+            p = Path(raw)
+            for cand in ([p] if p.is_absolute() else [manifest_dir / p, REPO / p]):
+                if cand.is_file():
+                    return cand
+        audio_id = cue.get("audio_id")
+        if audio_id:
+            fb = manifest_dir / "audio" / f"{audio_id}.wav"
+            if fb.is_file():
+                return fb
+    return None
+
+
 def _extract_qa_context(shot: dict, request_payload: dict, manifest_dir: Path | None):
     """Extract (physics_negative_constraints, visual_prompt, render_payload_path) for a shot."""
     rp_raw = shot.get("render_payload_path")
@@ -855,6 +952,54 @@ def _load_cloud_clients():
     return module
 
 
+_LIPSYNC_CLIENTS_MODULE = None
+
+
+def _load_lipsync_clients():
+    global _LIPSYNC_CLIENTS_MODULE
+    if _LIPSYNC_CLIENTS_MODULE is not None:
+        return _LIPSYNC_CLIENTS_MODULE
+    spec = importlib.util.spec_from_file_location(
+        "lipsync_clients", LIPSYNC_CLIENTS_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _LIPSYNC_CLIENTS_MODULE = module
+    return module
+
+
+def _find_shot_tts_audio(manifest_dir: Path, shot_id: str) -> Path | None:
+    cues: list[dict] = []
+    am_path = manifest_dir / "audio-manifest.json"
+    if am_path.is_file():
+        try:
+            cues.extend(json.loads(am_path.read_text(encoding="utf-8")).get("cues") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+    state_path = manifest_dir / "sequence-state.json"
+    if not cues and state_path.is_file():
+        try:
+            cues.extend(json.loads(state_path.read_text(encoding="utf-8")).get("tracks", {}).get("audio_timeline") or [])
+        except (OSError, json.JSONDecodeError):
+            pass
+    for cue in cues:
+        if cue.get("track_type") != "tts" or cue.get("shot_id") != shot_id:
+            continue
+        for key in ("wav_path", "asset_path"):
+            raw = cue.get(key)
+            if not raw:
+                continue
+            p = Path(raw)
+            for cand in ([p] if p.is_absolute() else [manifest_dir / p, REPO / p]):
+                if cand.is_file():
+                    return cand
+        audio_id = cue.get("audio_id")
+        if audio_id:
+            fb = manifest_dir / "audio" / f"{audio_id}.wav"
+            if fb.is_file():
+                return fb
+    return None
+
+
 def _resolve_manifest_path(raw: str | None, manifest_dir: Path | None) -> Path | None:
     if not raw:
         return None
@@ -884,6 +1029,8 @@ def _format_shots_summary(shots_state: list[dict]) -> str:
             retries = st.get("qa_retries", 0)
             m_ret = st.get("max_retries", 2)
             parts.append(f"Shot {idx}: Vision FAIL (Auto-retrying {retries}/{m_ret}...)")
+        elif status == "lipsyncing":
+            parts.append(f"Shot {idx}: Lip-Sync...")
         elif status == "failed":
             parts.append(f"Shot {idx}: lỗi")
         else:
@@ -903,6 +1050,9 @@ def execute_cloud_render(
     max_workers: int = 4,
     max_retries: int = 2,
     vision_evaluator=None,
+    lip_sync: bool = False,
+    lipsync_client=None,
+    lipsync_api_key: str | None = None,
 ) -> dict:
     """Execute parallel cloud video rendering (submit, poll, download, Vision QA) for all shots."""
     if engine not in CLOUD_ENGINE_CONFIG:
@@ -936,6 +1086,11 @@ def execute_cloud_render(
         if qa_mod.load_llm_config().get("api_key"):
             evaluator = qa_mod.VisionQAEvaluator()
 
+    ls_client = lipsync_client
+    if lip_sync and ls_client is None:
+        ls_mod = _load_lipsync_clients()
+        ls_client = ls_mod.SyncLabsClient()
+
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest_dir = Path(manifest_path).resolve().parent
@@ -958,6 +1113,8 @@ def execute_cloud_render(
             "qa_retries": 0,
             "max_retries": allowed_retries,
             "seed": None,
+            "lip_sync_applied": False,
+            "lip_sync_audio_path": None,
             "error": None,
         }
         for i, s in enumerate(shots)
@@ -1105,6 +1262,26 @@ def execute_cloud_render(
                 _emit("qa_fail")
                 break
 
+        if lip_sync and ls_client is not None:
+            tts_audio = _find_shot_tts_audio(manifest_dir, shot_id)
+            if tts_audio is not None:
+                with state_lock:
+                    shots_state[idx]["status"] = "lipsyncing"
+                _emit("lipsyncing")
+                synced_out = out_dir / "raw" / f"{shot_id}_lipsync.mp4"
+                synced_path = ls_client.sync(
+                    local_file,
+                    tts_audio,
+                    output_path=synced_out,
+                    api_key=lipsync_api_key,
+                )
+                with state_lock:
+                    shots_state[idx]["status"] = "completed"
+                    shots_state[idx]["local_video_path"] = str(synced_path)
+                    shots_state[idx]["lip_sync_applied"] = True
+                    shots_state[idx]["lip_sync_audio_path"] = str(tts_audio)
+                _emit("lipsync_done")
+
         return shots_state[idx]
 
     with ThreadPoolExecutor(max_workers=min(max_workers, max(1, len(shots)))) as pool:
@@ -1124,6 +1301,7 @@ def execute_cloud_render(
                 _emit("cloud_error")
 
     overall_ok = all(s["status"] == "completed" for s in shots_state)
+    synced_shots = [s["shot_id"] for s in shots_state if s.get("lip_sync_applied")]
     report = {
         "executor_version": EXECUTOR_VERSION,
         "mode": "cloud",
@@ -1135,6 +1313,10 @@ def execute_cloud_render(
         "total_duration_sec": manifest.get("total_duration_sec"),
         "total_frames": sum(s["frame_count"] for s in shots),
         "shots": shots_state,
+        "lip_sync": {
+            "enabled": bool(lip_sync),
+            "synced_shots": synced_shots,
+        },
         "errors": errors,
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -1152,7 +1334,10 @@ def execute(manifest_path: str | Path, model: str | None = None,
             progress_cb=None,
             poll_interval: float = 1.0,
             max_poll_attempts: int = 120,
-            max_workers: int = 4) -> dict:
+            max_workers: int = 4,
+            lip_sync: bool = False,
+            lipsync_client=None,
+            lipsync_api_key: str | None = None) -> dict:
     """Execute the manifest's shots for ``model``; return the report.
 
     In dry-run mode no client is needed and no network call is made.
@@ -1172,6 +1357,9 @@ def execute(manifest_path: str | Path, model: str | None = None,
             poll_interval=poll_interval,
             max_poll_attempts=max_poll_attempts,
             max_workers=max_workers,
+            lip_sync=lip_sync,
+            lipsync_client=lipsync_client,
+            lipsync_api_key=lipsync_api_key,
         )
         if output_path is not None:
             _write_json(output_path, report)

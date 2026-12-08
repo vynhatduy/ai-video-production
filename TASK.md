@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/audio-driven-lipsync`
+
+Task hiện tại (v3.4.0): Triển khai Audio-Driven Lip-Sync Engine: xây dựng `SyncLabsClient` (`generation-adapter/drivers/lipsync_clients.py`) nhận `video_path` + `audio_path` với cache SHA-256 (`raw/<shot_id>_lipsync.mp4`) và cập nhật `LIPSYNC_API_KEY` vào `scripts/setup_env.py` & `.env.example`; tích hợp `lip_sync` vào `pipeline/render_executor.py`, `pipeline/ffmpeg_local_renderer.py` và `pipeline/social_exporter.py` (thay thế video thô bằng video `_lipsync` trước chuỗi filter `xfade`/`eq`/`subtitles` và ghi nhận trong `render-report.json`); bổ sung `--lip-sync` vào `cli.py run` / `export-social` / `render-ffmpeg` và checkbox `Enable Lip-Sync` trên Web Studio (`studio/server.py`, `studio/static/index.html`); viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/cloud-music-and-social-framer`
 
 Task hiện tại (v3.3.0): Triển khai Cloud Generative BGM & Smart Social Auto-Framer (Pan & Scan): xây dựng `MusicGenClient` (`generation-adapter/drivers/audio_clients.py`) và route `track_type == "bgm"` trong `pipeline/audio_engine.py` kèm `MUSIC_API_KEY` trong `scripts/setup_env.py` & `.env.example`; xây dựng `DynamicAutoFramer` (`pipeline/social_exporter.py`) đọc `root.position.x` từ `sequence-state.json` sinh biểu thức FFmpeg `crop` động 9:16; tích hợp `crop_filter` & `subtitle_style="tiktok"` vào `pipeline/ffmpeg_local_renderer.py` và bổ sung subcommand thứ 20 `cli.py export-social`; viết TDD tests.
