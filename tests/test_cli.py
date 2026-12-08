@@ -228,11 +228,15 @@ class SequenceTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_render_dry_run_pass(self):
-        res = run_cli("render", MANIFEST, "--model", "kling", "--dry-run")
-        self.assertEqual(res.returncode, 0, res.stderr)
-        for shot in ("SCENE_001_SHOT_001", "SCENE_001_SHOT_002",
-                     "SCENE_001_SHOT_003"):
-            self.assertIn(shot, res.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            report = pathlib.Path(tmp) / "render-report.json"
+            res = run_cli("render", MANIFEST, "--model", "kling", "--dry-run",
+                          "--output", report)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            for shot in ("SCENE_001_SHOT_001", "SCENE_001_SHOT_002",
+                         "SCENE_001_SHOT_003"):
+                self.assertIn(shot, res.stdout)
+            self.assertTrue(report.is_file())
 
     def test_render_dry_run_missing_request(self):
         with tempfile.TemporaryDirectory() as tmp:
