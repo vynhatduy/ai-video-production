@@ -116,6 +116,7 @@ DRIVER_PATH = REPO / "generation-adapter/drivers/video_model_driver.py"
 CLOUD_CLIENTS_PATH = REPO / "generation-adapter/drivers/cloud_clients.py"
 LIPSYNC_CLIENTS_PATH = REPO / "generation-adapter/drivers/lipsync_clients.py"
 VISION_QA_PATH = REPO / "pipeline/vision_qa_evaluator.py"
+VISUAL_BRIDGE_PATH = REPO / "pipeline/visual_bridge.py"
 
 EXECUTOR_VERSION = "1.1.0"
 SUPPORTED_MODELS = ("kling", "wan")
@@ -953,6 +954,89 @@ def _load_cloud_clients():
 
 
 _LIPSYNC_CLIENTS_MODULE = None
+_VISUAL_BRIDGE_MODULE = None
+
+
+def _load_visual_bridge():
+    """Load visual_bridge.py by file path (no package import)."""
+    global _VISUAL_BRIDGE_MODULE
+    if _VISUAL_BRIDGE_MODULE is not None:
+        return _VISUAL_BRIDGE_MODULE
+    if not VISUAL_BRIDGE_PATH.is_file():
+        raise RenderError(f"visual bridge not found: {VISUAL_BRIDGE_PATH}")
+    spec = importlib.util.spec_from_file_location(
+        "visual_bridge", VISUAL_BRIDGE_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _VISUAL_BRIDGE_MODULE = module
+    return module
+
+
+def _load_continuous_edges(manifest: dict, manifest_dir: Path) -> dict[str, str]:
+    """Return {target_shot_id: source_shot_id} for handoffs with continuity_type == 'continuous'."""
+    prev_by_target: dict[str, str] = {}
+    state_path = manifest_dir / "sequence-state.json"
+    handoffs: list[dict] = []
+    if state_path.is_file():
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            handoffs = list((state.get("tracks") or {}).get("handoffs") or [])
+        except (OSError, json.JSONDecodeError):
+            handoffs = []
+
+    if handoffs:
+        for item in handoffs:
+            src = item.get("source_shot_id")
+            tgt = item.get("target_shot_id")
+            ctype = item.get("continuity_type")
+            if not ctype and isinstance(item.get("handoff_data"), dict):
+                ctype = item["handoff_data"].get("continuity_type")
+            if not ctype and item.get("handoff_path"):
+                hp = _resolve_manifest_path(item["handoff_path"], manifest_dir)
+                if hp and hp.is_file():
+                    try:
+                        ctype = json.loads(hp.read_text(encoding="utf-8")).get("continuity_type")
+                    except (OSError, json.JSONDecodeError):
+                        ctype = None
+            if ctype == "continuous" and src and tgt:
+                prev_by_target[tgt] = src
+        return prev_by_target
+
+    for tr in manifest.get("transitions") or []:
+        src = tr.get("source_shot_id")
+        tgt = tr.get("target_shot_id")
+        ctype = tr.get("continuity_type")
+        if not ctype and tr.get("handoff_path"):
+            hp = _resolve_manifest_path(tr["handoff_path"], manifest_dir)
+            if hp and hp.is_file():
+                try:
+                    ctype = json.loads(hp.read_text(encoding="utf-8")).get("continuity_type")
+                except (OSError, json.JSONDecodeError):
+                    ctype = None
+        if ctype == "continuous" and src and tgt:
+            prev_by_target[tgt] = src
+    return prev_by_target
+
+
+def _group_shots_into_chains(
+    shots: list[dict],
+    prev_by_target: dict[str, str],
+) -> list[list[tuple[int, dict]]]:
+    """Group shots into sequential continuous chains; independent/jump_cut shots form 1-shot chains."""
+    chains: list[list[tuple[int, dict]]] = []
+    tail_to_chain: dict[str, list[tuple[int, dict]]] = {}
+    for idx, shot in enumerate(shots):
+        shot_id = shot.get("shot_id", f"shot-{idx + 1:03d}")
+        prev_id = prev_by_target.get(shot_id)
+        if prev_id and prev_id in tail_to_chain:
+            chain = tail_to_chain.pop(prev_id)
+            chain.append((idx, shot))
+            tail_to_chain[shot_id] = chain
+        else:
+            chain = [(idx, shot)]
+            chains.append(chain)
+            tail_to_chain[shot_id] = chain
+    return chains
 
 
 def _load_lipsync_clients():
@@ -1115,6 +1199,8 @@ def execute_cloud_render(
             "seed": None,
             "lip_sync_applied": False,
             "lip_sync_audio_path": None,
+            "visual_handoff_applied": False,
+            "init_image_path": None,
             "error": None,
         }
         for i, s in enumerate(shots)
@@ -1284,19 +1370,62 @@ def execute_cloud_render(
 
         return shots_state[idx]
 
-    with ThreadPoolExecutor(max_workers=min(max_workers, max(1, len(shots)))) as pool:
+    continuous_edges = _load_continuous_edges(manifest, manifest_dir)
+    chains = _group_shots_into_chains(shots, continuous_edges)
+    vb_mod = _load_visual_bridge() if continuous_edges else None
+
+    def _run_chain(chain: list[tuple[int, dict]]) -> None:
+        pending_handoff: dict | None = None
+        for pos, (idx, shot) in enumerate(chain):
+            shot_id = shot.get("shot_id", f"shot-{idx + 1:03d}")
+            if pending_handoff is not None and vb_mod is not None:
+                payload_dir = manifest_dir
+                rp_raw = shot.get("render_payload_path")
+                rp_resolved = _resolve_manifest_path(rp_raw, manifest_dir)
+                if rp_resolved and rp_resolved.is_file():
+                    payload_dir = rp_resolved.parent
+                vb_mod.inject_visual_handoff(
+                    payload_dir,
+                    pending_handoff,
+                    target_shot_id=shot_id,
+                    source_shot_id=pending_handoff.get("source_shot_id"),
+                )
+                with state_lock:
+                    shots_state[idx]["visual_handoff_applied"] = True
+                    shots_state[idx]["init_image_path"] = pending_handoff["image_path"]
+                pending_handoff = None
+
+            shot_result = _run_one_shot(idx, shot)
+
+            has_next = pos + 1 < len(chain)
+            if has_next and vb_mod is not None:
+                qa_st = shot_result.get("qa_status")
+                local_vid = shot_result.get("local_video_path")
+                if local_vid and qa_st in ("PASS", "SKIPPED", None):
+                    frame_out = out_dir / "bridge" / f"{shot_id}_last_frame.png"
+                    try:
+                        frame_info = vb_mod.extract_last_frame(local_vid, frame_out)
+                        frame_info["source_shot_id"] = shot_id
+                        pending_handoff = frame_info
+                    except (RuntimeError, OSError):
+                        pending_handoff = None
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, max(1, len(chains)))) as pool:
         future_map = {
-            pool.submit(_run_one_shot, idx, shot): idx for idx, shot in enumerate(shots)
+            pool.submit(_run_chain, chain): chain for chain in chains
         }
         errors: list[str] = []
         for fut in as_completed(future_map):
-            idx = future_map[fut]
+            chain = future_map[fut]
             try:
                 fut.result()
             except Exception as exc:  # noqa: BLE001
-                with state_lock:
-                    shots_state[idx]["status"] = "failed"
-                    shots_state[idx]["error"] = str(exc)
+                for idx, _ in chain:
+                    with state_lock:
+                        if shots_state[idx]["status"] != "completed":
+                            shots_state[idx]["status"] = "failed"
+                            if not shots_state[idx]["error"]:
+                                shots_state[idx]["error"] = str(exc)
                 errors.append(str(exc))
                 _emit("cloud_error")
 

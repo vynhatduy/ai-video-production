@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/visual-continuity-bridge`
+
+Task hiện tại (v3.5.0): Triển khai Visual Continuity Bridge (Last-Frame I2V Chaining): xây dựng `pipeline/visual_bridge.py` (`extract_last_frame` via `ffmpeg -sseof -0.1` + SHA-256, `inject_visual_handoff` cập nhật `render-payload.json`, `kling-request.json`, `wan-request.json`, `*.comfyui.json`); nâng cấp DAG execution trong `pipeline/render_executor.py` (chạy tuần tự chuỗi `continuity_type == "continuous"` sau Vision QA `PASS`, giữ song song `jump_cut`/độc lập, ghi `visual_handoff_applied` & `init_image_path` vào `render-report.json`); hiển thị badge `🔗 Visual I2V Chain` trên Web Studio & HTML Preview; viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/audio-driven-lipsync`
 
 Task hiện tại (v3.4.0): Triển khai Audio-Driven Lip-Sync Engine: xây dựng `SyncLabsClient` (`generation-adapter/drivers/lipsync_clients.py`) nhận `video_path` + `audio_path` với cache SHA-256 (`raw/<shot_id>_lipsync.mp4`) và cập nhật `LIPSYNC_API_KEY` vào `scripts/setup_env.py` & `.env.example`; tích hợp `lip_sync` vào `pipeline/render_executor.py`, `pipeline/ffmpeg_local_renderer.py` và `pipeline/social_exporter.py` (thay thế video thô bằng video `_lipsync` trước chuỗi filter `xfade`/`eq`/`subtitles` và ghi nhận trong `render-report.json`); bổ sung `--lip-sync` vào `cli.py run` / `export-social` / `render-ffmpeg` và checkbox `Enable Lip-Sync` trên Web Studio (`studio/server.py`, `studio/static/index.html`); viết TDD tests.

@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.5.0 — Visual Continuity Bridge (Last-Frame I2V Chaining) (2026-12-08)
+
+- **Visual Bridge (`pipeline/visual_bridge.py`):** Trích xuất frame cuối cùng của Shot N (`extract_last_frame` via `ffmpeg -sseof -0.1`) kèm SHA-256 và tiêm tự động (`inject_visual_handoff`) vào `render-payload.json` (`visual_handoff`), `kling-request.json`, `wan-request.json` (`image`/`init_image`/`reference_image`), và node `LoadImage` của `*.comfyui.json`.
+- **DAG Render Executor (`pipeline/render_executor.py`):** Phân nhóm shot theo `continuity_type` từ `sequence-state.json` / `sequence-manifest.json`; `jump_cut` và shot độc lập chạy song song, chuỗi `continuous` chạy tuần tự kèm I2V chaining sau Vision QA `PASS` và ghi `visual_handoff_applied` + `init_image_path` vào `render-report.json`.
+- **Web Studio & HTML Preview (`studio/static/index.html`, `generation-adapter/html_preview_generator.py`, `pipeline/sequence_timeline.py`):** Hiển thị badge `🔗 Visual I2V Chain` tại các handoff `continuous` trên timeline và Shot Inspector.
+
 ## v3.4.0 — Audio-Driven Lip-Sync Engine (2026-12-07)
 
 - **Lip-Sync API Client (`generation-adapter/drivers/lipsync_clients.py`, `scripts/setup_env.py`, `.env.example`):** Xây dựng `SyncLabsClient` (`LIPSYNC_API_KEY`, `LIPSYNC_API_BASE_URL`) đồng bộ khẩu hình nhân vật với file `.wav`/`.mp3` TTS và cache theo mã hash SHA-256 của cặp `(video + audio)` (`video/raw/<shot_id>_lipsync.mp4`).

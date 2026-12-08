@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.5.0 — Visual Continuity Bridge (Last-Frame I2V Chaining) (2026-12-08, VERSION 3.5.0)
+
+#### Added & Changed
+- **Visual Bridge (`pipeline/visual_bridge.py`)**: Bổ sung `extract_last_frame(video_path, output_image_path)` dùng `ffmpeg -sseof -0.1 -i ... -update 1 -frames:v 1 -q:v 2` trích xuất frame cuối kèm mã SHA-256, và `inject_visual_handoff(shot_payload_dir, last_frame_info)` tiêm `visual_handoff` vào `render-payload.json` đồng bộ cập nhật `image` / `init_image` / `reference_image` vào `kling-request.json`, `wan-request.json`, và node `LoadImage` trong `*.comfyui.json`.
+- **DAG Execution (`pipeline/render_executor.py`)**: Nâng cấp `execute_cloud_render` đọc `handoffs` từ `sequence-state.json` / `sequence-manifest.json`; các shot độc lập / `jump_cut` tiếp tục chạy song song qua `ThreadPoolExecutor`, trong khi chuỗi `continuity_type == "continuous"` chạy tuần tự (**Render Shot N → Vision QA → `extract_last_frame` → `inject_visual_handoff` → Render Shot N+1**) và ghi nhận `visual_handoff_applied` + `init_image_path` vào `render-report.json`.
+- **Web Studio & HTML Preview (`pipeline/sequence_timeline.py`, `generation-adapter/html_preview_generator.py`, `studio/static/index.html`)**: Truyền `continuity_type` vào timeline và hiển thị badge `🔗 Visual I2V Chain` tại điểm handoff `continuous` trên timeline và Shot Inspector.
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_visual_bridge.py` và `pipeline/tests/test_visual_continuity_dag.py`.
+
 ### v3.4.0 — Audio-Driven Lip-Sync Engine (2026-12-07, VERSION 3.4.0)
 
 #### Added & Changed
