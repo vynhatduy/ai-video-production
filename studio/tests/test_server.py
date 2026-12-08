@@ -667,5 +667,176 @@ class TestStudioServer(unittest.TestCase):
                 server.server_close()
 
 
+class TestStudioServerProjectMode(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.composer = _load("scene_composer", COMPOSER_PATH)
+        cls.sm = _load("state_manager", STATE_MANAGER_PATH)
+
+    def _create_project_dir(self, tmp: str) -> Path:
+        root = Path(tmp)
+        s1_dir = root / "scenes" / "SCENE_002"
+        self.composer.compose_scene(SCRIPT02_PATH, s1_dir, "both")
+        s1_state = s1_dir / "sequence-state.json"
+        if not s1_state.is_file():
+            self.sm.build_sequence_state(s1_dir / "sequence-manifest.json", s1_state)
+
+        # Second scene with distinct sequence_id
+        s2_dir = root / "scenes" / "SCENE_003"
+        s2_dir.mkdir(parents=True, exist_ok=True)
+        state2 = json.loads(s1_state.read_text(encoding="utf-8"))
+        state2["sequence_id"] = "SCENE_003"
+        s2_state = s2_dir / "sequence-state.json"
+        s2_state.write_text(json.dumps(state2, indent=2), encoding="utf-8")
+        self.sm.sync_state_to_disk(state2, s2_dir)
+
+        project = {
+            "schema_version": "1.0",
+            "project_id": "PROJ_STUDIO_TEST",
+            "project_name": "Studio Multi-Scene Test",
+            "fps": 24,
+            "project_budget_usd": 10.0,
+            "scenes": [
+                {
+                    "scene_id": "SCENE_001",
+                    "order": 1,
+                    "source_type": "state",
+                    "source_path": "scenes/SCENE_001/sequence-state.json",
+                    "transition_to_next": "cut",
+                },
+                {
+                    "scene_id": "SCENE_002",
+                    "order": 2,
+                    "source_type": "state",
+                    "source_path": "scenes/SCENE_002/sequence-state.json",
+                    "transition_to_next": "cut",
+                },
+                {
+                    "scene_id": "SCENE_003",
+                    "order": 3,
+                    "source_type": "state",
+                    "source_path": "scenes/SCENE_003/sequence-state.json",
+                    "transition_to_next": "cut",
+                },
+            ],
+        }
+        proj_path = root / "project.json"
+        proj_path.write_text(json.dumps(project, indent=2), encoding="utf-8")
+
+        report = {
+            "schema_version": "1.0",
+            "project_id": "PROJ_STUDIO_TEST",
+            "project_name": "Studio Multi-Scene Test",
+            "overall_status": "COMPLETED",
+            "project_budget_usd": 10.0,
+            "total_spent_usd": 2.5,
+            "remaining_budget_usd": 7.5,
+            "scenes": [
+                {"scene_id": "SCENE_001", "order": 1, "status": "PENDING"},
+                {"scene_id": "SCENE_002", "order": 2, "status": "COMPLETED"},
+                {"scene_id": "SCENE_003", "order": 3, "status": "COMPLETED"},
+            ],
+        }
+        (root / "project-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        (root / "master-film.mp4").write_bytes(b"FAKE_MASTER_MP4")
+        return proj_path
+
+    def test_single_scene_mode_reports_single_scene_on_api_project(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "SCENE_002"
+            self.composer.compose_scene(SCRIPT02_PATH, out_dir, "both")
+            state_path = out_dir / "sequence-state.json"
+            if not state_path.is_file():
+                self.sm.build_sequence_state(out_dir / "sequence-manifest.json", state_path)
+            server = srv_mod.create_studio_server(state_path, port=0)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                code, proj = _http_json(f"http://127.0.0.1:{port}/api/project")
+                self.assertEqual(code, 200)
+                self.assertEqual(proj["mode"], "single_scene")
+                self.assertEqual(proj["active_scene_id"], "SCENE_002")
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_project_mode_endpoints_and_ui_elements(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            proj_path = self._create_project_dir(tmp)
+            server = srv_mod.create_studio_server(proj_path, port=0)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                # 1. HTML contains Project Bar elements
+                with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn("project-bar", html)
+                self.assertIn("scene-switcher", html)
+                self.assertIn("project-budget-badge", html)
+                self.assertIn("btn-package-delivery", html)
+
+                # 2. GET /api/project auto-selects first scene with sequence-state.json (SCENE_002)
+                code, proj = _http_json(f"{base}/api/project")
+                self.assertEqual(code, 200)
+                self.assertEqual(proj["mode"], "project")
+                self.assertEqual(proj["project_id"], "PROJ_STUDIO_TEST")
+                self.assertEqual(proj["project_name"], "Studio Multi-Scene Test")
+                self.assertEqual(proj["active_scene_id"], "SCENE_002")
+                self.assertEqual(proj["project_budget_usd"], 10.0)
+                self.assertEqual(proj["total_spent_usd"], 2.5)
+                self.assertEqual(proj["remaining_budget_usd"], 7.5)
+                self.assertEqual(len(proj["scenes"]), 3)
+                self.assertFalse(proj["scenes"][0]["state_available"])
+                self.assertTrue(proj["scenes"][1]["state_available"])
+                self.assertTrue(proj["scenes"][2]["state_available"])
+
+                # 3. GET /api/state reflects SCENE_002
+                code_s1, st1 = _http_json(f"{base}/api/state")
+                self.assertEqual(code_s1, 200)
+                self.assertEqual(st1["sequence_id"], "SCENE_002")
+
+                # 4. POST /api/project/select-scene -> SCENE_003
+                code_sel, sel_res = _http_json(
+                    f"{base}/api/project/select-scene",
+                    method="POST",
+                    payload={"scene_id": "SCENE_003"},
+                )
+                self.assertEqual(code_sel, 200)
+                self.assertEqual(sel_res["active_scene_id"], "SCENE_003")
+
+                code_s2, st2 = _http_json(f"{base}/api/state")
+                self.assertEqual(code_s2, 200)
+                self.assertEqual(st2["sequence_id"], "SCENE_003")
+
+                # Selecting unavailable scene returns 400
+                code_bad, _ = _http_json(
+                    f"{base}/api/project/select-scene",
+                    method="POST",
+                    payload={"scene_id": "SCENE_001"},
+                )
+                self.assertEqual(code_bad, 400)
+
+                # 5. POST /api/project/package
+                pkg_dest = Path(tmp) / "delivered"
+                code_pkg, pkg_res = _http_json(
+                    f"{base}/api/project/package",
+                    method="POST",
+                    payload={"dest_dir": str(pkg_dest), "create_zip": True},
+                )
+                self.assertEqual(code_pkg, 200)
+                self.assertEqual(pkg_res["package_type"], "multi_scene_project")
+                self.assertGreaterEqual(pkg_res["artifact_count"], 2)
+                self.assertTrue((pkg_dest / "delivery-manifest.json").is_file())
+                self.assertTrue((Path(tmp) / "delivered.zip").is_file())
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

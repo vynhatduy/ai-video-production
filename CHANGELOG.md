@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v4.0.0 — Multi-Scene Web Studio & Verified Delivery Packager (2026-12-08, VERSION 4.0.0)
+
+#### Added & Changed
+- **Verified Delivery Packager (`pipeline/delivery_packager.py`)**: Bổ sung `package_delivery(source_dir, dest_dir, create_zip=False)` thu thập deliverable từ Multi-Scene Project (`master-film.mp4`, `master-subtitles.srt`, `project-report.json`) hoặc Single Scene (`video/final-sequence.mp4`, `sequence-subtitles.srt`, `render-report.json`, `nle-export/`, `social/`), sắp xếp vào cấu trúc chuẩn (`video/`, `subtitles/`, `reports/`, `nle/`, `social/`), tính SHA-256 & `size_bytes`, xuất `delivery-manifest.json` + `SHA256SUMS.txt` và tùy chọn nén `<dest_dir>.zip` (stdlib `zipfile`). Bổ sung `verify_delivery_package(package_dir)` đối chiếu toàn vẹn trả về `PASS`/`FAIL` kèm danh sách `missing` & `corrupted`.
+- **Multi-Scene Web Studio (`studio/server.py`, `studio/static/index.html`)**: Tự động nhận diện `sequence-state.json` (`mode="single_scene"`) hoặc `project.json` (`mode="project"`), tự chọn scene đầu tiên có `sequence-state.json`; bổ sung `GET /api/project`, `POST /api/project/select-scene`, `POST /api/project/package` và thanh **Project Bar** (tên dự án, `Scene Switcher`, ngân sách chung `Budget: $spent / $limit`, nút **Package Delivery**).
+- **CLI (`cli.py`)**: Bổ sung subcommand thứ 23 `cli.py package <source-dir> --dest <dest-dir> [--zip]` / `cli.py package --verify <package-dir>` và cập nhật `cli.py studio <path>` hỗ trợ cả `sequence-state.json` lẫn `project.json`.
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_delivery_packager.py` và `studio/tests/test_server.py`.
+
 ### v3.9.0 — Multi-Scene Project Orchestrator & Master Assembly (2026-12-08, VERSION 3.9.0)
 
 #### Added & Changed
