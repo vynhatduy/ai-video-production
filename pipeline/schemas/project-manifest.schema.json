@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-video-production.local/schemas/project-manifest.schema.json",
+  "title": "Multi-Scene Project Manifest Schema v1.0",
+  "description": "Schema for project.json orchestrating multiple scenes with shared budget, global locks, and master assembly.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "project_id",
+    "project_name",
+    "scenes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fps": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 24
+    },
+    "default_theme": {
+      "type": ["string", "null"]
+    },
+    "project_budget_usd": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "global_locks": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "characters": {
+          "type": "array",
+          "items": {
+            "type": ["string", "object"]
+          }
+        },
+        "style_theme": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "scene_id",
+          "order",
+          "source_type",
+          "source_path"
+        ],
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "source_type": {
+            "type": "string",
+            "enum": ["script", "manifest", "state"]
+          },
+          "source_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "transition_to_next": {
+            "type": "string",
+            "enum": ["cut", "fade_black"],
+            "default": "cut"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/multi-scene-project-orchestrator`
+
+Task hiện tại (v3.9.0): Triển khai Multi-Scene Project Orchestrator & Master Assembly: định nghĩa `pipeline/schemas/project-manifest.schema.json` (Draft 2020-12) & `pipeline/examples/office-day-short.project.json`; xây dựng `pipeline/project_orchestrator.py` (`validate_project_manifest`, `merge_srt_files` cộng dồn offset, `assemble_master_video` FFmpeg concat, `run_project` quản lý Shared Budget Pool, atomic `project-checkpoint.json` cho `--resume`, xuất `master-film.mp4`, `master-subtitles.srt`, `project-report.json`); tích hợp subcommand thứ 22 `cli.py project`; viết TDD tests trong `pipeline/tests/test_project_orchestrator.py`.
+
+---
+
 # TASK.md — Branch `muse/cloud-failover-resilience`
 
 Task hiện tại (v3.8.0): Triển khai Smart Cloud Failover & Adaptive Rate-Limit Resilience: xây dựng `generation-adapter/drivers/resilience.py` (`RetryPolicy` + `execute_with_retry` exponential backoff, tôn trọng `Retry-After`, fail-fast 400/401/403/404) và tích hợp vào `KlingAPIClient`/`WanAPIClient`; tích hợp `fallback_engine` cấp từng shot vào `pipeline/render_executor.py` & `pipeline/render_checkpoint.py` (failover khi hết retry HTTP/timeout hoặc Vision QA `FAIL`, kiểm tra `Budget Guard`, bảo toàn `init_image_path` chuỗi `continuous`, ghi `engine_used`/`fallback_triggered`/`fallback_reason`); bổ sung `--fallback-engine` cho `cli.py render`/`run`, `fallback_engine` trong `POST /api/render`, dropdown **Fallback Engine** & badge `⚠️ Fallback: <engine>` trên Web Studio; viết TDD tests.

@@ -263,6 +263,18 @@ def build_parser() -> argparse.ArgumentParser:
     est.add_argument("--no-vision-qa", action="store_true", help="tat Vision QA auto-retry")
     est.add_argument("--max-retries", type=int, default=2, help="so lan retry toi da moi shot (mac dinh: 2)")
     est.add_argument("--json", action="store_true", dest="as_json", help="xuat ket qua dang JSON")
+
+    proj = sub.add_parser("project", help="dieu phoi du an nhieu canh (multi-scene) & ghep master film/SRT")
+    proj.add_argument("project", help="duong dan file project.json")
+    proj.add_argument("--output-dir", required=True, help="thu muc xuat ket qua du an")
+    proj.add_argument("--engine", default="dry_run", choices=["dry_run", "cloud_kling", "cloud_wan"],
+                      help="render engine (mac dinh: dry_run)")
+    proj.add_argument("--fallback-engine", default="none", choices=["none", "cloud_kling", "cloud_wan"],
+                      help="engine du phong khi engine chinh loi hoac fail Vision QA (mac dinh: none)")
+    proj.add_argument("--max-budget-usd", type=float, default=None,
+                      help="tran ngan sach dung chung cho toan du an (USD)")
+    proj.add_argument("--resume", action="store_true",
+                      help="tiep tuc tu project-checkpoint.json, bo qua cac canh da COMPLETED")
     return parser
 
 
@@ -968,6 +980,43 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             else:
                 print("Missing API Keys: (none)")
         return 0
+
+    if args.command == "project":
+        po = _load("project_orchestrator", "pipeline/project_orchestrator.py")
+        proj_path = Path(args.project)
+        if not proj_path.is_file():
+            print(f"ERROR: project manifest not found: {proj_path}", file=sys.stderr)
+            return 2
+        fb_engine = None if args.fallback_engine == "none" else args.fallback_engine
+        try:
+            report = po.run_project(
+                proj_path,
+                output_dir=Path(args.output_dir),
+                engine=args.engine,
+                fallback_engine=fb_engine,
+                max_budget_usd=args.max_budget_usd,
+                resume=args.resume,
+                dry_run=(args.engine == "dry_run"),
+            )
+        except po.ProjectOrchestrationError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        out_root = Path(args.output_dir)
+        print(f"=== Project: {report['project_name']} ({report['project_id']}) ===")
+        print(f"Status: {report['overall_status']} | Scenes: {report['completed_scenes']}/{report['total_scenes']} | Duration: {report['total_duration_sec']}s")
+        for s in report["scenes"]:
+            resumed_tag = " [RESUMED]" if s.get("resumed_from_checkpoint") else ""
+            print(f"  - {s['scene_id']} (order {s['order']}): {s['status']} | {s['duration_sec']}s | ${s['spent_usd']:.4f}{resumed_tag}")
+        if report["project_budget_usd"] is not None:
+            print(f"Budget: ${report['total_spent_usd']:.4f} / ${report['project_budget_usd']:.4f} (remaining: ${report['remaining_budget_usd']:.4f})")
+        else:
+            print(f"Spent: ${report['total_spent_usd']:.4f}")
+        print(f"Report: {out_root / 'project-report.json'}")
+        if report.get("master_srt_path"):
+            print(f"Master SRT: {report['master_srt_path']}")
+        if report.get("master_video_path"):
+            print(f"Master Video: {report['master_video_path']}")
+        return 0 if report["overall_status"] == "COMPLETED" else 1
 
     if args.command == "render":
         ex = _load("render_executor", "pipeline/render_executor.py")

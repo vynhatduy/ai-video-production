@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "project_id": "PROJECT_OFFICE_DAY_SHORT",
+  "project_name": "Office Day Short Film",
+  "fps": 24,
+  "default_theme": "cinematic_office_warm",
+  "project_budget_usd": 5.0,
+  "global_locks": {
+    "characters": [
+      "CHAR_PROTAGONIST_01"
+    ],
+    "style_theme": "cinematic_office_warm"
+  },
+  "scenes": [
+    {
+      "scene_id": "SCENE_001",
+      "order": 1,
+      "source_type": "manifest",
+      "source_path": "pipeline/output/sequence-manifest.json",
+      "transition_to_next": "cut"
+    },
+    {
+      "scene_id": "SCENE_002",
+      "order": 2,
+      "source_type": "manifest",
+      "source_path": "composer/output/SCENE_002/sequence-manifest.json",
+      "transition_to_next": "cut"
+    }
+  ]
+}

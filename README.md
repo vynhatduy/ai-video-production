@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.9.0 — Multi-Scene Project Orchestrator & Master Assembly (2026-12-08)
+
+- **Project Manifest Schema (`pipeline/schemas/project-manifest.schema.json`, `pipeline/examples/office-day-short.project.json`):** Định nghĩa JSON Schema (Draft 2020-12) cho `project.json` điều phối nhiều phân cảnh (`script` | `manifest` | `state`) với `project_budget_usd` và `global_locks`.
+- **Multi-Scene Orchestrator & Master Assembly (`pipeline/project_orchestrator.py`):** Bổ sung `run_project` với **Shared Budget Pool**, atomic `project-checkpoint.json` cho `resume=True`, `merge_srt_files` cộng dồn offset thời gian cho `master-subtitles.srt`, `assemble_master_video` ghép `master-film.mp4` qua FFmpeg concat, và xuất `project-report.json`.
+- **CLI (`cli.py`):** Bổ sung subcommand thứ 22 `cli.py project <project.json> --output-dir <dir>` hỗ trợ `--engine`, `--fallback-engine`, `--max-budget-usd`, và `--resume`.
+
 ## v3.8.0 — Smart Cloud Failover & Adaptive Rate-Limit Resilience (2026-12-08)
 
 - **Adaptive Backoff & Retry Policy (`generation-adapter/drivers/resilience.py`, `cloud_clients.py`):** `RetryPolicy` và `execute_with_retry` xử lý HTTP `429/500/502/503/504` và timeout/connection error bằng exponential backoff, ưu tiên header `Retry-After` (có trần `max_delay_sec`), đồng thời fail-fast với `400/401/403/404`.
