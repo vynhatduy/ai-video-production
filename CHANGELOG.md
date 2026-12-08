@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.8.0 — Smart Cloud Failover & Adaptive Rate-Limit Resilience (2026-12-08, VERSION 3.8.0)
+
+#### Added & Changed
+- **Adaptive Backoff & Retry Policy (`generation-adapter/drivers/resilience.py`, `cloud_clients.py`)**: Bổ sung `RetryPolicy` (`max_attempts=3`, `base_delay_sec=1.0`, `max_delay_sec=30.0`, `retryable_statuses=(429, 500, 502, 503, 504)`) và `execute_with_retry(fn, policy=..., sleep_fn=...)` hỗ trợ exponential backoff, ưu tiên header `Retry-After` (trần `max_delay_sec`), và fail-fast ngay lập tức với `400/401/403/404`. Tích hợp vào `KlingAPIClient` & `WanAPIClient` (hỗ trợ truyền `retry_policy` và `sleep_fn`).
+- **Per-Shot Cloud Failover (`pipeline/render_executor.py`, `pipeline/render_checkpoint.py`)**: Bổ sung `fallback_engine` vào `execute_cloud_render` và `execute`; tự động chuyển dự phòng từng shot sang engine khác khi engine chính hết retry HTTP/timeout hoặc `qa_status == "FAIL"` sau `max_retries` (nếu `Budget Guard` còn đủ ngân sách theo giá `cost_estimator.py`), bảo toàn `visual_handoff.init_image_path` cho chuỗi `continuous`, ghi `engine_used`, `fallback_triggered`, `fallback_reason` vào `render-report.json` và mở rộng `record_shot()` lưu `engine_used` + `fallback_triggered` trong `render-checkpoint.json`.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`)**: Bổ sung `--fallback-engine` (`cloud_kling`, `cloud_wan`, `none`) cho `cli.py render` và `cli.py run`; cập nhật `POST /api/render` nhận `fallback_engine`, thêm dropdown **Fallback Engine** và badge `⚠️ Fallback: <engine>` trên Web Studio.
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/drivers/tests/test_resilience.py`, `pipeline/tests/test_cloud_failover.py`, và `studio/tests/test_server.py`.
+
 ### v3.7.0 — Resumable Render Checkpoints & Smart Artifact Cache (2026-12-08, VERSION 3.7.0)
 
 #### Added & Changed

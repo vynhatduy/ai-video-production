@@ -130,6 +130,8 @@ class CheckpointManager:
         qa_status: str | None = None,
         last_frame_info: dict | None = None,
         spent_usd: float = 0.0,
+        engine_used: str | None = None,
+        fallback_triggered: bool = False,
     ) -> dict:
         """Record a shot's status and atomically persist ``render-checkpoint.json``."""
         v_path_str = str(video_path) if video_path is not None else None
@@ -147,6 +149,8 @@ class CheckpointManager:
             "qa_status": qa_status,
             "last_frame_info": last_frame_info,
             "spent_usd": round(float(spent_usd or 0.0), 6),
+            "engine_used": engine_used,
+            "fallback_triggered": bool(fallback_triggered),
             "updated_at": now,
         }
         with self._lock:
