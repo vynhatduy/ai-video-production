@@ -117,6 +117,7 @@ CLOUD_CLIENTS_PATH = REPO / "generation-adapter/drivers/cloud_clients.py"
 LIPSYNC_CLIENTS_PATH = REPO / "generation-adapter/drivers/lipsync_clients.py"
 VISION_QA_PATH = REPO / "pipeline/vision_qa_evaluator.py"
 VISUAL_BRIDGE_PATH = REPO / "pipeline/visual_bridge.py"
+COST_ESTIMATOR_PATH = REPO / "pipeline/cost_estimator.py"
 
 EXECUTOR_VERSION = "1.1.0"
 SUPPORTED_MODELS = ("kling", "wan")
@@ -848,6 +849,25 @@ _CLOUD_CLIENTS_MODULE = None
 _VISION_QA_MODULE = None
 
 
+_VISION_QA_MODULE = None
+_COST_ESTIMATOR_MODULE = None
+
+
+def _load_cost_estimator():
+    """Load cost_estimator.py by file path (no package import)."""
+    global _COST_ESTIMATOR_MODULE
+    if _COST_ESTIMATOR_MODULE is not None:
+        return _COST_ESTIMATOR_MODULE
+    if not COST_ESTIMATOR_PATH.is_file():
+        raise RenderError(f"cost estimator not found: {COST_ESTIMATOR_PATH}")
+    spec = importlib.util.spec_from_file_location(
+        "cost_estimator", COST_ESTIMATOR_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _COST_ESTIMATOR_MODULE = module
+    return module
+
+
 def _load_vision_qa():
     """Load vision_qa_evaluator.py by file path (no package import)."""
     global _VISION_QA_MODULE
@@ -1137,6 +1157,7 @@ def execute_cloud_render(
     lip_sync: bool = False,
     lipsync_client=None,
     lipsync_api_key: str | None = None,
+    max_budget_usd: float | None = None,
 ) -> dict:
     """Execute parallel cloud video rendering (submit, poll, download, Vision QA) for all shots."""
     if engine not in CLOUD_ENGINE_CONFIG:
@@ -1182,6 +1203,38 @@ def execute_cloud_render(
     allowed_retries = max(0, int(max_retries))
 
     state_lock = threading.Lock()
+    pricing = _load_cost_estimator().load_pricing()
+    budget_limit = float(max_budget_usd) if max_budget_usd is not None else None
+    budget_state = {
+        "max_budget_usd": budget_limit,
+        "spent_usd": 0.0,
+        "halted": False,
+    }
+
+    def _try_reserve_budget(next_cost: float) -> bool:
+        with state_lock:
+            if budget_state["halted"]:
+                return False
+            if budget_limit is not None and (
+                budget_state["spent_usd"] + next_cost > budget_limit + 1e-9
+            ):
+                budget_state["halted"] = True
+                return False
+            budget_state["spent_usd"] = round(budget_state["spent_usd"] + next_cost, 6)
+            return True
+
+    def _halt_shot_for_budget(idx: int, next_cost: float) -> dict:
+        with state_lock:
+            shots_state[idx]["status"] = "BUDGET_EXCEEDED"
+            shots_state[idx]["error"] = (
+                f"BUDGET_EXCEEDED: spent ${budget_state['spent_usd']:.4f} "
+                f"+ next ${next_cost:.4f} > max ${budget_limit:.4f}"
+                if budget_limit is not None
+                else "BUDGET_EXCEEDED"
+            )
+        _emit("budget_exceeded")
+        return shots_state[idx]
+
     shots_state = [
         {
             "shot_id": s.get("shot_id", f"shot-{i + 1:03d}"),
@@ -1237,8 +1290,15 @@ def execute_cloud_render(
             shot, request_payload, manifest_dir
         )
         local_file = out_dir / f"{shot_id}.mp4"
+        shot_duration = float(shot.get("duration_sec") or 0.0)
+        shot_video_cost = round(shot_duration * pricing[f"{model}_per_sec"], 6)
+        qa_cost = round(pricing["vision_qa_per_shot"], 6)
+        lipsync_cost = round(shot_duration * pricing["lipsync_per_sec"], 6)
 
         for attempt in range(allowed_retries + 1):
+            if not _try_reserve_budget(shot_video_cost):
+                return _halt_shot_for_budget(idx, shot_video_cost)
+
             task_id = client.submit_task(request_payload, resolved_key)
             with state_lock:
                 shots_state[idx]["task_id"] = task_id
@@ -1296,6 +1356,9 @@ def execute_cloud_render(
                 shots_state[idx]["local_video_path"] = str(local_file)
             _emit("qa_checking")
 
+            if not _try_reserve_budget(qa_cost):
+                return _halt_shot_for_budget(idx, qa_cost)
+
             qa_res = evaluator.evaluate(
                 local_file,
                 physics_negative_constraints=constraints,
@@ -1351,6 +1414,8 @@ def execute_cloud_render(
         if lip_sync and ls_client is not None:
             tts_audio = _find_shot_tts_audio(manifest_dir, shot_id)
             if tts_audio is not None:
+                if not _try_reserve_budget(lipsync_cost):
+                    return _halt_shot_for_budget(idx, lipsync_cost)
                 with state_lock:
                     shots_state[idx]["status"] = "lipsyncing"
                 _emit("lipsyncing")
@@ -1395,7 +1460,15 @@ def execute_cloud_render(
                     shots_state[idx]["init_image_path"] = pending_handoff["image_path"]
                 pending_handoff = None
 
+            with state_lock:
+                halted = budget_state["halted"]
+            if halted:
+                _halt_shot_for_budget(idx, 0.0)
+                break
+
             shot_result = _run_one_shot(idx, shot)
+            if shot_result.get("status") == "BUDGET_EXCEEDED":
+                break
 
             has_next = pos + 1 < len(chain)
             if has_next and vb_mod is not None:
@@ -1431,6 +1504,14 @@ def execute_cloud_render(
 
     overall_ok = all(s["status"] == "completed" for s in shots_state)
     synced_shots = [s["shot_id"] for s in shots_state if s.get("lip_sync_applied")]
+    if budget_state["halted"]:
+        overall_status = "BUDGET_EXCEEDED"
+        errors.append(
+            f"BUDGET_EXCEEDED: spent ${round(budget_state['spent_usd'], 4):.4f} "
+            f"exceeded/reached max_budget_usd ${budget_limit:.4f}"
+        )
+    else:
+        overall_status = "PASS" if overall_ok else "FAIL"
     report = {
         "executor_version": EXECUTOR_VERSION,
         "mode": "cloud",
@@ -1438,13 +1519,18 @@ def execute_cloud_render(
         "model": model,
         "manifest_path": str(manifest_path),
         "sequence_id": manifest.get("sequence_id"),
-        "overall_status": "PASS" if overall_ok else "FAIL",
+        "overall_status": overall_status,
         "total_duration_sec": manifest.get("total_duration_sec"),
         "total_frames": sum(s["frame_count"] for s in shots),
         "shots": shots_state,
         "lip_sync": {
             "enabled": bool(lip_sync),
             "synced_shots": synced_shots,
+        },
+        "budget_guard": {
+            "max_budget_usd": budget_state["max_budget_usd"],
+            "spent_usd": round(budget_state["spent_usd"], 4),
+            "halted": budget_state["halted"],
         },
         "errors": errors,
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -1466,7 +1552,8 @@ def execute(manifest_path: str | Path, model: str | None = None,
             max_workers: int = 4,
             lip_sync: bool = False,
             lipsync_client=None,
-            lipsync_api_key: str | None = None) -> dict:
+            lipsync_api_key: str | None = None,
+            max_budget_usd: float | None = None) -> dict:
     """Execute the manifest's shots for ``model``; return the report.
 
     In dry-run mode no client is needed and no network call is made.
@@ -1489,6 +1576,7 @@ def execute(manifest_path: str | Path, model: str | None = None,
             lip_sync=lip_sync,
             lipsync_client=lipsync_client,
             lipsync_api_key=lipsync_api_key,
+            max_budget_usd=max_budget_usd,
         )
         if output_path is not None:
             _write_json(output_path, report)

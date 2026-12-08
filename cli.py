@@ -135,6 +135,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--seconds-per-frame", type=float, default=None)
     r.add_argument("--timeout", type=float, default=60.0,
                    help="HTTP timeout in seconds for live mode (chi dung khi --live)")
+    r.add_argument("--max-budget-usd", type=float, default=None,
+                   help="tran ngan sach toi da (USD) cho cloud render")
 
     p = sub.add_parser("preview", help="sinh sequence-preview.html tu sequence-manifest.json")
     p.add_argument("manifest")
@@ -183,6 +185,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="duong dan file asset_registry.json de inject LoRA (mac dinh: generation-adapter/examples/asset_registry.json)")
     rn.add_argument("--theme", default=None, help="ap dung theme prompt pack (prompt-library)")
     rn.add_argument("--lip-sync", action="store_true", help="tu dong dong bo khau hinh cho cac shot co TTS qua SyncLabsClient")
+    rn.add_argument("--max-budget-usd", type=float, default=None,
+                    help="tran ngan sach toi da (USD) cho cloud render")
 
     pp = sub.add_parser("prompt-pack", help="quan ly va khoi tao theme prompt packs (prompt-library)")
     pp_sub = pp.add_subparsers(dest="prompt_pack_command")
@@ -235,6 +239,16 @@ def build_parser() -> argparse.ArgumentParser:
                      help="bo qua kiem tra duyet preview")
     soc.add_argument("--lip-sync", action="store_true",
                      help="tu dong dong bo khau hinh cho cac shot co TTS qua SyncLabsClient")
+
+    est = sub.add_parser("estimate", help="uoc tinh chi phi & thoi gian render truoc khi chay Cloud API")
+    est.add_argument("target", help="duong dan sequence-state.json hoac sequence-manifest.json")
+    est.add_argument("--engine", default="kling", choices=["kling", "wan", "cloud_kling", "cloud_wan"],
+                     help="cloud engine (mac dinh: kling)")
+    est.add_argument("--lip-sync", action="store_true", help="tinh them chi phi lip-sync")
+    est.add_argument("--bgm", action="store_true", help="tinh them chi phi nhac nen BGM")
+    est.add_argument("--no-vision-qa", action="store_true", help="tat Vision QA auto-retry")
+    est.add_argument("--max-retries", type=int, default=2, help="so lan retry toi da moi shot (mac dinh: 2)")
+    est.add_argument("--json", action="store_true", dest="as_json", help="xuat ket qua dang JSON")
     return parser
 
 
@@ -904,6 +918,39 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             return 2
         return srv.serve_studio(state_path, host=args.host, port=args.port)
 
+    if args.command == "estimate":
+        ce = _load("cost_estimator", "pipeline/cost_estimator.py")
+        target_path = Path(args.target)
+        if not target_path.is_file():
+            print(f"ERROR: file not found: {target_path}", file=sys.stderr)
+            return 2
+        res = ce.estimate_sequence_cost(
+            target_path,
+            engine=args.engine,
+            enable_vision_qa=not args.no_vision_qa,
+            enable_lipsync=args.lip_sync,
+            enable_bgm=args.bgm,
+            max_retries=args.max_retries,
+        )
+        if args.as_json:
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+        else:
+            bd = res["breakdown"]
+            print(f"=== Cost Estimate ({res['engine'].upper()}) ===")
+            print(f"Shots: {res['shot_count']} | Duration: {res['total_video_sec']}s | ETA: ~{res['estimated_eta_sec']}s")
+            print(
+                f"Breakdown: video=${bd['video_usd']:.4f}, "
+                f"vision_qa=${bd['vision_qa_usd']:.4f}, "
+                f"audio=${bd['audio_usd']:.4f}, "
+                f"lipsync=${bd['lipsync_usd']:.4f}"
+            )
+            print(f"Estimated Total: ${res['estimated_min_usd']:.2f} – ${res['estimated_max_usd']:.2f}")
+            if res["missing_api_keys"]:
+                print(f"Missing API Keys: {', '.join(res['missing_api_keys'])}")
+            else:
+                print("Missing API Keys: (none)")
+        return 0
+
     if args.command == "render":
         ex = _load("render_executor", "pipeline/render_executor.py")
         manifest = Path(args.manifest)
@@ -930,7 +977,8 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             report = ex.execute(manifest, model,
                                 mode="live" if args.live else "dry-run",
                                 output_path=out,
-                                seconds_per_frame=args.seconds_per_frame)
+                                seconds_per_frame=args.seconds_per_frame,
+                                max_budget_usd=args.max_budget_usd)
         except ex.ConfigurationError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2
