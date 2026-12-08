@@ -512,6 +512,53 @@ class TestStudioServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_estimate_endpoint_and_max_budget_pass_through(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            observed_budgets = []
+            out_mp4 = pathlib.Path(tmp) / "budget-final.mp4"
+
+            def fake_runner(session_obj, job_id, update_cb):
+                observed_budgets.append(session_obj.render_jobs[job_id].get("max_budget_usd"))
+                out_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+                return out_mp4
+
+            server = srv_mod.create_studio_server(
+                state_path, port=0, render_runner=fake_runner
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn("cost-estimate-badge", html)
+                self.assertIn("max-budget-input", html)
+
+                code_est, est = _http_json(
+                    f"{base}/api/estimate?engine=kling&lip_sync=true&vision_qa=true&max_retries=2"
+                )
+                self.assertEqual(code_est, 200)
+                self.assertEqual(est["engine"], "kling")
+                self.assertIn("breakdown", est)
+                self.assertIn("estimated_min_usd", est)
+                self.assertIn("estimated_max_usd", est)
+
+                code_r, res_r = _http_json(
+                    f"{base}/api/render",
+                    method="POST",
+                    payload={"engine": "local_comfyui", "max_budget_usd": 1.25},
+                )
+                self.assertEqual(code_r, 202)
+                self.assertAlmostEqual(res_r.get("max_budget_usd"), 1.25)
+                time.sleep(0.1)
+                self.assertEqual(observed_budgets, [1.25])
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

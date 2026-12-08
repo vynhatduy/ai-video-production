@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.6.0 — Production Cost Estimator & Budget Guard (2026-12-08)
+
+- **Cost Estimator (`pipeline/cost_estimator.py`):** Ước tính chi phí (`estimated_min_usd` đến `estimated_max_usd`), ETA (`estimated_eta_sec`), phân rã hạng mục (`video_usd`, `vision_qa_usd`, `audio_usd`, `lipsync_usd`) và kiểm tra `missing_api_keys` từ `sequence-state.json` / `sequence-manifest.json` với `DEFAULT_PRICING` có thể ghi đè qua JSON hoặc biến môi trường.
+- **Hard Budget Guard (`pipeline/render_executor.py`):** Theo dõi `spent_usd` theo thời gian thực (thread-safe với `threading.Lock`) cho mỗi lượt `submit_task`, Vision QA và Lip-Sync; tự động dừng khi chạm trần `max_budget_usd`, đánh dấu `BUDGET_EXCEEDED` và ghi `budget_guard` (`halted: true`) vào `render-report.json`.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`):** Bổ sung `cli.py estimate`, cờ `--max-budget-usd` cho `render`/`run`, endpoint `GET /api/estimate`, badge ước tính chi phí và ô nhập `Max Budget ($)` trên Web Studio.
+
 ## v3.5.0 — Visual Continuity Bridge (Last-Frame I2V Chaining) (2026-12-08)
 
 - **Visual Bridge (`pipeline/visual_bridge.py`):** Trích xuất frame cuối cùng của Shot N (`extract_last_frame` via `ffmpeg -sseof -0.1`) kèm SHA-256 và tiêm tự động (`inject_visual_handoff`) vào `render-payload.json` (`visual_handoff`), `kling-request.json`, `wan-request.json` (`image`/`init_image`/`reference_image`), và node `LoadImage` của `*.comfyui.json`.

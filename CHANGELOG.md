@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.6.0 — Production Cost Estimator & Budget Guard (2026-12-08, VERSION 3.6.0)
+
+#### Added & Changed
+- **Cost Estimator (`pipeline/cost_estimator.py`)**: Bổ sung bảng đơn giá mặc định `DEFAULT_PRICING` (`kling_per_sec`, `wan_per_sec`, `vision_qa_per_shot`, `lipsync_per_sec`, `bgm_per_track`, `tts_per_cue`, `sfx_per_cue`, `eta_sec_per_video_sec`) có thể ghi đè qua JSON (`COST_PRICING_JSON`) hoặc biến môi trường `COST_*`, cùng hàm `estimate_sequence_cost(...)` trả về `breakdown`, `estimated_min_usd`, `estimated_max_usd`, `estimated_eta_sec`, và `missing_api_keys`.
+- **Hard Budget Guard (`pipeline/render_executor.py`)**: Bổ sung `max_budget_usd` vào `execute_cloud_render` và `execute`; theo dõi `spent_usd` thread-safe qua `threading.Lock` trước mỗi `submit_task`, Vision QA và Lip-Sync, chặn request vượt trần và ghi `BUDGET_EXCEEDED` + `budget_guard: {"max_budget_usd", "spent_usd", "halted": true}` vào `render-report.json`.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`)**: Bổ sung subcommand thứ 21 `cli.py estimate`, cờ `--max-budget-usd` cho `cli.py render` và `cli.py run`, endpoint `GET /api/estimate`, badge `Est: $X.XX – $Y.YY` và ô nhập `Max Budget ($)` truyền `max_budget_usd` qua `POST /api/render`.
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_cost_estimator.py`, `pipeline/tests/test_budget_guard.py`, và `studio/tests/test_server.py`.
+
 ### v3.5.0 — Visual Continuity Bridge (Last-Frame I2V Chaining) (2026-12-08, VERSION 3.5.0)
 
 #### Added & Changed

@@ -40,6 +40,7 @@ CHAT_AGENT_PATH = REPO / "studio" / "chat_agent.py"
 COMFYUI_EXPORTER_PATH = REPO / "generation-adapter" / "drivers" / "comfyui_exporter.py"
 FFMPEG_RENDERER_PATH = REPO / "pipeline" / "ffmpeg_local_renderer.py"
 RENDER_EXECUTOR_PATH = REPO / "pipeline" / "render_executor.py"
+COST_ESTIMATOR_PATH = REPO / "pipeline" / "cost_estimator.py"
 
 SUPPORTED_ENGINES = ("local_comfyui", "cloud_kling", "cloud_wan")
 CLOUD_ENGINES = {
@@ -172,12 +173,15 @@ class StudioSession:
                 message=f"Đang gửi job lên {engine}...",
             )
             render_exec = _load("render_executor", RENDER_EXECUTOR_PATH)
+            with self._lock:
+                max_budget_usd = self.render_jobs.get(job_id, {}).get("max_budget_usd")
             report = render_exec.execute_cloud_render(
                 manifest_path,
                 engine=engine,
                 output_dir=video_dir,
                 progress_cb=lambda **kw: update_cb(**kw),
                 lip_sync=lip_sync,
+                max_budget_usd=max_budget_usd,
             )
             update_cb(
                 shots_progress=report.get("shots", []),
@@ -346,7 +350,46 @@ class StudioSession:
             if mux_res.returncode != 0:
                 raise RuntimeError(f"FFmpeg mux audio lỗi: {mux_res.stderr.strip()}")
 
-    def start_render(self, engine: str = "local_comfyui", lip_sync: bool = False) -> dict:
+    def estimate_cost(
+        self,
+        engine: str = "kling",
+        lip_sync: bool = False,
+        vision_qa: bool = True,
+        max_retries: int = 2,
+    ) -> dict:
+        if engine == "local_comfyui":
+            shots = (self.state.get("tracks") or {}).get("shots") or []
+            total_sec = float(self.state.get("total_duration_sec") or 0.0)
+            return {
+                "engine": "local_comfyui",
+                "total_video_sec": round(total_sec, 4),
+                "shot_count": len(shots),
+                "breakdown": {
+                    "video_usd": 0.0,
+                    "vision_qa_usd": 0.0,
+                    "audio_usd": 0.0,
+                    "lipsync_usd": 0.0,
+                },
+                "estimated_min_usd": 0.0,
+                "estimated_max_usd": 0.0,
+                "estimated_eta_sec": 0.0,
+                "missing_api_keys": [],
+            }
+        ce = _load("cost_estimator", COST_ESTIMATOR_PATH)
+        return ce.estimate_sequence_cost(
+            self.state_path,
+            engine=engine,
+            enable_vision_qa=vision_qa,
+            enable_lipsync=lip_sync,
+            max_retries=max_retries,
+        )
+
+    def start_render(
+        self,
+        engine: str = "local_comfyui",
+        lip_sync: bool = False,
+        max_budget_usd: float | None = None,
+    ) -> dict:
         if engine not in SUPPORTED_ENGINES:
             raise ValueError(f"Render engine không hợp lệ: {engine!r}")
         if engine in CLOUD_ENGINES:
@@ -361,6 +404,7 @@ class StudioSession:
                 "job_id": job_id,
                 "engine": engine,
                 "lip_sync": bool(lip_sync),
+                "max_budget_usd": max_budget_usd,
                 "status": "queued",
                 "stage": "queued",
                 "progress": 0,
@@ -409,7 +453,13 @@ class StudioSession:
 
         t = threading.Thread(target=_worker, daemon=True)
         t.start()
-        return {"job_id": job_id, "status": "queued", "engine": engine, "lip_sync": bool(lip_sync)}
+        return {
+            "job_id": job_id,
+            "status": "queued",
+            "engine": engine,
+            "lip_sync": bool(lip_sync),
+            "max_budget_usd": max_budget_usd,
+        }
 
     def get_render_status(self, job_id: str | None = None) -> dict | None:
         with self._lock:
@@ -522,6 +572,23 @@ def _make_handler(session: StudioSession, static_root: Path):
             path = parsed.path
             if path == "/api/state":
                 self._send_json(HTTPStatus.OK, session.get_state())
+                return
+            if path == "/api/estimate":
+                qs = parse_qs(parsed.query)
+                engine = qs.get("engine", ["kling"])[0]
+                lip_sync = qs.get("lip_sync", ["false"])[0].strip().lower() in ("1", "true", "yes")
+                vision_qa = qs.get("vision_qa", ["true"])[0].strip().lower() in ("1", "true", "yes")
+                try:
+                    max_retries = int(qs.get("max_retries", ["2"])[0])
+                    est = session.estimate_cost(
+                        engine=engine,
+                        lip_sync=lip_sync,
+                        vision_qa=vision_qa,
+                        max_retries=max_retries,
+                    )
+                    self._send_json(HTTPStatus.OK, est)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
             if path == "/api/preview":
                 try:
@@ -646,8 +713,20 @@ def _make_handler(session: StudioSession, static_root: Path):
             if path == "/api/render":
                 engine = body.get("engine", "local_comfyui") if isinstance(body, dict) else "local_comfyui"
                 lip_sync = bool(body.get("lip_sync", False)) if isinstance(body, dict) else False
+                raw_budget = body.get("max_budget_usd") if isinstance(body, dict) else None
+                max_budget_usd = None
+                if raw_budget is not None and raw_budget != "":
+                    try:
+                        max_budget_usd = float(raw_budget)
+                    except (TypeError, ValueError):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "max_budget_usd must be a number"})
+                        return
                 try:
-                    res = session.start_render(engine=engine, lip_sync=lip_sync)
+                    res = session.start_render(
+                        engine=engine,
+                        lip_sync=lip_sync,
+                        max_budget_usd=max_budget_usd,
+                    )
                     self._send_json(HTTPStatus.ACCEPTED, res)
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

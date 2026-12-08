@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/cost-estimator-budget-guard`
+
+Task hiện tại (v3.6.0): Triển khai Production Cost Estimator & Budget Guard: xây dựng `pipeline/cost_estimator.py` (`DEFAULT_PRICING`, ghi đè qua JSON/env, `estimate_sequence_cost` trả về `breakdown`, `estimated_min_usd`, `estimated_max_usd`, `estimated_eta_sec`, `missing_api_keys`); tích hợp Hard Budget Guard (`max_budget_usd`, thread-safe `threading.Lock`, dừng trước `submit_task`/Vision QA/Lip-Sync khi vượt trần, ghi `BUDGET_EXCEEDED` & `budget_guard.halted=true` vào `render-report.json`) vào `pipeline/render_executor.py`; bổ sung `cli.py estimate`, `--max-budget-usd` cho `render`/`run`, `GET /api/estimate` và UI badge/input trên Web Studio (`studio/server.py`, `studio/static/index.html`); viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/visual-continuity-bridge`
 
 Task hiện tại (v3.5.0): Triển khai Visual Continuity Bridge (Last-Frame I2V Chaining): xây dựng `pipeline/visual_bridge.py` (`extract_last_frame` via `ffmpeg -sseof -0.1` + SHA-256, `inject_visual_handoff` cập nhật `render-payload.json`, `kling-request.json`, `wan-request.json`, `*.comfyui.json`); nâng cấp DAG execution trong `pipeline/render_executor.py` (chạy tuần tự chuỗi `continuity_type == "continuous"` sau Vision QA `PASS`, giữ song song `jump_cut`/độc lập, ghi `visual_handoff_applied` & `init_image_path` vào `render-report.json`); hiển thị badge `🔗 Visual I2V Chain` trên Web Studio & HTML Preview; viết TDD tests.

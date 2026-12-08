@@ -134,6 +134,8 @@ dd{margin:0;word-break:break-word}
           <option value="cloud_wan">Cloud Wan</option>
         </select>
         <label class="mut" style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="enable-lip-sync"> Enable Lip-Sync</label>
+        <span id="cost-estimate-badge" class="badge NA" title="Ước tính chi phí render">Est: $0.00 – $0.00</span>
+        <input id="max-budget-input" type="number" min="0" step="0.05" placeholder="Max Budget ($)" title="Trần ngân sách tối đa (USD)" style="width:115px;background:#21262d;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;">
         <button id="btn-render" type="button" class="render-btn">🚀 Render Real Video</button>
         <button id="btn-toggle-overlay" type="button" style="display:none">Ẩn Video AI</button>
       </div>
@@ -648,7 +650,26 @@ dd{margin:0;word-break:break-word}
   var renderStatusText = $("render-status-text");
   var renderEngineSelect = $("render-engine");
   var enableLipSyncCheckbox = $("enable-lip-sync");
+  var costEstimateBadge = $("cost-estimate-badge");
+  var maxBudgetInput = $("max-budget-input");
   var btnRender = $("btn-render");
+
+  async function refreshCostEstimate() {
+    if (!costEstimateBadge) return;
+    var engine = renderEngineSelect ? renderEngineSelect.value : "local_comfyui";
+    var lipSync = enableLipSyncCheckbox ? Boolean(enableLipSyncCheckbox.checked) : false;
+    try {
+      var res = await fetch("/api/estimate?engine=" + encodeURIComponent(engine) + "&lip_sync=" + (lipSync ? "true" : "false"));
+      if (!res.ok) return;
+      var est = await res.json();
+      var mn = Number(est.estimated_min_usd || 0).toFixed(2);
+      var mx = Number(est.estimated_max_usd || 0).toFixed(2);
+      costEstimateBadge.textContent = "Est: $" + mn + " \u2013 $" + mx;
+      costEstimateBadge.title = "ETA ~" + Number(est.estimated_eta_sec || 0).toFixed(0) + "s" + (est.missing_api_keys && est.missing_api_keys.length ? " | Thiếu key: " + est.missing_api_keys.join(", ") : "");
+    } catch (e) { /* ignore */ }
+  }
+  if (renderEngineSelect) renderEngineSelect.addEventListener("change", refreshCostEstimate);
+  if (enableLipSyncCheckbox) enableLipSyncCheckbox.addEventListener("change", refreshCostEstimate);
   var shotQaBadges = $("shot-qa-badges");
 
   function renderShotQABadges(shotsProgress) {
@@ -731,10 +752,15 @@ dd{margin:0;word-break:break-word}
     try {
       var engine = renderEngineSelect ? renderEngineSelect.value : "local_comfyui";
       var lipSync = enableLipSyncCheckbox ? Boolean(enableLipSyncCheckbox.checked) : false;
+      var budgetRaw = maxBudgetInput ? maxBudgetInput.value.trim() : "";
+      var payload = {engine: engine, lip_sync: lipSync};
+      if (budgetRaw !== "") {
+        payload.max_budget_usd = Number(budgetRaw);
+      }
       var res = await fetch("/api/render", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({engine: engine, lip_sync: lipSync})
+        body: JSON.stringify(payload)
       });
       var data = await res.json();
       if (!res.ok || !data.job_id) {
@@ -753,6 +779,7 @@ dd{margin:0;word-break:break-word}
   });
 
   refreshAll(false, false);
+  refreshCostEstimate();
 })();
 </script>
 </body>
