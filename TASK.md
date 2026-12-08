@@ -1,3 +1,9 @@
+# TASK.md — Branch `muse/resumable-render-checkpoints`
+
+Task hiện tại (v3.7.0): Triển khai Resumable Render Checkpoints & Smart Artifact Cache (`--resume`): xây dựng `pipeline/render_checkpoint.py` (`CheckpointManager` ghi atomic vào `render-checkpoint.json`, `compute_payload_hash`, `record_shot`, `can_reuse_shot`, `clear`); tích hợp `resume: bool = False` vào `pipeline/render_executor.py` (ghi checkpoint sau mỗi shot hoàn tất/lỗi/`BUDGET_EXCEEDED`, bỏ qua `submit_task` với `$0` chi phí và `resumed_from_checkpoint: true` khi hợp lệ, khôi phục/trích xuất lại `last_frame_info` cho chuỗi `continuous`, vô hiệu hóa cache khi payload đổi); bổ sung `--resume` & `--clear-checkpoint` cho `cli.py render`/`run`, `GET /api/checkpoint` + `resume` trong `POST /api/render` + checkbox **Resume Checkpoint** trên Web Studio (`studio/server.py`, `studio/static/index.html`); viết TDD tests.
+
+---
+
 # TASK.md — Branch `muse/cost-estimator-budget-guard`
 
 Task hiện tại (v3.6.0): Triển khai Production Cost Estimator & Budget Guard: xây dựng `pipeline/cost_estimator.py` (`DEFAULT_PRICING`, ghi đè qua JSON/env, `estimate_sequence_cost` trả về `breakdown`, `estimated_min_usd`, `estimated_max_usd`, `estimated_eta_sec`, `missing_api_keys`); tích hợp Hard Budget Guard (`max_budget_usd`, thread-safe `threading.Lock`, dừng trước `submit_task`/Vision QA/Lip-Sync khi vượt trần, ghi `BUDGET_EXCEEDED` & `budget_guard.halted=true` vào `render-report.json`) vào `pipeline/render_executor.py`; bổ sung `cli.py estimate`, `--max-budget-usd` cho `render`/`run`, `GET /api/estimate` và UI badge/input trên Web Studio (`studio/server.py`, `studio/static/index.html`); viết TDD tests.

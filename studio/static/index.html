@@ -136,6 +136,7 @@ dd{margin:0;word-break:break-word}
         <label class="mut" style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="enable-lip-sync"> Enable Lip-Sync</label>
         <span id="cost-estimate-badge" class="badge NA" title="Ước tính chi phí render">Est: $0.00 – $0.00</span>
         <input id="max-budget-input" type="number" min="0" step="0.05" placeholder="Max Budget ($)" title="Trần ngân sách tối đa (USD)" style="width:115px;background:#21262d;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;">
+        <label class="mut" style="display:inline-flex;align-items:center;gap:4px;" title="Tiếp tục từ checkpoint, bỏ qua shot đã render xong"><input type="checkbox" id="resume-checkpoint-checkbox"> Resume Checkpoint <span id="resume-checkpoint-info" class="badge NA" style="display:none">0 saved</span></label>
         <button id="btn-render" type="button" class="render-btn">🚀 Render Real Video</button>
         <button id="btn-toggle-overlay" type="button" style="display:none">Ẩn Video AI</button>
       </div>
@@ -652,7 +653,26 @@ dd{margin:0;word-break:break-word}
   var enableLipSyncCheckbox = $("enable-lip-sync");
   var costEstimateBadge = $("cost-estimate-badge");
   var maxBudgetInput = $("max-budget-input");
+  var resumeCheckpointCheckbox = $("resume-checkpoint-checkbox");
+  var resumeCheckpointInfo = $("resume-checkpoint-info");
   var btnRender = $("btn-render");
+
+  async function refreshCheckpointStatus() {
+    if (!resumeCheckpointInfo) return;
+    try {
+      var res = await fetch("/api/checkpoint");
+      if (!res.ok) return;
+      var cp = await res.json();
+      var doneCount = Array.isArray(cp.completed_shots) ? cp.completed_shots.length : 0;
+      if (cp.exists && doneCount > 0) {
+        resumeCheckpointInfo.style.display = "inline-block";
+        resumeCheckpointInfo.textContent = doneCount + " saved ($" + Number(cp.total_spent_usd || 0).toFixed(2) + ")";
+        if (resumeCheckpointCheckbox) resumeCheckpointCheckbox.checked = true;
+      } else {
+        resumeCheckpointInfo.style.display = "none";
+      }
+    } catch (e) { /* ignore */ }
+  }
 
   async function refreshCostEstimate() {
     if (!costEstimateBadge) return;
@@ -732,11 +752,13 @@ dd{margin:0;word-break:break-word}
           setOverlayVisible(true);
         }
         addChatMsg("agent", "Render hoàn tất: " + (st.message || "Video đã sẵn sàng."));
+        refreshCheckpointStatus();
       } else if (st.status === "error") {
         clearInterval(renderTimer);
         renderTimer = null;
         btnRender.disabled = false;
         addChatMsg("err", "Render thất bại: " + (st.error || st.message));
+        refreshCheckpointStatus();
       }
     } catch (err) {
       addChatMsg("err", "Lỗi kiểm tra tiến trình render: " + err);
@@ -752,8 +774,9 @@ dd{margin:0;word-break:break-word}
     try {
       var engine = renderEngineSelect ? renderEngineSelect.value : "local_comfyui";
       var lipSync = enableLipSyncCheckbox ? Boolean(enableLipSyncCheckbox.checked) : false;
+      var resumeCp = resumeCheckpointCheckbox ? Boolean(resumeCheckpointCheckbox.checked) : false;
       var budgetRaw = maxBudgetInput ? maxBudgetInput.value.trim() : "";
-      var payload = {engine: engine, lip_sync: lipSync};
+      var payload = {engine: engine, lip_sync: lipSync, resume: resumeCp};
       if (budgetRaw !== "") {
         payload.max_budget_usd = Number(budgetRaw);
       }
@@ -780,6 +803,7 @@ dd{margin:0;word-break:break-word}
 
   refreshAll(false, false);
   refreshCostEstimate();
+  refreshCheckpointStatus();
 })();
 </script>
 </body>

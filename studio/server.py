@@ -40,6 +40,7 @@ CHAT_AGENT_PATH = REPO / "studio" / "chat_agent.py"
 COMFYUI_EXPORTER_PATH = REPO / "generation-adapter" / "drivers" / "comfyui_exporter.py"
 FFMPEG_RENDERER_PATH = REPO / "pipeline" / "ffmpeg_local_renderer.py"
 RENDER_EXECUTOR_PATH = REPO / "pipeline" / "render_executor.py"
+RENDER_CHECKPOINT_PATH = REPO / "pipeline" / "render_checkpoint.py"
 COST_ESTIMATOR_PATH = REPO / "pipeline" / "cost_estimator.py"
 
 SUPPORTED_ENGINES = ("local_comfyui", "cloud_kling", "cloud_wan")
@@ -175,6 +176,7 @@ class StudioSession:
             render_exec = _load("render_executor", RENDER_EXECUTOR_PATH)
             with self._lock:
                 max_budget_usd = self.render_jobs.get(job_id, {}).get("max_budget_usd")
+                resume = bool(self.render_jobs.get(job_id, {}).get("resume", False))
             report = render_exec.execute_cloud_render(
                 manifest_path,
                 engine=engine,
@@ -182,6 +184,7 @@ class StudioSession:
                 progress_cb=lambda **kw: update_cb(**kw),
                 lip_sync=lip_sync,
                 max_budget_usd=max_budget_usd,
+                resume=resume,
             )
             update_cb(
                 shots_progress=report.get("shots", []),
@@ -384,11 +387,17 @@ class StudioSession:
             max_retries=max_retries,
         )
 
+    def get_checkpoint_status(self) -> dict:
+        cp_mod = _load("render_checkpoint", RENDER_CHECKPOINT_PATH)
+        cp_path = self.state_dir / "video" / cp_mod.DEFAULT_CHECKPOINT_NAME
+        return cp_mod.CheckpointManager(cp_path).get_summary()
+
     def start_render(
         self,
         engine: str = "local_comfyui",
         lip_sync: bool = False,
         max_budget_usd: float | None = None,
+        resume: bool = False,
     ) -> dict:
         if engine not in SUPPORTED_ENGINES:
             raise ValueError(f"Render engine không hợp lệ: {engine!r}")
@@ -405,6 +414,7 @@ class StudioSession:
                 "engine": engine,
                 "lip_sync": bool(lip_sync),
                 "max_budget_usd": max_budget_usd,
+                "resume": bool(resume),
                 "status": "queued",
                 "stage": "queued",
                 "progress": 0,
@@ -458,6 +468,7 @@ class StudioSession:
             "status": "queued",
             "engine": engine,
             "lip_sync": bool(lip_sync),
+            "resume": bool(resume),
             "max_budget_usd": max_budget_usd,
         }
 
@@ -596,6 +607,9 @@ def _make_handler(session: StudioSession, static_root: Path):
                 except Exception as exc:  # noqa: BLE001
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
                 return
+            if path == "/api/checkpoint":
+                self._send_json(HTTPStatus.OK, session.get_checkpoint_status())
+                return
             if path == "/api/render-status":
                 qs = parse_qs(parsed.query)
                 job_id = qs.get("job_id", [None])[0]
@@ -713,6 +727,7 @@ def _make_handler(session: StudioSession, static_root: Path):
             if path == "/api/render":
                 engine = body.get("engine", "local_comfyui") if isinstance(body, dict) else "local_comfyui"
                 lip_sync = bool(body.get("lip_sync", False)) if isinstance(body, dict) else False
+                resume = bool(body.get("resume", False)) if isinstance(body, dict) else False
                 raw_budget = body.get("max_budget_usd") if isinstance(body, dict) else None
                 max_budget_usd = None
                 if raw_budget is not None and raw_budget != "":
@@ -726,6 +741,7 @@ def _make_handler(session: StudioSession, static_root: Path):
                         engine=engine,
                         lip_sync=lip_sync,
                         max_budget_usd=max_budget_usd,
+                        resume=resume,
                     )
                     self._send_json(HTTPStatus.ACCEPTED, res)
                 except ValueError as exc:

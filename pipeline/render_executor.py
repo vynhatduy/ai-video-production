@@ -118,6 +118,7 @@ LIPSYNC_CLIENTS_PATH = REPO / "generation-adapter/drivers/lipsync_clients.py"
 VISION_QA_PATH = REPO / "pipeline/vision_qa_evaluator.py"
 VISUAL_BRIDGE_PATH = REPO / "pipeline/visual_bridge.py"
 COST_ESTIMATOR_PATH = REPO / "pipeline/cost_estimator.py"
+RENDER_CHECKPOINT_PATH = REPO / "pipeline/render_checkpoint.py"
 
 EXECUTOR_VERSION = "1.1.0"
 SUPPORTED_MODELS = ("kling", "wan")
@@ -851,6 +852,22 @@ _VISION_QA_MODULE = None
 
 _VISION_QA_MODULE = None
 _COST_ESTIMATOR_MODULE = None
+_RENDER_CHECKPOINT_MODULE = None
+
+
+def _load_render_checkpoint():
+    """Load render_checkpoint.py by file path (no package import)."""
+    global _RENDER_CHECKPOINT_MODULE
+    if _RENDER_CHECKPOINT_MODULE is not None:
+        return _RENDER_CHECKPOINT_MODULE
+    if not RENDER_CHECKPOINT_PATH.is_file():
+        raise RenderError(f"render checkpoint not found: {RENDER_CHECKPOINT_PATH}")
+    spec = importlib.util.spec_from_file_location(
+        "render_checkpoint", RENDER_CHECKPOINT_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _RENDER_CHECKPOINT_MODULE = module
+    return module
 
 
 def _load_cost_estimator():
@@ -1158,6 +1175,7 @@ def execute_cloud_render(
     lipsync_client=None,
     lipsync_api_key: str | None = None,
     max_budget_usd: float | None = None,
+    resume: bool = False,
 ) -> dict:
     """Execute parallel cloud video rendering (submit, poll, download, Vision QA) for all shots."""
     if engine not in CLOUD_ENGINE_CONFIG:
@@ -1203,6 +1221,9 @@ def execute_cloud_render(
     allowed_retries = max(0, int(max_retries))
 
     state_lock = threading.Lock()
+    cp_mod = _load_render_checkpoint()
+    cp_mgr = cp_mod.CheckpointManager(out_dir / cp_mod.DEFAULT_CHECKPOINT_NAME)
+    shot_payload_hashes: dict[int, str] = {}
     pricing = _load_cost_estimator().load_pricing()
     budget_limit = float(max_budget_usd) if max_budget_usd is not None else None
     budget_state = {
@@ -1223,7 +1244,7 @@ def execute_cloud_render(
             budget_state["spent_usd"] = round(budget_state["spent_usd"] + next_cost, 6)
             return True
 
-    def _halt_shot_for_budget(idx: int, next_cost: float) -> dict:
+    def _halt_shot_for_budget(idx: int, next_cost: float, shot_spent_usd: float = 0.0) -> dict:
         with state_lock:
             shots_state[idx]["status"] = "BUDGET_EXCEEDED"
             shots_state[idx]["error"] = (
@@ -1232,6 +1253,14 @@ def execute_cloud_render(
                 if budget_limit is not None
                 else "BUDGET_EXCEEDED"
             )
+            sid = shots_state[idx]["shot_id"]
+            ph = shot_payload_hashes.get(idx, "")
+        cp_mgr.record_shot(
+            shot_id=sid,
+            status="BUDGET_EXCEEDED",
+            payload_hash=ph,
+            spent_usd=shot_spent_usd,
+        )
         _emit("budget_exceeded")
         return shots_state[idx]
 
@@ -1254,6 +1283,7 @@ def execute_cloud_render(
             "lip_sync_audio_path": None,
             "visual_handoff_applied": False,
             "init_image_path": None,
+            "resumed_from_checkpoint": False,
             "error": None,
         }
         for i, s in enumerate(shots)
@@ -1286,6 +1316,21 @@ def execute_cloud_render(
         if val_errors:
             raise RenderError(f"{shot_id}: {model} request invalid: {'; '.join(val_errors)}")
 
+        payload_hash = cp_mgr.compute_payload_hash(request_payload)
+        with state_lock:
+            shot_payload_hashes[idx] = payload_hash
+
+        if resume and cp_mgr.can_reuse_shot(shot_id, payload_hash):
+            cp_entry = cp_mgr.get_shot(shot_id)
+            with state_lock:
+                shots_state[idx]["status"] = "completed"
+                shots_state[idx]["progress"] = 100
+                shots_state[idx]["local_video_path"] = cp_entry["video_path"]
+                shots_state[idx]["qa_status"] = cp_entry.get("qa_status")
+                shots_state[idx]["resumed_from_checkpoint"] = True
+            _emit("checkpoint_resumed")
+            return shots_state[idx]
+
         constraints, visual_prompt, rp_path = _extract_qa_context(
             shot, request_payload, manifest_dir
         )
@@ -1294,10 +1339,12 @@ def execute_cloud_render(
         shot_video_cost = round(shot_duration * pricing[f"{model}_per_sec"], 6)
         qa_cost = round(pricing["vision_qa_per_shot"], 6)
         lipsync_cost = round(shot_duration * pricing["lipsync_per_sec"], 6)
+        shot_spent_usd = 0.0
 
         for attempt in range(allowed_retries + 1):
             if not _try_reserve_budget(shot_video_cost):
-                return _halt_shot_for_budget(idx, shot_video_cost)
+                return _halt_shot_for_budget(idx, shot_video_cost, shot_spent_usd=shot_spent_usd)
+            shot_spent_usd = round(shot_spent_usd + shot_video_cost, 6)
 
             task_id = client.submit_task(request_payload, resolved_key)
             with state_lock:
@@ -1357,7 +1404,8 @@ def execute_cloud_render(
             _emit("qa_checking")
 
             if not _try_reserve_budget(qa_cost):
-                return _halt_shot_for_budget(idx, qa_cost)
+                return _halt_shot_for_budget(idx, qa_cost, shot_spent_usd=shot_spent_usd)
+            shot_spent_usd = round(shot_spent_usd + qa_cost, 6)
 
             qa_res = evaluator.evaluate(
                 local_file,
@@ -1415,7 +1463,8 @@ def execute_cloud_render(
             tts_audio = _find_shot_tts_audio(manifest_dir, shot_id)
             if tts_audio is not None:
                 if not _try_reserve_budget(lipsync_cost):
-                    return _halt_shot_for_budget(idx, lipsync_cost)
+                    return _halt_shot_for_budget(idx, lipsync_cost, shot_spent_usd=shot_spent_usd)
+                shot_spent_usd = round(shot_spent_usd + lipsync_cost, 6)
                 with state_lock:
                     shots_state[idx]["status"] = "lipsyncing"
                 _emit("lipsyncing")
@@ -1433,6 +1482,17 @@ def execute_cloud_render(
                     shots_state[idx]["lip_sync_audio_path"] = str(tts_audio)
                 _emit("lipsync_done")
 
+        with state_lock:
+            final_vid = shots_state[idx]["local_video_path"]
+            final_qa = shots_state[idx]["qa_status"]
+        cp_mgr.record_shot(
+            shot_id=shot_id,
+            status="COMPLETED",
+            payload_hash=payload_hash,
+            video_path=final_vid,
+            qa_status=final_qa,
+            spent_usd=shot_spent_usd,
+        )
         return shots_state[idx]
 
     continuous_edges = _load_continuous_edges(manifest, manifest_dir)
@@ -1476,12 +1536,33 @@ def execute_cloud_render(
                 local_vid = shot_result.get("local_video_path")
                 if local_vid and qa_st in ("PASS", "SKIPPED", None):
                     frame_out = out_dir / "bridge" / f"{shot_id}_last_frame.png"
-                    try:
-                        frame_info = vb_mod.extract_last_frame(local_vid, frame_out)
-                        frame_info["source_shot_id"] = shot_id
-                        pending_handoff = frame_info
-                    except (RuntimeError, OSError):
-                        pending_handoff = None
+                    cp_entry = cp_mgr.get_shot(shot_id)
+                    restored_lf = None
+                    if shot_result.get("resumed_from_checkpoint") and cp_entry:
+                        lf = cp_entry.get("last_frame_info")
+                        if isinstance(lf, dict) and lf.get("image_path") and Path(lf["image_path"]).is_file():
+                            restored_lf = dict(lf)
+                            restored_lf["source_shot_id"] = shot_id
+                    if restored_lf is not None:
+                        pending_handoff = restored_lf
+                    else:
+                        try:
+                            frame_info = vb_mod.extract_last_frame(local_vid, frame_out)
+                            frame_info["source_shot_id"] = shot_id
+                            pending_handoff = frame_info
+                            if cp_entry:
+                                cp_mgr.record_shot(
+                                    shot_id=shot_id,
+                                    status=cp_entry.get("status", "COMPLETED"),
+                                    payload_hash=cp_entry.get("payload_hash", ""),
+                                    video_path=cp_entry.get("video_path"),
+                                    video_sha256=cp_entry.get("video_sha256"),
+                                    qa_status=cp_entry.get("qa_status"),
+                                    last_frame_info=frame_info,
+                                    spent_usd=cp_entry.get("spent_usd", 0.0),
+                                )
+                        except (RuntimeError, OSError):
+                            pending_handoff = None
 
     with ThreadPoolExecutor(max_workers=min(max_workers, max(1, len(chains)))) as pool:
         future_map = {
@@ -1499,6 +1580,18 @@ def execute_cloud_render(
                             shots_state[idx]["status"] = "failed"
                             if not shots_state[idx]["error"]:
                                 shots_state[idx]["error"] = str(exc)
+                            failed_sid = shots_state[idx]["shot_id"]
+                            failed_ph = shot_payload_hashes.get(idx, "")
+                        else:
+                            failed_sid = None
+                            failed_ph = ""
+                    if failed_sid is not None and cp_mgr.get_shot(failed_sid) is None:
+                        cp_mgr.record_shot(
+                            shot_id=failed_sid,
+                            status="FAILED",
+                            payload_hash=failed_ph,
+                            spent_usd=0.0,
+                        )
                 errors.append(str(exc))
                 _emit("cloud_error")
 
@@ -1553,7 +1646,8 @@ def execute(manifest_path: str | Path, model: str | None = None,
             lip_sync: bool = False,
             lipsync_client=None,
             lipsync_api_key: str | None = None,
-            max_budget_usd: float | None = None) -> dict:
+            max_budget_usd: float | None = None,
+            resume: bool = False) -> dict:
     """Execute the manifest's shots for ``model``; return the report.
 
     In dry-run mode no client is needed and no network call is made.
@@ -1577,6 +1671,7 @@ def execute(manifest_path: str | Path, model: str | None = None,
             lipsync_client=lipsync_client,
             lipsync_api_key=lipsync_api_key,
             max_budget_usd=max_budget_usd,
+            resume=resume,
         )
         if output_path is not None:
             _write_json(output_path, report)

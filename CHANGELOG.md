@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.7.0 — Resumable Render Checkpoints & Smart Artifact Cache (2026-12-08, VERSION 3.7.0)
+
+#### Added & Changed
+- **Checkpoint Manager (`pipeline/render_checkpoint.py`)**: Bổ sung `CheckpointManager` quản lý `render-checkpoint.json` với ghi file atomic (temp file + `os.replace`) và `threading.Lock`, cung cấp `compute_payload_hash`, `record_shot`, `can_reuse_shot` (kiểm tra `COMPLETED`/`PASS`, khớp 100% `payload_hash`, file video tồn tại và khớp SHA-256), và `clear()`.
+- **Resumable Render Executor (`pipeline/render_executor.py`)**: Bổ sung `resume: bool = False` vào `execute_cloud_render` và `execute`; tự động ghi checkpoint sau mỗi shot hoàn tất / lỗi / `BUDGET_EXCEEDED`; khi `resume=True` sẽ bỏ qua gọi Cloud API cho các shot hợp lệ (`resumed_from_checkpoint: true`, chi phí `$0`), tự động khôi phục hoặc trích xuất lại `last_frame_info` cho chuỗi `continuous` (Visual Continuity Bridge), và vô hiệu hóa cache nếu `payload_hash` đã đổi.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`)**: Bổ sung cờ `--resume` và `--clear-checkpoint` cho `cli.py render` và `cli.py run`; thêm endpoint `GET /api/checkpoint`, truyền `resume` qua `POST /api/render`, và hiển thị checkbox `Resume Checkpoint` kèm số shot đã lưu trên Web Studio.
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_render_checkpoint.py`, `pipeline/tests/test_resumable_render.py`, `pipeline/tests/test_cli.py`, và `studio/tests/test_server.py`.
+
 ### v3.6.0 — Production Cost Estimator & Budget Guard (2026-12-08, VERSION 3.6.0)
 
 #### Added & Changed

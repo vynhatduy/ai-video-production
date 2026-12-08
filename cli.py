@@ -137,6 +137,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="HTTP timeout in seconds for live mode (chi dung khi --live)")
     r.add_argument("--max-budget-usd", type=float, default=None,
                    help="tran ngan sach toi da (USD) cho cloud render")
+    r.add_argument("--resume", action="store_true",
+                   help="tiep tuc tu render-checkpoint.json, bo qua shot da hoan tat")
+    r.add_argument("--clear-checkpoint", action="store_true",
+                   help="xoa render-checkpoint.json truoc khi render")
 
     p = sub.add_parser("preview", help="sinh sequence-preview.html tu sequence-manifest.json")
     p.add_argument("manifest")
@@ -187,6 +191,10 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--lip-sync", action="store_true", help="tu dong dong bo khau hinh cho cac shot co TTS qua SyncLabsClient")
     rn.add_argument("--max-budget-usd", type=float, default=None,
                     help="tran ngan sach toi da (USD) cho cloud render")
+    rn.add_argument("--resume", action="store_true",
+                    help="tiep tuc tu render-checkpoint.json, bo qua shot da hoan tat")
+    rn.add_argument("--clear-checkpoint", action="store_true",
+                    help="xoa render-checkpoint.json truoc khi chay")
 
     pp = sub.add_parser("prompt-pack", help="quan ly va khoi tao theme prompt packs (prompt-library)")
     pp_sub = pp.add_subparsers(dest="prompt_pack_command")
@@ -680,6 +688,10 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             return 2
         out_dir = (Path(args.output_dir) if args.output_dir
                    else _default_run_output_dir(script_data))
+        if args.clear_checkpoint:
+            cp_mod = _load("render_checkpoint", "pipeline/render_checkpoint.py")
+            for cp_dir in (out_dir, out_dir / "video"):
+                cp_mod.CheckpointManager(cp_dir / cp_mod.DEFAULT_CHECKPOINT_NAME).clear()
         code = _execute_run_pipeline(src, out_dir, profile=args.profile,
                                      theme=args.theme,
                                      asset_registry=args.asset_registry,
@@ -973,12 +985,17 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
             parser.error("--model must be 'kling' or 'wan' "
                          "(or the manifest must carry a single model)")
         out = Path(args.output) if args.output else manifest.parent / "render-report.json"
+        if args.clear_checkpoint:
+            cp_mod = _load("render_checkpoint", "pipeline/render_checkpoint.py")
+            for cp_dir in {out.parent, manifest.parent / "video"}:
+                cp_mod.CheckpointManager(cp_dir / cp_mod.DEFAULT_CHECKPOINT_NAME).clear()
         try:
             report = ex.execute(manifest, model,
                                 mode="live" if args.live else "dry-run",
                                 output_path=out,
                                 seconds_per_frame=args.seconds_per_frame,
-                                max_budget_usd=args.max_budget_usd)
+                                max_budget_usd=args.max_budget_usd,
+                                resume=args.resume)
         except ex.ConfigurationError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2

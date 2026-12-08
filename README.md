@@ -11,6 +11,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## v3.7.0 — Resumable Render Checkpoints & Smart Artifact Cache (2026-12-08)
+
+- **Checkpoint Manager (`pipeline/render_checkpoint.py`):** Quản lý `render-checkpoint.json` bằng ghi file atomic (`tempfile` + `os.replace`) và `threading.Lock`; cung cấp `compute_payload_hash`, `record_shot`, `can_reuse_shot` (xác thực trạng thái `COMPLETED`/`PASS`, khớp `payload_hash` và SHA-256 của file video trên đĩa), và `clear()`.
+- **Resumable Render Executor (`pipeline/render_executor.py`):** Tham số `resume: bool = False` cho phép tiếp tục phiên Cloud Render bị gián đoạn (`BUDGET_EXCEEDED`, timeout/HTTP 503, dừng giữa chừng) từ đúng shot dở dang với `$0` chi phí cho shot đã hoàn tất (`resumed_from_checkpoint: true`), đồng thời tự khôi phục/trích xuất lại `last_frame_info` cho chuỗi `continuous` và tự vô hiệu hóa cache khi shot bị sửa (`patch`).
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`):** Bổ sung `--resume` và `--clear-checkpoint` cho `cli.py render`/`run`, endpoint `GET /api/checkpoint`, tham số `resume` trong `POST /api/render`, và checkbox **Resume Checkpoint** trên Web Studio.
+
 ## v3.6.0 — Production Cost Estimator & Budget Guard (2026-12-08)
 
 - **Cost Estimator (`pipeline/cost_estimator.py`):** Ước tính chi phí (`estimated_min_usd` đến `estimated_max_usd`), ETA (`estimated_eta_sec`), phân rã hạng mục (`video_usd`, `vision_qa_usd`, `audio_usd`, `lipsync_usd`) và kiểm tra `missing_api_keys` từ `sequence-state.json` / `sequence-manifest.json` với `DEFAULT_PRICING` có thể ghi đè qua JSON hoặc biến môi trường.
