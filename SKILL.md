@@ -1602,3 +1602,11 @@ GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - **Cost Estimator (`pipeline/cost_estimator.py`):** Provides `DEFAULT_PRICING` (overridable via `COST_PRICING_JSON` or `COST_*` environment variables) and `estimate_sequence_cost()` returning `engine`, `total_video_sec`, `shot_count`, `breakdown` (`video_usd`, `vision_qa_usd`, `audio_usd`, `lipsync_usd`), `estimated_min_usd`, `estimated_max_usd`, `estimated_eta_sec`, and `missing_api_keys`.
 - **Hard Budget Guard (`pipeline/render_executor.py`):** Adds `max_budget_usd` to `execute_cloud_render` and `execute`, tracking `spent_usd` thread-safely via `threading.Lock` across `submit_task`, Vision QA, and Lip-Sync calls; halts further requests when `spent_usd + next_call_cost > max_budget_usd`, marking `BUDGET_EXCEEDED` and recording `budget_guard` (`halted: true`) in `render-report.json`.
 - **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`):** Adds subcommand `cli.py estimate`, `--max-budget-usd` to `cli.py render` and `cli.py run`, `GET /api/estimate`, and the Studio cost-estimate badge + `Max Budget ($)` input wired into `POST /api/render`.
+
+---
+
+## Resumable Render Checkpoints & Smart Artifact Cache (`v3.7.0`)
+
+- **Checkpoint Manager (`pipeline/render_checkpoint.py`):** Provides `CheckpointManager` with atomic writes (`tempfile` + `os.replace`) and `threading.Lock` for `render-checkpoint.json`, exposing `compute_payload_hash()`, `record_shot()`, `can_reuse_shot()` (verifies `COMPLETED`/`PASS` status, exact `payload_hash` match, file existence, and on-disk video SHA-256), and `clear()`.
+- **Resumable Render Executor (`pipeline/render_executor.py`):** Adds `resume: bool = False` to `execute_cloud_render` and `execute`; persists per-shot checkpoints on completion, failure, or `BUDGET_EXCEEDED`; skips Cloud API calls (`resumed_from_checkpoint: true`, `$0` spend) when `can_reuse_shot()` is true, restores or re-extracts `last_frame_info` for `continuous` Visual Continuity Bridge chains, and invalidates cache when a shot payload changes.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`):** Adds `--resume` and `--clear-checkpoint` to `cli.py render` and `cli.py run`, `GET /api/checkpoint`, `resume` in `POST /api/render`, and the **Resume Checkpoint** checkbox with saved shot count in Web Studio.

@@ -116,6 +116,20 @@ class CliTests(unittest.TestCase):
         code, _, err = run([])
         self.assertEqual(code, 2)
 
+    def test_render_and_run_accept_resume_and_clear_checkpoint_flags(self):
+        # Verify --clear-checkpoint deletes render-checkpoint.json and --resume is accepted
+        cp_file = self.dir / "render-checkpoint.json"
+        cp_file.write_text('{"version":"1.0","shots":{"s1":{"status":"COMPLETED"}}}', encoding="utf-8")
+        run(["render", str(self.manifest), "--model", "kling", "--clear-checkpoint", "--resume"])
+        self.assertFalse(cp_file.exists())
+
+        for subcmd in ("render", "run"):
+            r = subprocess.run([sys.executable, str(REPO / "cli.py"), subcmd, "--help"],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("--resume", r.stdout)
+            self.assertIn("--clear-checkpoint", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

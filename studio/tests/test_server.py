@@ -559,6 +559,67 @@ class TestStudioServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_checkpoint_endpoint_and_resume_pass_through(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            video_dir = state_path.parent / "video"
+            video_dir.mkdir(parents=True, exist_ok=True)
+            cp_file = video_dir / "render-checkpoint.json"
+            cp_file.write_text(
+                json.dumps(
+                    {
+                        "version": "1.0",
+                        "total_spent_usd": 0.42,
+                        "shots": {
+                            "shot-001": {"shot_id": "shot-001", "status": "COMPLETED", "spent_usd": 0.42},
+                            "shot-002": {"shot_id": "shot-002", "status": "BUDGET_EXCEEDED", "spent_usd": 0.0},
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            observed_resumes = []
+            out_mp4 = pathlib.Path(tmp) / "resumed-final.mp4"
+
+            def fake_runner(session_obj, job_id, update_cb):
+                observed_resumes.append(session_obj.render_jobs[job_id].get("resume"))
+                out_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+                return out_mp4
+
+            server = srv_mod.create_studio_server(
+                state_path, port=0, render_runner=fake_runner
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn("resume-checkpoint-checkbox", html)
+
+                code_cp, cp_data = _http_json(f"{base}/api/checkpoint")
+                self.assertEqual(code_cp, 200)
+                self.assertTrue(cp_data["exists"])
+                self.assertEqual(cp_data["completed_shots"], ["shot-001"])
+                self.assertEqual(cp_data["pending_shots"], ["shot-002"])
+                self.assertAlmostEqual(cp_data["total_spent_usd"], 0.42)
+
+                code_r, res_r = _http_json(
+                    f"{base}/api/render",
+                    method="POST",
+                    payload={"engine": "local_comfyui", "resume": True},
+                )
+                self.assertEqual(code_r, 202)
+                self.assertTrue(res_r.get("resume"))
+                time.sleep(0.1)
+                self.assertEqual(observed_resumes, [True])
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
