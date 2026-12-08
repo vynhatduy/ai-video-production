@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v3.9.0 — Multi-Scene Project Orchestrator & Master Assembly (2026-12-08, VERSION 3.9.0)
+
+#### Added & Changed
+- **Project Manifest Schema & Example (`pipeline/schemas/project-manifest.schema.json`, `pipeline/examples/office-day-short.project.json`)**: Định nghĩa JSON Schema (Draft 2020-12) cho `project.json` (`schema_version`, `project_id`, `project_name`, `fps`, `default_theme`, `project_budget_usd`, `global_locks`, `scenes`) và ví dụ mẫu nối `SCENE_001` & `SCENE_002` bằng đường dẫn tương đối portable.
+- **Multi-Scene Orchestrator & Master Assembly (`pipeline/project_orchestrator.py`)**: Bổ sung `validate_project_manifest`, `merge_srt_files` (đánh số liên tục và cộng dồn `cumulative_offset_sec` vào timestamp SubRip), `assemble_master_video` (FFmpeg concat thành `master-film.mp4`), và `run_project` (quản lý **Shared Budget Pool**, atomic `project-checkpoint.json` hỗ trợ `resume=True` bỏ qua scene đã `COMPLETED`, dừng an toàn `BUDGET_EXCEEDED`, xuất `master-subtitles.srt`, `master-film.mp4` và `project-report.json`).
+- **CLI (`cli.py`)**: Bổ sung subcommand thứ 22 `cli.py project <project.json> --output-dir <dir> [--engine dry_run|cloud_kling|cloud_wan] [--fallback-engine none|cloud_kling|cloud_wan] [--max-budget-usd <float>] [--resume]`.
+- Unit tests mới (TDD đỏ → xanh) trong `pipeline/tests/test_project_orchestrator.py`.
+
 ### v3.8.0 — Smart Cloud Failover & Adaptive Rate-Limit Resilience (2026-12-08, VERSION 3.8.0)
 
 #### Added & Changed
