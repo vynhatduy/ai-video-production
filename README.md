@@ -11,6 +11,21 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
 - Mọi shot thuộc về một production context chung — không coi video nhiều shot là tập hợp các lần generate rời rạc.
 - Làm việc theo chế độ guided: AI làm kỹ thuật, con người duyệt ở các mốc quan trọng (5 Gates: Concept, Asset, Storyboard, Shot Generation, Final Video).
 
+## Khởi chạy nhanh Web Studio (1-Click)
+
+- **Linux / macOS / WSL:**
+  ```bash
+  ./start-studio.sh
+  # Hoặc chỉ định file cụ thể / tắt tự động mở trình duyệt:
+  ./start-studio.sh path/to/my.project.json --no-browser
+  ```
+- **Windows:** Double-click `start-studio.bat` hoặc chạy từ Command Prompt:
+  ```bat
+  start-studio.bat
+  start-studio.bat path\to\my.project.json --port 8080
+  ```
+- Launcher (`scripts/launch_studio.py`) tự động tìm Python trong `.venv`, chọn file đầu vào mặc định theo thứ tự ưu tiên (`pipeline/examples/office-day-short.project.json` → `composer/output/SCENE_002/sequence-state.json` → `pipeline/output/sequence-state.json`), tự dò cổng trống (`8080..8099`), chờ server trả HTTP 200 rồi tự mở trình duyệt.
+
 ## v4.0.0 — Multi-Scene Web Studio & Verified Delivery Packager (2026-12-08)
 
 - **Verified Delivery Packager (`pipeline/delivery_packager.py`):** Đóng gói deliverable của Multi-Scene Project hoặc Single Scene vào cấu trúc chuẩn (`video/`, `subtitles/`, `reports/`, `nle/`, `social/`), xuất `delivery-manifest.json` + `SHA256SUMS.txt` (kèm tùy chọn `--zip` bằng stdlib `zipfile`), và kiểm định toàn vẹn `verify_delivery_package()` (`PASS`/`FAIL` theo SHA-256).
