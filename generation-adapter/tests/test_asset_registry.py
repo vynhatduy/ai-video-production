@@ -162,6 +162,62 @@ class TestAssetRegistry(unittest.TestCase):
         self.assertEqual(len(loras), 1)
         self.assertEqual(loras[0]["character_id"], "CHAR_PROTAGONIST_01")
 
+    def test_list_upsert_delete_and_reference_image(self):
+        mod = _load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            reg_path = tmp_path / "asset_registry.json"
+            reg_path.write_text(
+                json.dumps({
+                    "CHAR_PROTAGONIST_01": {
+                        "type": "lora",
+                        "filename": "protagonist_v1.safetensors",
+                        "strength_model": 0.85,
+                        "strength_clip": 0.85,
+                        "trigger_word": "1boy, protagonist",
+                    }
+                }),
+                encoding="utf-8",
+            )
+            img_path = tmp_path / "PROP_COFFEE_CUP_01.png"
+            img_path.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+
+            registry = mod.AssetRegistry.from_file(reg_path)
+            assets = registry.list_assets()
+            self.assertEqual(len(assets), 1)
+            self.assertEqual(assets[0]["asset_id"], "CHAR_PROTAGONIST_01")
+            self.assertEqual(assets[0]["asset_type"], "character")
+            self.assertEqual(assets[0]["lora_filename"], "protagonist_v1.safetensors")
+
+            # Upsert new prop without LoRA, with reference image
+            created = registry.upsert_asset("PROP_COFFEE_CUP_01", {
+                "asset_type": "prop",
+                "display_name": "Ceramic Coffee Cup",
+                "reference_image_path": str(img_path),
+                "trigger_word": "white ceramic coffee cup",
+            })
+            self.assertEqual(created["asset_id"], "PROP_COFFEE_CUP_01")
+            self.assertEqual(created["asset_type"], "prop")
+            self.assertEqual(created["display_name"], "Ceramic Coffee Cup")
+            self.assertEqual(created["reference_image_path"], str(img_path))
+            self.assertEqual(created["trigger_word"], "white ceramic coffee cup")
+
+            # Verify atomic persistence to disk
+            reloaded = mod.AssetRegistry.from_file(reg_path)
+            self.assertEqual(len(reloaded.list_assets()), 2)
+            self.assertEqual(reloaded.get_reference_image("PROP_COFFEE_CUP_01"), str(img_path))
+            self.assertIsNone(reloaded.get_reference_image("CHAR_PROTAGONIST_01"))
+
+            # Missing file on disk -> get_reference_image returns None
+            img_path.unlink()
+            self.assertIsNone(reloaded.get_reference_image("PROP_COFFEE_CUP_01"))
+
+            # Delete asset
+            self.assertTrue(reloaded.delete_asset("PROP_COFFEE_CUP_01"))
+            self.assertFalse(reloaded.delete_asset("PROP_NONEXISTENT"))
+            reloaded2 = mod.AssetRegistry.from_file(reg_path)
+            self.assertEqual(len(reloaded2.list_assets()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

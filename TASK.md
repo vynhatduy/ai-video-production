@@ -1,3 +1,9 @@
+# TASK.md — Branch `feat/asset-studio-ui`
+
+Task hiện tại (v4.5.0): Triển khai Character & Prop Asset Studio (Identity & Product Reference Lock trên Web UI): nâng cấp `generation-adapter/asset_registry.py` (CRUD + `reference_image_path` + atomic write, tương thích ngược); bổ sung `GET/POST/DELETE /api/assets` & `GET /api/assets/file/<filename>` (HTTP 403 traversal guard) vào `studio/server.py`; tự động bơm `reference_image_path` & `trigger_word` trong `pipeline/render_executor.py` (ưu tiên `visual_handoff.init_image_path` cho shot `continuous`); thêm Tab 3 `👤 Tài sản` vào `studio/static/index.html`; viết TDD tests đầy đủ và nâng `VERSION` lên `4.5.0`.
+
+---
+
 # TASK.md — Branch `feat/motion-library-and-llm-parser`
 
 Task hiện tại (v4.4.0): Triển khai Expanded Motion Library (8 Templates) & LLM-Powered Natural Script Compiler: mở rộng `motion-library/templates/` & `library_loader.py` thêm 5 template (`stand_to_sit`, `turn_and_look`, `open_door`, `carry_and_place`, `dialogue_exchange`) đạt `0 error, 0 warning` trên `physics_auditor` và nối chuỗi `strict_match=true` trong `composer/scene_composer.py`; nâng cấp `prompt-library/natural_parser.py` & `script_generator.py` hỗ trợ LLM thật (`OPENAI_API_KEY` / `LLM_API_KEY` qua `resolve_api_key`, fallback rule-based + trích xuất lời thoại `tts` cues); thêm `--no-llm` vào `cli.py generate`, trả `parser_mode` + `templates_used` ở `POST /api/scene/create` và hiển thị trên toast Web Studio; viết TDD tests đầy đủ.

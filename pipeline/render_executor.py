@@ -119,6 +119,8 @@ VISION_QA_PATH = REPO / "pipeline/vision_qa_evaluator.py"
 VISUAL_BRIDGE_PATH = REPO / "pipeline/visual_bridge.py"
 COST_ESTIMATOR_PATH = REPO / "pipeline/cost_estimator.py"
 RENDER_CHECKPOINT_PATH = REPO / "pipeline/render_checkpoint.py"
+ASSET_REGISTRY_PATH = REPO / "generation-adapter/asset_registry.py"
+DEFAULT_ASSET_REGISTRY_FILE = REPO / "generation-adapter/examples/asset_registry.json"
 
 EXECUTOR_VERSION = "1.1.0"
 SUPPORTED_MODELS = ("kling", "wan")
@@ -1165,6 +1167,126 @@ def _format_shots_summary(shots_state: list[dict]) -> str:
     return " - ".join(parts)
 
 
+def _load_asset_registry_module():
+    return _load_module("asset_registry", ASSET_REGISTRY_PATH)
+
+
+def _resolve_existing_ref_path(raw_path: str | None, manifest_dir: Path) -> str | None:
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return None
+    p = Path(raw_path.strip())
+    candidates = [p] if p.is_absolute() else [REPO / p, manifest_dir / p, p]
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+def _resolve_scene_asset_locks(
+    manifest_dir: Path,
+    state_path: str | Path | None = None,
+    asset_registry_path: str | Path | None = None,
+) -> dict:
+    """Resolve primary reference image (character > prop) and trigger words from global_locks & AssetRegistry."""
+    resolved_state = Path(state_path) if state_path is not None else (manifest_dir / "sequence-state.json")
+    locks: dict = {}
+    if resolved_state.is_file():
+        try:
+            st = _read_json_file(str(resolved_state))
+            if isinstance(st, dict) and isinstance(st.get("global_locks"), dict):
+                locks = st["global_locks"]
+        except (OSError, json.JSONDecodeError, RenderError):
+            locks = {}
+
+    registry = None
+    reg_file = Path(asset_registry_path) if asset_registry_path is not None else DEFAULT_ASSET_REGISTRY_FILE
+    if reg_file.is_file():
+        try:
+            ar_mod = _load_asset_registry_module()
+            registry = ar_mod.AssetRegistry.from_file(reg_file)
+        except Exception:  # noqa: BLE001
+            registry = None
+
+    primary_ref_image: str | None = None
+    trigger_words: list[str] = []
+
+    def _collect(items: list | None, id_key: str) -> None:
+        nonlocal primary_ref_image
+        if not isinstance(items, list):
+            return
+        for item in items:
+            aid = None
+            inline_ref = None
+            inline_tw = None
+            if isinstance(item, str) and item.strip():
+                aid = item.strip()
+            elif isinstance(item, dict):
+                raw_id = item.get(id_key) or item.get("asset_id")
+                if isinstance(raw_id, str) and raw_id.strip():
+                    aid = raw_id.strip()
+                inline_ref = item.get("reference_image_path")
+                inline_tw = item.get("trigger_word")
+
+            reg_entry = registry.get_asset(aid) if (registry is not None and aid) else None
+            ref_candidate = _resolve_existing_ref_path(inline_ref, manifest_dir)
+            if not ref_candidate and registry is not None and aid:
+                ref_candidate = registry.get_reference_image(aid)
+            if not primary_ref_image and ref_candidate:
+                primary_ref_image = ref_candidate
+
+            tw = inline_tw if isinstance(inline_tw, str) and inline_tw.strip() else (
+                reg_entry.get("trigger_word") if isinstance(reg_entry, dict) else ""
+            )
+            if isinstance(tw, str) and tw.strip() and tw.strip() not in trigger_words:
+                trigger_words.append(tw.strip())
+
+    # Priority: characters first, then props
+    _collect(locks.get("characters"), "character_id")
+    _collect(locks.get("props"), "prop_id")
+    return {
+        "primary_ref_image": primary_ref_image,
+        "trigger_words": trigger_words,
+    }
+
+
+def _apply_asset_reference_to_payload(
+    request_payload: dict,
+    asset_locks: dict,
+    shot_state: dict,
+) -> None:
+    """Inject asset reference image (unless visual_handoff already exists) and trigger words."""
+    has_handoff = bool(
+        (request_payload.get("visual_handoff") or {}).get("init_image_path")
+        or request_payload.get("init_image_path")
+        or request_payload.get("init_image")
+        or shot_state.get("visual_handoff_applied")
+        or shot_state.get("init_image_path")
+    )
+    if has_handoff:
+        handoff_img = (
+            (request_payload.get("visual_handoff") or {}).get("init_image_path")
+            or request_payload.get("init_image_path")
+            or request_payload.get("init_image")
+            or shot_state.get("init_image_path")
+        )
+        if handoff_img:
+            request_payload.setdefault("visual_handoff", {"init_image_path": str(handoff_img)})
+            request_payload.setdefault("init_image_path", str(handoff_img))
+    else:
+        primary_ref = asset_locks.get("primary_ref_image")
+        if primary_ref:
+            request_payload["init_image_path"] = primary_ref
+            shot_state["init_image_path"] = primary_ref
+            shot_state["asset_reference_applied"] = True
+            shot_state["asset_reference_image"] = primary_ref
+
+    for tw in reversed(asset_locks.get("trigger_words") or []):
+        for key in ("prompt", "scene_prompt", "visual_prompt"):
+            val = request_payload.get(key)
+            if isinstance(val, str) and tw.lower() not in val.lower():
+                request_payload[key] = f"{tw}, {val}" if val.strip() else tw
+
+
 def execute_cloud_render(
     manifest_path: str | Path,
     engine: str,
@@ -1185,6 +1307,8 @@ def execute_cloud_render(
     fallback_engine: str | None = None,
     fallback_client=None,
     fallback_api_key: str | None = None,
+    state_path: str | Path | None = None,
+    asset_registry_path: str | Path | None = None,
 ) -> dict:
     """Execute parallel cloud video rendering (submit, poll, download, Vision QA) for all shots."""
     if engine not in CLOUD_ENGINE_CONFIG:
@@ -1237,6 +1361,11 @@ def execute_cloud_render(
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest_dir = Path(manifest_path).resolve().parent
+    asset_locks = _resolve_scene_asset_locks(
+        manifest_dir,
+        state_path=state_path,
+        asset_registry_path=asset_registry_path,
+    )
     shots = manifest["shots"]
     allowed_retries = max(0, int(max_retries))
 
@@ -1303,6 +1432,8 @@ def execute_cloud_render(
             "lip_sync_audio_path": None,
             "visual_handoff_applied": False,
             "init_image_path": None,
+            "asset_reference_applied": False,
+            "asset_reference_image": None,
             "resumed_from_checkpoint": False,
             "engine_used": engine,
             "fallback_triggered": False,
@@ -1362,6 +1493,9 @@ def execute_cloud_render(
             val_errors = VALIDATORS[model](request_payload)
             if val_errors:
                 raise RenderError(f"{shot_id}: {model} request invalid: {'; '.join(val_errors)}")
+
+        with state_lock:
+            _apply_asset_reference_to_payload(request_payload, asset_locks, shots_state[idx])
 
         payload_hash = cp_mgr.compute_payload_hash(request_payload)
         with state_lock:

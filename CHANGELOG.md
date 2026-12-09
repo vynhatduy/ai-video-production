@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### v4.5.0 — Character & Prop Asset Studio (Identity & Product Reference Lock trên Web UI) (2026-12-09, VERSION 4.5.0)
+
+#### Added & Changed
+- **Upgraded Asset Registry (`generation-adapter/asset_registry.py`)**: Mở rộng schema tài sản (`asset_id`, `asset_type` `"character"|"prop"`, `display_name`, `reference_image_path`, `lora_filename`/`filename`, `strength_model`, `strength_clip`, `trigger_word`), giữ tương thích ngược 100% với `asset_registry.json` cũ; bổ sung `list_assets()`, `upsert_asset()` (lưu atomic qua temp file + `os.replace`), `delete_asset()`, và `get_reference_image()`.
+- **Asset Studio Backend API (`studio/server.py`)**: Bổ sung `GET /api/assets`, `POST /api/assets` (upload ảnh `.png`/`.jpg`/`.webp` ≤ 5MB dạng base64 vào `studio/assets/<asset_id>.<ext>`, upsert vào `AssetRegistry` và tự động đồng bộ `reference_image_path` / `trigger_word` vào `global_locks` của `sequence-state.json`), `DELETE /api/assets/<asset_id>`, và `GET /api/assets/file/<filename>` (chặn path traversal bằng HTTP 403).
+- **Pipeline Reference Image & Trigger Word Injection (`pipeline/render_executor.py`)**: Trong `execute_cloud_render`, tự động bơm `reference_image_path` làm `init_image_path` (cho `cloud_openai` `input_reference`, `cloud_kling`, `cloud_wan`) khi shot chưa có `visual_handoff.init_image_path`, đồng thời **giữ nguyên ưu tiên `last_frame`** của Visual Continuity Bridge cho các shot `continuous`; tự động ghép `trigger_word` vào đầu prompt nếu chưa có và ghi nhận `asset_reference_applied` / `asset_reference_image` trong `render-report.json`.
+- **Web Studio Tab `👤 Tài sản` (`studio/static/index.html`)**: Bổ sung Tab 3 trên Right Sidebar hiển thị danh sách tài sản (thumbnail, badge loại, badge `🔒 Đã khóa`, nút Sửa/Xóa) và form tải ảnh xem trước trực tiếp + `trigger_word` + tùy chọn LoRA ComfyUI.
+- Unit tests mới (TDD đỏ → xanh) trong `generation-adapter/tests/test_asset_registry.py`, `studio/tests/test_server.py`, và `pipeline/tests/test_asset_reference_injection.py`.
+
 ### v4.4.0 — Expanded Motion Library (8 Templates) & LLM-Powered Natural Script Compiler (2026-12-09, VERSION 4.4.0)
 
 #### Added & Changed

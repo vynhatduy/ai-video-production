@@ -15,11 +15,14 @@ Uses Python stdlib ``http.server.ThreadingHTTPServer`` to expose:
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import copy
 import importlib.util
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -28,7 +31,7 @@ import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 REPO = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO / "studio" / "static"
@@ -46,6 +49,12 @@ COST_ESTIMATOR_PATH = REPO / "pipeline" / "cost_estimator.py"
 DELIVERY_PACKAGER_PATH = REPO / "pipeline" / "delivery_packager.py"
 SCRIPT_GENERATOR_PATH = REPO / "prompt-library" / "script_generator.py"
 SCENE_COMPOSER_PATH = REPO / "composer" / "scene_composer.py"
+ASSET_REGISTRY_MODULE_PATH = REPO / "generation-adapter" / "asset_registry.py"
+DEFAULT_ASSET_REGISTRY_PATH = REPO / "generation-adapter" / "examples" / "asset_registry.json"
+DEFAULT_ASSETS_DIR = REPO / "studio" / "assets"
+MAX_ASSET_IMAGE_BYTES = 5 * 1024 * 1024
+ALLOWED_ASSET_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+ASSET_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 VALID_THEMES = (
     "cinematic-atmospheric",
@@ -75,7 +84,13 @@ def _load(name: str, path: Path):
 class StudioSession:
     """Thread-safe in-memory state + undo/redo snapshots backed by disk."""
 
-    def __init__(self, state_path: str | Path, render_runner=None) -> None:
+    def __init__(
+        self,
+        state_path: str | Path,
+        render_runner=None,
+        asset_registry_path: str | Path | None = None,
+        assets_dir: str | Path | None = None,
+    ) -> None:
         input_path = Path(state_path).resolve()
         if not input_path.is_file():
             raise FileNotFoundError(f"Sequence state or project manifest not found: {input_path}")
@@ -118,6 +133,16 @@ class StudioSession:
         self.render_jobs: dict[str, dict] = {}
         self.latest_render_job_id: str | None = None
         self._render_runner = render_runner or self._default_render_runner
+        self.asset_registry_path = (
+            Path(asset_registry_path).resolve()
+            if asset_registry_path is not None
+            else DEFAULT_ASSET_REGISTRY_PATH
+        )
+        self.assets_dir = (
+            Path(assets_dir).resolve()
+            if assets_dir is not None
+            else DEFAULT_ASSETS_DIR
+        )
 
     def _resolve_scene_state_path(self, scene: dict) -> Path | None:
         scene_id = str(scene.get("scene_id", ""))
@@ -928,6 +953,269 @@ class StudioSession:
                 return resolved
         return None
 
+    def _load_asset_registry(self):
+        ar_mod = _load("asset_registry", ASSET_REGISTRY_MODULE_PATH)
+        if self.asset_registry_path.is_file():
+            return ar_mod.AssetRegistry.from_file(self.asset_registry_path)
+        return ar_mod.AssetRegistry({}, path=self.asset_registry_path)
+
+    def _extract_scene_assets(self, state: dict) -> tuple[list[dict], list[dict]]:
+        locks = state.get("global_locks") or {}
+        chars_map: dict[str, dict] = {}
+        props_map: dict[str, dict] = {}
+
+        def _add_char(item, from_lock: bool = False) -> None:
+            if isinstance(item, str) and item.strip():
+                cid = item.strip()
+                entry = chars_map.setdefault(cid, {"asset_id": cid, "role": "character", "locked": False})
+                if from_lock:
+                    entry["locked"] = True
+            elif isinstance(item, dict):
+                cid = str(item.get("character_id") or item.get("asset_id") or "").strip()
+                if not cid:
+                    return
+                entry = chars_map.setdefault(cid, {"asset_id": cid, "role": item.get("role") or "character", "locked": False})
+                if from_lock and (item.get("locked") or item.get("reference_image_path") or item.get("trigger_word")):
+                    entry["locked"] = True
+                if item.get("reference_image_path"):
+                    entry["reference_image_path"] = item["reference_image_path"]
+                if item.get("trigger_word"):
+                    entry["trigger_word"] = item["trigger_word"]
+
+        def _add_prop(item, from_lock: bool = False) -> None:
+            if isinstance(item, str) and item.strip():
+                pid = item.strip()
+                entry = props_map.setdefault(pid, {"asset_id": pid, "role": "prop", "locked": False})
+                if from_lock:
+                    entry["locked"] = True
+            elif isinstance(item, dict):
+                pid = str(item.get("prop_id") or item.get("asset_id") or "").strip()
+                if not pid:
+                    return
+                entry = props_map.setdefault(pid, {"asset_id": pid, "role": item.get("role") or "prop", "locked": False})
+                if from_lock and (item.get("locked") or item.get("reference_image_path") or item.get("trigger_word")):
+                    entry["locked"] = True
+                if item.get("reference_image_path"):
+                    entry["reference_image_path"] = item["reference_image_path"]
+                if item.get("trigger_word"):
+                    entry["trigger_word"] = item["trigger_word"]
+
+        for c in (locks.get("characters") or []):
+            _add_char(c, from_lock=True)
+        for p in (locks.get("props") or []):
+            _add_prop(p, from_lock=True)
+
+        for shot in (state.get("tracks") or {}).get("shots") or []:
+            bp = shot.get("blueprint") or {}
+            for c in (bp.get("characters") or []):
+                _add_char(c, from_lock=False)
+            for p in (bp.get("props") or []):
+                _add_prop(p, from_lock=False)
+
+        return list(chars_map.values()), list(props_map.values())
+
+    def list_assets(self) -> dict:
+        with self._lock:
+            state_snap = copy.deepcopy(self.state)
+            registry = self._load_asset_registry()
+
+        scene_chars, scene_props = self._extract_scene_assets(state_snap)
+        locked_ids = {
+            item["asset_id"]
+            for item in (scene_chars + scene_props)
+            if item.get("locked")
+        }
+        assets_out = []
+        for entry in registry.list_assets():
+            aid = entry["asset_id"]
+            ref_path = entry.get("reference_image_path")
+            resolved_ref = registry.get_reference_image(aid)
+            image_url = None
+            if resolved_ref:
+                image_url = f"/api/assets/file/{Path(resolved_ref).name}"
+            elif ref_path and (self.assets_dir / Path(ref_path).name).is_file():
+                image_url = f"/api/assets/file/{Path(ref_path).name}"
+            assets_out.append({
+                **entry,
+                "locked": aid in locked_ids,
+                "image_url": image_url,
+            })
+        return {
+            "assets": assets_out,
+            "scene_characters": scene_chars,
+            "scene_props": scene_props,
+        }
+
+    def upsert_asset(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        asset_id = str(payload.get("asset_id") or "").strip()
+        if not asset_id or not ASSET_ID_RE.match(asset_id):
+            raise ValueError("Invalid asset_id: must match [A-Za-z0-9_-]+")
+
+        asset_type = payload.get("asset_type")
+        if asset_type is None:
+            asset_type = "prop" if asset_id.upper().startswith("PROP_") else "character"
+        if asset_type not in ("character", "prop"):
+            raise ValueError("asset_type must be 'character' or 'prop'")
+
+        ref_image_path = payload.get("reference_image_path")
+        image_b64 = payload.get("image_base64")
+        if isinstance(image_b64, str) and image_b64.strip():
+            raw_b64 = image_b64.strip()
+            ext = ""
+            if raw_b64.startswith("data:"):
+                header, _, b64_part = raw_b64.partition(",")
+                if ";base64" not in header.lower() or not b64_part:
+                    raise ValueError("Invalid data URI for image_base64")
+                mime = header[5:].split(";")[0].strip().lower()
+                mime_to_ext = {
+                    "image/png": ".png",
+                    "image/jpeg": ".jpg",
+                    "image/jpg": ".jpg",
+                    "image/webp": ".webp",
+                }
+                ext = mime_to_ext.get(mime, "")
+                raw_b64 = b64_part
+            img_name = str(payload.get("image_filename") or "").strip()
+            if not ext and img_name:
+                ext = Path(img_name).suffix.lower()
+            if ext not in ALLOWED_ASSET_IMAGE_EXTS:
+                raise ValueError("Unsupported image format: allowed .png, .jpg, .jpeg, .webp")
+            try:
+                img_bytes = base64.b64decode(raw_b64, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise ValueError(f"Invalid base64 image data: {exc}") from exc
+            if len(img_bytes) > MAX_ASSET_IMAGE_BYTES:
+                raise ValueError("Image size exceeds 5MB limit")
+            self.assets_dir.mkdir(parents=True, exist_ok=True)
+            dest = (self.assets_dir / f"{asset_id}{ext}").resolve()
+            dest.write_bytes(img_bytes)
+            try:
+                ref_image_path = str(dest.relative_to(REPO))
+            except ValueError:
+                ref_image_path = str(dest)
+
+        with self._lock:
+            registry = self._load_asset_registry()
+            existing = registry.get_asset(asset_id) or {}
+            if ref_image_path is None:
+                ref_image_path = existing.get("reference_image_path")
+
+            update_data = {
+                "asset_type": asset_type,
+                "display_name": str(payload.get("display_name") or existing.get("display_name") or asset_id).strip(),
+                "trigger_word": str(payload.get("trigger_word") if payload.get("trigger_word") is not None else existing.get("trigger_word", "")),
+                "lora_filename": str(payload.get("lora_filename") if payload.get("lora_filename") is not None else existing.get("lora_filename", "")).strip(),
+                "strength_model": float(payload.get("strength_model") if payload.get("strength_model") is not None else existing.get("strength_model", 0.85)),
+                "strength_clip": float(payload.get("strength_clip") if payload.get("strength_clip") is not None else existing.get("strength_clip", 0.85)),
+                "reference_image_path": ref_image_path,
+            }
+            saved = registry.upsert_asset(asset_id, update_data)
+
+            # Sync reference_image_path & trigger_word into global_locks if asset_id is in the scene
+            locks = self.state.setdefault("global_locks", {})
+            scene_chars, scene_props = self._extract_scene_assets(self.state)
+            in_chars = any(c["asset_id"] == asset_id for c in scene_chars)
+            in_props = any(p["asset_id"] == asset_id for p in scene_props)
+            locked_in_scene = False
+
+            if in_chars or (asset_type == "character" and any(
+                (isinstance(c, dict) and c.get("character_id") == asset_id) or c == asset_id
+                for c in (locks.get("characters") or [])
+            )):
+                chars_list = locks.setdefault("characters", [])
+                updated = False
+                for idx, item in enumerate(chars_list):
+                    if isinstance(item, str) and item.strip() == asset_id:
+                        chars_list[idx] = {
+                            "character_id": asset_id,
+                            "reference_image_path": saved.get("reference_image_path"),
+                            "trigger_word": saved.get("trigger_word", ""),
+                            "locked": True,
+                        }
+                        updated = True
+                        break
+                    if isinstance(item, dict) and item.get("character_id") == asset_id:
+                        item["reference_image_path"] = saved.get("reference_image_path")
+                        item["trigger_word"] = saved.get("trigger_word", "")
+                        item["locked"] = True
+                        updated = True
+                        break
+                if not updated and in_chars:
+                    chars_list.append({
+                        "character_id": asset_id,
+                        "reference_image_path": saved.get("reference_image_path"),
+                        "trigger_word": saved.get("trigger_word", ""),
+                        "locked": True,
+                    })
+                locked_in_scene = True
+
+            if in_props or (asset_type == "prop" and any(
+                (isinstance(p, dict) and p.get("prop_id") == asset_id) or p == asset_id
+                for p in (locks.get("props") or [])
+            )):
+                props_list = locks.setdefault("props", [])
+                updated = False
+                for idx, item in enumerate(props_list):
+                    if isinstance(item, str) and item.strip() == asset_id:
+                        props_list[idx] = {
+                            "prop_id": asset_id,
+                            "reference_image_path": saved.get("reference_image_path"),
+                            "trigger_word": saved.get("trigger_word", ""),
+                            "locked": True,
+                        }
+                        updated = True
+                        break
+                    if isinstance(item, dict) and item.get("prop_id") == asset_id:
+                        item["reference_image_path"] = saved.get("reference_image_path")
+                        item["trigger_word"] = saved.get("trigger_word", "")
+                        item["locked"] = True
+                        updated = True
+                        break
+                if not updated and in_props:
+                    props_list.append({
+                        "prop_id": asset_id,
+                        "reference_image_path": saved.get("reference_image_path"),
+                        "trigger_word": saved.get("trigger_word", ""),
+                        "locked": True,
+                    })
+                locked_in_scene = True
+
+            if locked_in_scene:
+                self._sync_disk()
+
+        image_url = f"/api/assets/file/{Path(ref_image_path).name}" if ref_image_path else None
+        return {
+            "status": "saved",
+            "asset": {**saved, "locked": locked_in_scene, "image_url": image_url},
+            "locked_in_scene": locked_in_scene,
+        }
+
+    def delete_asset(self, asset_id: str) -> dict:
+        aid = str(asset_id or "").strip()
+        if not aid or not ASSET_ID_RE.match(aid):
+            raise ValueError("Invalid asset_id")
+        with self._lock:
+            registry = self._load_asset_registry()
+            deleted = registry.delete_asset(aid)
+            if not deleted:
+                raise KeyError(f"Asset not found: {aid}")
+            locks = self.state.get("global_locks") or {}
+            changed = False
+            for key, id_field in (("characters", "character_id"), ("props", "prop_id")):
+                items = locks.get(key)
+                if isinstance(items, list):
+                    for item in items:
+                        if isinstance(item, dict) and item.get(id_field) == aid:
+                            for rm_key in ("reference_image_path", "trigger_word", "locked"):
+                                if rm_key in item:
+                                    del item[rm_key]
+                                    changed = True
+            if changed:
+                self._sync_disk()
+        return {"status": "deleted", "asset_id": aid}
+
 
 def _make_handler(session: StudioSession, static_root: Path, env_path: Path | None = None):
     cfg_mgr = _load("config_manager", CONFIG_MANAGER_PATH)
@@ -967,6 +1255,41 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
             path = parsed.path
             if path == "/api/settings":
                 self._send_json(HTTPStatus.OK, cfg_mgr.load_settings(env_path=env_path))
+                return
+            if path == "/api/assets":
+                try:
+                    self._send_json(HTTPStatus.OK, session.list_assets())
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+            if path.startswith("/api/assets/file/"):
+                raw_name = path[len("/api/assets/file/"):]
+                decoded_name = unquote(raw_name)
+                if (
+                    not decoded_name
+                    or ".." in raw_name
+                    or ".." in decoded_name
+                    or "/" in decoded_name
+                    or "\\" in decoded_name
+                ):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+                    return
+                assets_root = session.assets_dir.resolve()
+                target = (assets_root / decoded_name).resolve()
+                if target.parent != assets_root:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+                    return
+                if not target.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Asset file not found"})
+                    return
+                ctype, _ = mimetypes.guess_type(str(target))
+                data = target.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", ctype or "application/octet-stream")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
                 return
             if path == "/api/state":
                 self._send_json(HTTPStatus.OK, session.get_state())
@@ -1147,6 +1470,31 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
+            if path == "/api/assets":
+                try:
+                    res = session.upsert_asset(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            path = parsed.path
+            if path.startswith("/api/assets/"):
+                asset_id = unquote(path[len("/api/assets/"):]).strip("/")
+                try:
+                    res = session.delete_asset(asset_id)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
         def do_POST(self) -> None:  # noqa: N802
@@ -1311,6 +1659,31 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
+            if path == "/api/assets":
+                try:
+                    res = session.upsert_asset(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            path = parsed.path
+            if path.startswith("/api/assets/"):
+                asset_id = unquote(path[len("/api/assets/"):]).strip("/")
+                try:
+                    res = session.delete_asset(asset_id)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
     return StudioHandler
@@ -1327,12 +1700,19 @@ def create_studio_server(
     static_dir: str | Path | None = None,
     render_runner=None,
     env_path: str | Path | None = None,
+    asset_registry_path: str | Path | None = None,
+    assets_dir: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     """Create and bind a ThreadingHTTPServer for the Local Web Studio."""
     resolved_env_path = Path(env_path) if env_path is not None else (REPO / ".env")
     cfg_mgr = _load("config_manager", CONFIG_MANAGER_PATH)
     cfg_mgr.load_dotenv_into_environ(env_path=resolved_env_path, override=False)
-    session = StudioSession(state_path, render_runner=render_runner)
+    session = StudioSession(
+        state_path,
+        render_runner=render_runner,
+        asset_registry_path=asset_registry_path,
+        assets_dir=assets_dir,
+    )
     static_root = Path(static_dir) if static_dir else STATIC_DIR
     handler = _make_handler(session, static_root, env_path=resolved_env_path)
     return _ReusableThreadingHTTPServer((host, int(port)), handler)
