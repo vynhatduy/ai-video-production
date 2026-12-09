@@ -930,6 +930,28 @@ class TestStudioServerSettings(unittest.TestCase):
                         self.assertEqual(code_t1, 200)
                         self.assertTrue(t1["ok"])
 
+                    # 5. POST /api/settings/test with target="openai" & UI checks
+                    def _fake_urlopen_openai(req, *args, **kwargs):
+                        url_str = req.full_url if hasattr(req, "full_url") else str(req)
+                        if "/v1/models" in url_str:
+                            return _FakeResp()
+                        return real_urlopen(req, *args, **kwargs)
+
+                    with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen_openai):
+                        code_oai, oai_res = _http_json(
+                            f"{base}/api/settings/test",
+                            method="POST",
+                            payload={"target": "openai", "config": {"OPENAI_API_KEY": "sk-test-oai"}},
+                        )
+                        self.assertEqual(code_oai, 200)
+                        self.assertTrue(oai_res["ok"])
+
+                    html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+                    self.assertIn('value="cloud_openai"', html_text)
+                    self.assertIn("unified-openai-card", html_text)
+                    self.assertIn("advanced-keys-details", html_text)
+                    self.assertIn("OpenAI Ready", html_text)
+
                     with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen_fail):
                         code_t2, t2 = _http_json(
                             f"{base}/api/settings/test",

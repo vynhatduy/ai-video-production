@@ -204,12 +204,21 @@ def _parse_dotenv(env_path: Path) -> dict[str, str]:
 
 
 def load_llm_config(env_path: Path | None = None) -> dict[str, str]:
-    """Load LLM_API_KEY, LLM_BASE_URL, and LLM_MODEL from env or .env file."""
+    """Load LLM_API_KEY (fallback OPENAI_API_KEY), LLM_BASE_URL (fallback OPENAI_BASE_URL), and LLM_MODEL."""
     dotenv = _parse_dotenv(env_path or DEFAULT_ENV_PATH)
-    api_key = (os.environ.get("LLM_API_KEY") or dotenv.get("LLM_API_KEY") or "").strip()
+    try:
+        from studio.config_manager import resolve_api_key
+    except ImportError:
+        import importlib.util
+        cfg_path = REPO / "studio" / "config_manager.py"
+        spec = importlib.util.spec_from_file_location("config_manager", cfg_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        resolve_api_key = mod.resolve_api_key
+
+    api_key = resolve_api_key("LLM_API_KEY", ("OPENAI_API_KEY",), dotenv=dotenv)
     base_url = (
-        os.environ.get("LLM_BASE_URL")
-        or dotenv.get("LLM_BASE_URL")
+        resolve_api_key("LLM_BASE_URL", ("OPENAI_BASE_URL",), dotenv=dotenv)
         or DEFAULT_LLM_BASE_URL
     ).strip()
     model = (

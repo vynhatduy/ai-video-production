@@ -279,3 +279,99 @@ class WanAPIClient(BaseCloudVideoClient):
     DEFAULT_BASE_URL = "https://dashscope.aliyuncs.com/api/v1"
     SUBMIT_PATH = "/services/aigc/video-generation/video-synthesis"
     STATUS_PATH_TEMPLATE = "/tasks/{task_id}"
+
+
+class OpenAISoraClient(BaseCloudVideoClient):
+    """REST API client for OpenAI Videos / Sora API (/v1/videos)."""
+
+    PROVIDER_NAME = "OpenAI Sora"
+    ENV_BASE_URL = "OPENAI_BASE_URL"
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
+    SUBMIT_PATH = "/videos"
+    STATUS_PATH_TEMPLATE = "/videos/{task_id}"
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._last_api_key: str = ""
+
+    def submit_task(self, payload_dict: dict, api_key: str) -> str:
+        """Submit a Sora video generation job via POST /v1/videos and return video_id."""
+        self._last_api_key = str(api_key or "").strip()
+        headers = self._headers(api_key)
+
+        default_model = os.environ.get("OPENAI_VIDEO_MODEL", "").strip() or "sora-2"
+        raw_model = str(payload_dict.get("model") or "").strip()
+        model = raw_model if raw_model.startswith("sora") else default_model
+
+        seconds = payload_dict.get("seconds")
+        if seconds is None:
+            seconds = payload_dict.get("duration_sec")
+        if seconds is None:
+            seconds = "4"
+
+        body: dict[str, Any] = {
+            "model": model,
+            "prompt": str(payload_dict.get("prompt") or ""),
+            "seconds": str(seconds),
+            "size": str(payload_dict.get("size") or "1280x720"),
+        }
+
+        ref = (
+            payload_dict.get("input_reference")
+            or payload_dict.get("init_image_path")
+            or payload_dict.get("init_image")
+            or payload_dict.get("image")
+            or payload_dict.get("reference_image")
+            or (payload_dict.get("visual_handoff") or {}).get("init_image_path")
+        )
+        if ref:
+            body["input_reference"] = str(ref)
+
+        url = f"{self.base_url}{self.SUBMIT_PATH}"
+        resp = self._request_with_retry("POST", url, json=body, headers=headers)
+        data = resp.json()
+        task_id = _extract_task_id(data if isinstance(data, dict) else {})
+        if not task_id:
+            raise CloudAPIError(
+                f"{self.PROVIDER_NAME} response missing video_id: {data!r}",
+                status_code=resp.status_code,
+            )
+        return task_id
+
+    def poll_task_status(self, task_id: str, api_key: str) -> dict[str, Any]:
+        """Poll GET /v1/videos/{task_id} and normalize status/progress/video_url."""
+        self._last_api_key = str(api_key or "").strip()
+        res = super().poll_task_status(task_id, api_key)
+        if res.get("status") == "completed" and not res.get("video_url"):
+            res["video_url"] = f"{self.base_url}/videos/{task_id}/content"
+        return res
+
+    def download_video(
+        self,
+        task_id_or_url: str,
+        output_path: str | Path,
+        api_key: str | None = None,
+        chunk_size: int = 8192,
+    ) -> Path:
+        """Stream-download GET /v1/videos/{task_id}/content to output_path."""
+        key = (
+            api_key
+            if api_key is not None
+            else (self._last_api_key or os.environ.get("OPENAI_API_KEY", ""))
+        ).strip()
+        auth_headers = {"Authorization": self._headers(key)["Authorization"]}
+        target = str(task_id_or_url).strip()
+        if target.startswith(("http://", "https://")):
+            url = target
+        else:
+            url = f"{self.base_url}/videos/{target}/content"
+
+        out = Path(output_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        resp = self._request_with_retry("GET", url, headers=auth_headers, stream=True)
+        with resp:
+            with open(out, "wb") as fh:
+                for chunk in resp.iter_content(chunk_size=chunk_size):
+                    if chunk:
+                        fh.write(chunk)
+        return out

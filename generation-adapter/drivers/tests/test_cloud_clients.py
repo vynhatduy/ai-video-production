@@ -165,6 +165,71 @@ class TestCloudClients(unittest.TestCase):
             session.get.assert_called_once()
             self.assertTrue(session.get.call_args.kwargs.get("stream"))
 
+    def test_openai_sora_client_submit_poll_download(self):
+        session = mock.MagicMock(spec=requests.Session)
+        session.post.return_value = _mock_response(200, json_data={"id": "vid_sora_001"})
+        session.get.side_effect = [
+            _mock_response(200, json_data={"id": "vid_sora_001", "status": "in_progress", "progress": 60}),
+            _mock_response(200, json_data={"id": "vid_sora_001", "status": "completed", "progress": 100}),
+            _mock_response(200, chunks=[b"\x00\x00\x00\x18ftyp", b"sora2mp4"]),
+        ]
+        client = self.mod.OpenAISoraClient(
+            base_url="https://api.openai.example/v1", session=session, backoff_sec=0
+        )
+        task_id = client.submit_task(
+            {
+                "model": "kling",
+                "prompt": "A cinematic astronaut walking on Mars",
+                "duration_sec": 5,
+                "init_image_path": "/tmp/prev_last_frame.png",
+            },
+            api_key="sk-sora-test",
+        )
+        self.assertEqual(task_id, "vid_sora_001")
+        post_kwargs = session.post.call_args.kwargs
+        self.assertEqual(post_kwargs["json"]["model"], "sora-2")
+        self.assertEqual(post_kwargs["json"]["input_reference"], "/tmp/prev_last_frame.png")
+        self.assertEqual(post_kwargs["headers"]["Authorization"], "Bearer sk-sora-test")
+
+        st1 = client.poll_task_status(task_id, "sk-sora-test")
+        self.assertEqual(st1["status"], "running")
+        self.assertEqual(st1["progress"], 60)
+
+        st2 = client.poll_task_status(task_id, "sk-sora-test")
+        self.assertEqual(st2["status"], "completed")
+        self.assertEqual(st2["progress"], 100)
+        self.assertEqual(st2["video_url"], "https://api.openai.example/v1/videos/vid_sora_001/content")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "sora_shot.mp4"
+            res = client.download_video(task_id, out, api_key="sk-sora-test")
+            self.assertEqual(res, out)
+            self.assertEqual(out.read_bytes(), b"\x00\x00\x00\x18ftypsora2mp4")
+
+    def test_openai_sora_client_401_fail_fast_and_429_retry(self):
+        session = mock.MagicMock(spec=requests.Session)
+        session.post.return_value = _mock_response(401, text="Unauthorized")
+        client = self.mod.OpenAISoraClient(
+            base_url="https://api.openai.example/v1", session=session, backoff_sec=0
+        )
+        with self.assertRaises(self.mod.CloudAuthError):
+            client.submit_task({"prompt": "test"}, api_key="bad-key")
+        self.assertEqual(session.post.call_count, 1)
+
+        session.post.reset_mock()
+        session.post.side_effect = [
+            _mock_response(429, text="rate limited"),
+            _mock_response(200, json_data={"id": "vid_retry_ok"}),
+        ]
+        client2 = self.mod.OpenAISoraClient(
+            base_url="https://api.openai.example/v1",
+            session=session,
+            max_retries=3,
+            backoff_sec=0,
+        )
+        self.assertEqual(client2.submit_task({"prompt": "retry"}, api_key="sk-ok"), "vid_retry_ok")
+        self.assertEqual(session.post.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

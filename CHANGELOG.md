@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v4.2.0 — Unified Single-Key Mode (All-in-One OpenAI + Sora Video Driver) (2026-12-09, VERSION 4.2.0)
+
+#### Added & Changed
+- **Unified Key Resolution (`studio/config_manager.py`, `studio/chat_agent.py`, `pipeline/vision_qa_evaluator.py`, `generation-adapter/drivers/audio_clients.py`)**: Bổ sung nhóm `unified_openai` (`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_VIDEO_MODEL` mặc định `sora-2`) và hàm `resolve_api_key(primary_env_var, fallback_vars=("OPENAI_API_KEY",))` tự động fallback `LLM_API_KEY` → `OPENAI_API_KEY` và `LLM_BASE_URL` → `OPENAI_BASE_URL` cho AI Chat Patch, Vision QA và OpenAI TTS; SFX/BGM tự động fallback êm ái về local procedural synthesizer khi không có `ELEVENLABS_API_KEY`/`MUSIC_API_KEY`. `load_settings()` trả về `unified_ready: true` khi cấu hình `OPENAI_API_KEY`; `test_connection("openai")` kiểm tra `GET /v1/models` (timeout 5s).
+- **OpenAI Sora Video Driver (`generation-adapter/drivers/cloud_clients.py`, `pipeline/render_executor.py`, `pipeline/cost_estimator.py`, `cli.py`)**: Bổ sung `OpenAISoraClient` (`POST /v1/videos`, `GET /v1/videos/{id}`, `GET /v1/videos/{id}/content`, hỗ trợ `input_reference` cho Visual Continuity Bridge, fail-fast 401/403 và retry 429/5xx qua `resilience.py`); tích hợp engine `cloud_openai` vào `execute_cloud_render` (làm engine chính hoặc `--fallback-engine`), `cost_estimator.py` (`openai_sora_per_sec: $0.10/s`, không đòi thêm `LLM_API_KEY` khi đã có `OPENAI_API_KEY`), và `cli.py`.
+- **Web Studio UI (`studio/static/index.html`, `studio/server.py`)**: Tab `API Keys` nổi bật khối **"⚡ Cấu hình nhanh — 1 Key duy nhất (OpenAI All-in-One)"** kèm nút **"Kiểm tra OpenAI Key"**, gom 6 key riêng lẻ vào `<details>` **"Cấu hình nâng cao"** mặc định đóng gọn; thêm `OpenAI Sora (Cloud)` (`cloud_openai`) vào `#render-engine`, `#fallback-engine` và `Mặc định Render`; hiển thị badge `OpenAI Ready` màu xanh lá khi `unified_ready: true`.
+- Unit tests mới (TDD đỏ → xanh) trong `studio/tests/test_config_manager.py`, `generation-adapter/drivers/tests/test_cloud_clients.py`, `pipeline/tests/test_cost_estimator.py`, `pipeline/tests/test_cloud_failover.py`, và `studio/tests/test_server.py`.
+
 ### v4.1.0 — Studio Settings UI (Live Config & `.env` Manager) & UI/UX Polish (2026-12-09, VERSION 4.1.0)
 
 #### Added & Changed

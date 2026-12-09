@@ -149,6 +149,29 @@ class TestConfigManager(unittest.TestCase):
             llm_fail = cm.test_connection("llm")
             self.assertFalse(llm_fail["ok"])
 
+    def test_resolve_api_key_fallback_and_unified_ready(self) -> None:
+        cm = _load_config_manager()
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            env_path.write_text("OPENAI_API_KEY=sk-unified-only-9999\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-unified-only-9999"}, clear=True):
+                self.assertEqual(cm.resolve_api_key("LLM_API_KEY"), "sk-unified-only-9999")
+                settings = cm.load_settings(env_path=env_path)
+                self.assertTrue(settings["unified_ready"])
+
+            with mock.patch.dict(
+                os.environ,
+                {"LLM_API_KEY": "sk-custom-llm", "OPENAI_API_KEY": "sk-unified-only-9999"},
+                clear=True,
+            ):
+                self.assertEqual(cm.resolve_api_key("LLM_API_KEY"), "sk-custom-llm")
+
+            env_empty = Path(tmp) / ".env.empty"
+            env_empty.write_text("", encoding="utf-8")
+            with mock.patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(cm.resolve_api_key("LLM_API_KEY"), "")
+                self.assertFalse(cm.load_settings(env_path=env_empty)["unified_ready"])
+
 
 if __name__ == "__main__":
     unittest.main()

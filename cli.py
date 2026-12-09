@@ -142,7 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--clear-checkpoint", action="store_true",
                    help="xoa render-checkpoint.json truoc khi render")
     r.add_argument("--fallback-engine", default="none",
-                   choices=["cloud_kling", "cloud_wan", "none"],
+                   choices=["cloud_openai", "cloud_kling", "cloud_wan", "none"],
                    help="engine du phong cho tung shot khi engine chinh loi/QA FAIL (mac dinh: none)")
 
     p = sub.add_parser("preview", help="sinh sequence-preview.html tu sequence-manifest.json")
@@ -199,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--clear-checkpoint", action="store_true",
                     help="xoa render-checkpoint.json truoc khi chay")
     rn.add_argument("--fallback-engine", default="none",
-                    choices=["cloud_kling", "cloud_wan", "none"],
+                    choices=["cloud_openai", "cloud_kling", "cloud_wan", "none"],
                     help="engine du phong cho tung shot khi engine chinh loi/QA FAIL (mac dinh: none)")
 
     pp = sub.add_parser("prompt-pack", help="quan ly va khoi tao theme prompt packs (prompt-library)")
@@ -256,7 +256,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     est = sub.add_parser("estimate", help="uoc tinh chi phi & thoi gian render truoc khi chay Cloud API")
     est.add_argument("target", help="duong dan sequence-state.json hoac sequence-manifest.json")
-    est.add_argument("--engine", default="kling", choices=["kling", "wan", "cloud_kling", "cloud_wan"],
+    est.add_argument("--engine", default="kling",
+                     choices=["kling", "wan", "openai_sora", "cloud_openai", "cloud_kling", "cloud_wan"],
                      help="cloud engine (mac dinh: kling)")
     est.add_argument("--lip-sync", action="store_true", help="tinh them chi phi lip-sync")
     est.add_argument("--bgm", action="store_true", help="tinh them chi phi nhac nen BGM")
@@ -267,9 +268,9 @@ def build_parser() -> argparse.ArgumentParser:
     proj = sub.add_parser("project", help="dieu phoi du an nhieu canh (multi-scene) & ghep master film/SRT")
     proj.add_argument("project", help="duong dan file project.json")
     proj.add_argument("--output-dir", required=True, help="thu muc xuat ket qua du an")
-    proj.add_argument("--engine", default="dry_run", choices=["dry_run", "cloud_kling", "cloud_wan"],
+    proj.add_argument("--engine", default="dry_run", choices=["dry_run", "cloud_openai", "cloud_kling", "cloud_wan"],
                       help="render engine (mac dinh: dry_run)")
-    proj.add_argument("--fallback-engine", default="none", choices=["none", "cloud_kling", "cloud_wan"],
+    proj.add_argument("--fallback-engine", default="none", choices=["none", "cloud_openai", "cloud_kling", "cloud_wan"],
                       help="engine du phong khi engine chinh loi hoac fail Vision QA (mac dinh: none)")
     proj.add_argument("--max-budget-usd", type=float, default=None,
                       help="tran ngan sach dung chung cho toan du an (USD)")

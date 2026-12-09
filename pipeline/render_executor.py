@@ -122,8 +122,14 @@ RENDER_CHECKPOINT_PATH = REPO / "pipeline/render_checkpoint.py"
 
 EXECUTOR_VERSION = "1.1.0"
 SUPPORTED_MODELS = ("kling", "wan")
-SUPPORTED_ENGINES = ("local_comfyui", "cloud_kling", "cloud_wan")
+SUPPORTED_ENGINES = ("local_comfyui", "cloud_openai", "cloud_kling", "cloud_wan")
 CLOUD_ENGINE_CONFIG = {
+    "cloud_openai": {
+        "model": "openai_sora",
+        "env_key": "OPENAI_API_KEY",
+        "client_cls": "OpenAISoraClient",
+        "label": "OpenAI Sora (Cloud)",
+    },
     "cloud_kling": {
         "model": "kling",
         "env_key": "KLING_API_KEY",
@@ -1208,7 +1214,7 @@ def execute_cloud_render(
         raise RenderError(
             f"manifest overall_status is {manifest.get('overall_status')!r}, not 'PASS'"
         )
-    if model not in manifest.get("models", []):
+    if model != "openai_sora" and model not in manifest.get("models", []):
         raise RenderError(
             f"manifest was not built for model {model!r} (models: {manifest.get('models')})"
         )
@@ -1326,12 +1332,36 @@ def execute_cloud_render(
         req_paths = shot.get("request_paths") or {}
         req_raw = req_paths.get(model)
         req_path = _resolve_manifest_path(req_raw, manifest_dir)
-        if not req_path or not req_path.is_file():
-            raise RenderError(f"{shot_id}: {model} request not found: {req_raw}")
-        request_payload = _read_json_file(str(req_path))
-        val_errors = VALIDATORS[model](request_payload)
-        if val_errors:
-            raise RenderError(f"{shot_id}: {model} request invalid: {'; '.join(val_errors)}")
+        if model == "openai_sora" and (not req_path or not req_path.is_file()):
+            fallback_src_raw = (
+                req_paths.get("kling")
+                or req_paths.get("wan")
+                or shot.get("render_payload_path")
+            )
+            fallback_src_path = _resolve_manifest_path(fallback_src_raw, manifest_dir)
+            if not fallback_src_path or not fallback_src_path.is_file():
+                raise RenderError(f"{shot_id}: no source request found for openai_sora")
+            src_payload = _read_json_file(str(fallback_src_path))
+            sora_model = os.environ.get("OPENAI_VIDEO_MODEL", "").strip() or "sora-2"
+            dur = shot.get("duration_sec") or src_payload.get("duration_sec") or 4
+            request_payload = {
+                "model": sora_model,
+                "prompt": str(src_payload.get("prompt") or src_payload.get("visual_prompt") or ""),
+                "seconds": str(max(1, int(round(float(dur))))),
+                "size": str(src_payload.get("size") or "1280x720"),
+            }
+            if isinstance(src_payload.get("visual_handoff"), dict):
+                request_payload["visual_handoff"] = dict(src_payload["visual_handoff"])
+            for k in ("init_image_path", "init_image", "image", "reference_image", "seed"):
+                if src_payload.get(k) is not None:
+                    request_payload[k] = src_payload[k]
+        else:
+            if not req_path or not req_path.is_file():
+                raise RenderError(f"{shot_id}: {model} request not found: {req_raw}")
+            request_payload = _read_json_file(str(req_path))
+            val_errors = VALIDATORS[model](request_payload)
+            if val_errors:
+                raise RenderError(f"{shot_id}: {model} request invalid: {'; '.join(val_errors)}")
 
         payload_hash = cp_mgr.compute_payload_hash(request_payload)
         with state_lock:
@@ -1364,9 +1394,18 @@ def execute_cloud_render(
             fb_path = _resolve_manifest_path(fb_raw, manifest_dir)
             if fb_path and fb_path.is_file():
                 fb_payload = _read_json_file(str(fb_path))
-                val_errs = VALIDATORS[fb_model](fb_payload)
-                if val_errs:
-                    raise RenderError(f"{shot_id}: {fb_model} fallback request invalid: {'; '.join(val_errs)}")
+                if fb_model in VALIDATORS:
+                    val_errs = VALIDATORS[fb_model](fb_payload)
+                    if val_errs:
+                        raise RenderError(f"{shot_id}: {fb_model} fallback request invalid: {'; '.join(val_errs)}")
+            elif fb_model == "openai_sora":
+                sora_model = os.environ.get("OPENAI_VIDEO_MODEL", "").strip() or "sora-2"
+                fb_payload = {
+                    "model": sora_model,
+                    "prompt": str(request_payload.get("prompt") or visual_prompt or ""),
+                    "seconds": str(max(1, int(round(shot_duration or 4)))),
+                    "size": str(request_payload.get("size") or "1280x720"),
+                }
             else:
                 fb_payload = dict(request_payload)
                 fb_payload["model"] = fb_model

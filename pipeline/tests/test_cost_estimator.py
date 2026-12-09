@@ -207,6 +207,30 @@ class TestCostEstimator(unittest.TestCase):
         self.assertGreater(data["breakdown"]["lipsync_usd"], 0.0)
         self.assertGreater(data["breakdown"]["audio_usd"], 0.0)
 
+    def test_estimate_cloud_openai_single_key_no_missing_keys(self):
+        mod = load_cost_estimator()
+        audio_timeline = [
+            {"audio_id": "AUD_001", "track_type": "tts", "shot_id": "SCENE_900_SHOT_001", "start_sec": 0.0, "end_sec": 2.0},
+            {"audio_id": "AUD_002", "track_type": "sfx", "shot_id": "SCENE_900_SHOT_002", "start_sec": 2.0, "end_sec": 3.0},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            spath = _write_state(pathlib.Path(tmp), durations=(2.0, 3.0), audio_timeline=audio_timeline)
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-only-one-key"}, clear=True):
+                res = mod.estimate_sequence_cost(
+                    spath,
+                    engine="cloud_openai",
+                    enable_vision_qa=True,
+                    enable_bgm=True,
+                    enable_lipsync=False,
+                    max_retries=1,
+                )
+        self.assertEqual(res["engine"], "openai_sora")
+        self.assertEqual(res["missing_api_keys"], [])
+        self.assertAlmostEqual(
+            res["breakdown"]["video_usd"],
+            round(5.0 * mod.DEFAULT_PRICING["openai_sora_per_sec"], 4),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
