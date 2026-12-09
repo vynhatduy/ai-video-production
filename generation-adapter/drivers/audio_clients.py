@@ -46,7 +46,12 @@ class _BaseCloudAudioClient:
         max_retries: int = 3,
         backoff_sec: float = 0.5,
     ) -> None:
-        raw_base = base_url or os.environ.get(self.ENV_BASE_URL) or self.DEFAULT_BASE_URL
+        raw_base = (
+            base_url
+            or os.environ.get(self.ENV_BASE_URL)
+            or (os.environ.get("OPENAI_BASE_URL") if self.ENV_BASE_URL == "OPENAI_API_BASE_URL" else None)
+            or self.DEFAULT_BASE_URL
+        )
         self.base_url = raw_base.rstrip("/")
         self.timeout_sec = float(timeout_sec)
         self.max_retries = max(1, int(max_retries))

@@ -247,6 +247,55 @@ class TestCloudFailover(unittest.TestCase):
                 self.assertEqual(shot["qa_status"], "PASS")
                 self.assertIn("Vision QA", shot["fallback_reason"])
 
+    def test_execute_cloud_render_cloud_openai_single_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mpath, _ = stage_two_shot_manifest(tmp, continuity_type="cut")
+            out_dir = pathlib.Path(tmp) / "video_sora"
+
+            class _FakeSoraClient:
+                def __init__(self):
+                    self.submitted = []
+
+                def submit_task(self, payload, api_key):
+                    self.submitted.append((payload, api_key))
+                    return f"sora_{len(self.submitted)}"
+
+                def poll_task_status(self, task_id, api_key):
+                    return {
+                        "task_id": task_id,
+                        "status": "completed",
+                        "progress": 100,
+                        "video_url": f"https://api.openai.com/v1/videos/{task_id}/content",
+                        "error": None,
+                    }
+
+                def download_video(self, video_url, output_path):
+                    p = pathlib.Path(output_path)
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_bytes(b"sora_mp4_data")
+                    return p
+
+            sora_client = _FakeSoraClient()
+            qa = _FakeVisionQA()
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-unified-test"}, clear=True):
+                report = self.ex.execute_cloud_render(
+                    mpath,
+                    engine="cloud_openai",
+                    output_dir=out_dir,
+                    client=sora_client,
+                    vision_evaluator=qa,
+                    poll_interval=0.0,
+                    max_retries=0,
+                )
+            self.assertEqual(report["overall_status"], "PASS")
+            self.assertEqual(len(sora_client.submitted), 2)
+            for payload, key in sora_client.submitted:
+                self.assertEqual(key, "sk-unified-test")
+                self.assertEqual(payload["model"], "sora-2")
+            for shot in report["shots"]:
+                self.assertEqual(shot["engine_used"], "cloud_openai")
+                self.assertEqual(shot["qa_status"], "PASS")
+
     def test_budget_guard_blocks_fallback_when_insufficient(self):
         with tempfile.TemporaryDirectory() as tmp:
             mpath, _ = stage_two_shot_manifest(tmp, continuity_type="cut")

@@ -16,6 +16,7 @@ from typing import Any
 DEFAULT_PRICING: dict[str, float] = {
     "kling_per_sec": 0.14,
     "wan_per_sec": 0.08,
+    "openai_sora_per_sec": 0.10,
     "vision_qa_per_shot": 0.02,
     "lipsync_per_sec": 0.05,
     "bgm_per_track": 0.10,
@@ -29,11 +30,16 @@ ENGINE_ALIASES: dict[str, str] = {
     "cloud_kling": "kling",
     "wan": "wan",
     "cloud_wan": "wan",
+    "openai": "openai_sora",
+    "sora": "openai_sora",
+    "openai_sora": "openai_sora",
+    "cloud_openai": "openai_sora",
 }
 
 ENGINE_ENV_KEYS: dict[str, str] = {
     "kling": "KLING_API_KEY",
     "wan": "WAN_API_KEY",
+    "openai_sora": "OPENAI_API_KEY",
 }
 
 
@@ -215,16 +221,22 @@ def estimate_sequence_cost(
     estimated_eta_sec = round(total_video_sec * pricing["eta_sec_per_video_sec"], 2)
 
     required_keys: list[str] = [ENGINE_ENV_KEYS[norm_engine]]
-    if enable_vision_qa:
-        required_keys.append("LLM_API_KEY")
-    if enable_lipsync:
-        required_keys.append("LIPSYNC_API_KEY")
-    if enable_bgm:
-        required_keys.append("MUSIC_API_KEY")
-    if tts_cues:
-        required_keys.append("OPENAI_API_KEY")
-    if sfx_cues:
-        required_keys.append("ELEVENLABS_API_KEY")
+    if norm_engine == "openai_sora":
+        # Unified Single-Key Mode: Vision QA & TTS reuse OPENAI_API_KEY; SFX/BGM fall back to local synth.
+        if enable_lipsync:
+            required_keys.append("LIPSYNC_API_KEY")
+    else:
+        if enable_vision_qa:
+            if not os.environ.get("LLM_API_KEY", "").strip() and not os.environ.get("OPENAI_API_KEY", "").strip():
+                required_keys.append("LLM_API_KEY")
+        if enable_lipsync:
+            required_keys.append("LIPSYNC_API_KEY")
+        if enable_bgm:
+            required_keys.append("MUSIC_API_KEY")
+        if tts_cues:
+            required_keys.append("OPENAI_API_KEY")
+        if sfx_cues:
+            required_keys.append("ELEVENLABS_API_KEY")
 
     missing_api_keys: list[str] = []
     for env_key in required_keys:

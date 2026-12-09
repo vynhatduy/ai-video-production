@@ -1,3 +1,9 @@
+# TASK.md — Branch `feat/unified-openai-single-key`
+
+Task hiện tại (v4.2.0): Triển khai Unified Single-Key Mode (All-in-One OpenAI + Sora Video Driver): bổ sung `unified_openai` + `resolve_api_key` vào `studio/config_manager.py` với fallback `LLM_API_KEY` → `OPENAI_API_KEY` cho `studio/chat_agent.py`, `pipeline/vision_qa_evaluator.py`, `generation-adapter/drivers/audio_clients.py` và `test_connection("openai")` (`GET /v1/models`); bổ sung `OpenAISoraClient` (`cloud_openai`) vào `generation-adapter/drivers/cloud_clients.py` và tích hợp vào `pipeline/render_executor.py`, `pipeline/cost_estimator.py` (`openai_sora_per_sec = $0.10/s`), `cli.py`; đơn giản hóa `studio/static/index.html` (khối Quick Setup 1 key OpenAI + `<details>` nâng cao + `OpenAI Ready` + option `cloud_openai`) và `studio/server.py`; viết TDD tests và kiểm tra end-to-end.
+
+---
+
 # TASK.md — Branch `feat/studio-settings-and-ui-polish`
 
 Task hiện tại (v4.1.0): Triển khai Studio Settings UI (Live Config & `.env` Manager) & UI/UX Polish: xây dựng `studio/config_manager.py` (`SETTINGS_GROUPS`, `load_settings` che secret, `save_settings` ghi atomic `.env` + hot-reload `os.environ` + `clear_keys`, `test_connection`); bổ sung `GET /api/settings`, `POST /api/settings`, `POST /api/settings/test` và tự nạp `.env` vào `studio/server.py`; nâng cấp `studio/static/index.html` (nút `⚙️ Cấu hình`, Settings Modal 3 tab, auto zoom-to-fit + label stagger trên 2D Canvas, sửa badge `🔗 Visual I2V Chain` & tooltip trên Timeline, tách 2 hàng điều khiển Playback / Render); viết TDD tests trong `studio/tests/test_config_manager.py` & `studio/tests/test_server.py`.

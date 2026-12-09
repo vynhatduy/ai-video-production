@@ -21,6 +21,36 @@ DEFAULT_ENV_PATH = REPO / ".env"
 
 SETTINGS_GROUPS: list[dict[str, Any]] = [
     {
+        "id": "unified_openai",
+        "label": "OpenAI All-in-One (Single-Key Mode)",
+        "fields": [
+            {
+                "key": "OPENAI_API_KEY",
+                "label": "OpenAI API Key (All-in-One)",
+                "secret": True,
+                "type": "secret",
+                "default": "",
+                "placeholder": "sk-...",
+            },
+            {
+                "key": "OPENAI_BASE_URL",
+                "label": "OpenAI Base URL",
+                "secret": False,
+                "type": "url",
+                "default": "https://api.openai.com/v1",
+                "placeholder": "https://api.openai.com/v1",
+            },
+            {
+                "key": "OPENAI_VIDEO_MODEL",
+                "label": "OpenAI Video Model (Sora)",
+                "secret": False,
+                "type": "text",
+                "default": "sora-2",
+                "placeholder": "sora-2",
+            },
+        ],
+    },
+    {
         "id": "ai_brain",
         "label": "AI Brain & Vision QA",
         "fields": [
@@ -92,14 +122,6 @@ SETTINGS_GROUPS: list[dict[str, Any]] = [
         "id": "audio_lipsync",
         "label": "Audio, BGM & Lip-Sync",
         "fields": [
-            {
-                "key": "OPENAI_API_KEY",
-                "label": "OpenAI TTS API Key",
-                "secret": True,
-                "type": "secret",
-                "default": "",
-                "placeholder": "sk-...",
-            },
             {
                 "key": "OPENAI_API_BASE_URL",
                 "label": "OpenAI TTS Base URL",
@@ -176,7 +198,7 @@ SETTINGS_GROUPS: list[dict[str, Any]] = [
                 "secret": False,
                 "type": "select",
                 "default": "local_comfyui",
-                "options": ["local_comfyui", "cloud_kling", "cloud_wan"],
+                "options": ["local_comfyui", "cloud_openai", "cloud_kling", "cloud_wan"],
             },
             {
                 "key": "DEFAULT_FALLBACK_ENGINE",
@@ -184,7 +206,7 @@ SETTINGS_GROUPS: list[dict[str, Any]] = [
                 "secret": False,
                 "type": "select",
                 "default": "none",
-                "options": ["none", "cloud_wan", "cloud_kling"],
+                "options": ["none", "cloud_openai", "cloud_wan", "cloud_kling"],
             },
             {
                 "key": "DEFAULT_MAX_BUDGET_USD",
@@ -268,6 +290,23 @@ def load_dotenv_into_environ(env_path: Path | None = None, override: bool = Fals
     return loaded
 
 
+def resolve_api_key(
+    primary_env_var: str,
+    fallback_vars: tuple[str, ...] = ("OPENAI_API_KEY",),
+    dotenv: dict[str, str] | None = None,
+) -> str:
+    """Resolve an API key from primary_env_var, falling back to fallback_vars (e.g. OPENAI_API_KEY)."""
+    src = dotenv or {}
+    primary = (os.environ.get(primary_env_var, "") or src.get(primary_env_var, "")).strip()
+    if primary:
+        return primary
+    for fb in fallback_vars:
+        val = (os.environ.get(fb, "") or src.get(fb, "")).strip()
+        if val:
+            return val
+    return ""
+
+
 def _effective_values(env_path: Path | None = None) -> dict[str, str]:
     dotenv_vals = parse_dotenv(env_path)
     effective: dict[str, str] = {}
@@ -311,6 +350,7 @@ def load_settings(env_path: Path | None = None) -> dict[str, Any]:
         "groups": groups_out,
         "configured_keys_count": configured_keys_count,
         "total_keys_count": total_keys_count,
+        "unified_ready": bool(effective.get("OPENAI_API_KEY", "").strip()),
     }
 
 
@@ -453,13 +493,53 @@ def test_connection(
                 "message": f"Không thể kết nối ComfyUI ({url}): {exc}",
             }
 
+    if tgt == "openai":
+        url = (_val("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+        key = _val("OPENAI_API_KEY")
+        if not _is_valid_http_url(url):
+            return {"ok": False, "target": tgt, "message": f"OPENAI_BASE_URL không hợp lệ: {url}"}
+        if not key:
+            return {"ok": False, "target": tgt, "message": "Chưa cấu hình OPENAI_API_KEY."}
+        endpoint = f"{url}/models"
+        req = urllib.request.Request(
+            endpoint,
+            headers={"Authorization": f"Bearer {key}", "Accept": "application/json"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                status = getattr(resp, "status", 200)
+                if 200 <= status < 300:
+                    return {
+                        "ok": True,
+                        "target": tgt,
+                        "message": f"Kết nối OpenAI API thành công ({url}) — sẵn sàng cho Chat, Vision QA, Sora & TTS.",
+                    }
+                return {
+                    "ok": False,
+                    "target": tgt,
+                    "message": f"OpenAI API trả về HTTP {status}.",
+                }
+        except urllib.error.HTTPError as exc:
+            return {
+                "ok": False,
+                "target": tgt,
+                "message": f"OpenAI API lỗi HTTP {exc.code}: Kiểm tra lại OPENAI_API_KEY.",
+            }
+        except (urllib.error.URLError, OSError, TimeoutError) as exc:
+            return {
+                "ok": False,
+                "target": tgt,
+                "message": f"Không thể kết nối OpenAI API ({url}): {exc}",
+            }
+
     if tgt == "llm":
-        url = _val("LLM_BASE_URL")
-        key = _val("LLM_API_KEY")
+        url = _val("LLM_BASE_URL") or _val("OPENAI_BASE_URL")
+        key = _val("LLM_API_KEY") or _val("OPENAI_API_KEY")
         if not _is_valid_http_url(url):
             return {"ok": False, "target": tgt, "message": f"LLM_BASE_URL không hợp lệ: {url}"}
         if not key:
-            return {"ok": False, "target": tgt, "message": "Chưa cấu hình LLM_API_KEY."}
+            return {"ok": False, "target": tgt, "message": "Chưa cấu hình LLM_API_KEY hoặc OPENAI_API_KEY."}
         return {"ok": True, "target": tgt, "message": f"Cấu hình LLM hợp lệ ({url})."}
 
     if tgt in ("cloud", "kling", "wan"):

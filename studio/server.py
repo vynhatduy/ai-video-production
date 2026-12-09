@@ -45,8 +45,9 @@ RENDER_CHECKPOINT_PATH = REPO / "pipeline" / "render_checkpoint.py"
 COST_ESTIMATOR_PATH = REPO / "pipeline" / "cost_estimator.py"
 DELIVERY_PACKAGER_PATH = REPO / "pipeline" / "delivery_packager.py"
 
-SUPPORTED_ENGINES = ("local_comfyui", "cloud_kling", "cloud_wan")
+SUPPORTED_ENGINES = ("local_comfyui", "cloud_openai", "cloud_kling", "cloud_wan")
 CLOUD_ENGINES = {
+    "cloud_openai": ("openai_sora", "OPENAI_API_KEY"),
     "cloud_kling": ("kling", "KLING_API_KEY"),
     "cloud_wan": ("wan", "WAN_API_KEY"),
 }
