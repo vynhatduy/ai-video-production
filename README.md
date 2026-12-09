@@ -32,6 +32,10 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   ```
   Truy cập `http://localhost:8080/` trên trình duyệt sau khi container khởi động.
 
+## v4.6.2 — Interactive Style Advisor & Dual-Mode Asset Engine (`svg_code` vs `direct_png`) (2026-12-09)
+- **Interactive Style Advisor (`#asset-style-advisor`, `POST /api/assets/draft/recommend-mode`)**: Phân tích mô tả (tiếng Việt & tiếng Anh) để tư vấn chọn **🎨 Code SVG (~$0.002/lượt, tiết kiệm ~95%)** hoặc **📸 PNG Trực tiếp (AI Image)** kèm bảng chi phí, lợi ích và độ phù hợp.
+- **SVG Code Engine & Local RGBA Rasterizer (`generation-adapter/asset_generator.py`, `studio/server.py`)**: Sinh & chỉnh sửa mã `<svg>` sạch qua `/v1/chat/completions` (`OPENAI_SVG_MODEL`, mặc định `gpt-4o-mini`), dựng ra PNG `RGBA` tại local (`cairosvg` → `resvg_py` → `rsvg-convert` → Pillow fallback) + đồng bộ `<canvas>` trình duyệt qua `POST /api/assets/draft/sync-png`, hỗ trợ nâng cấp 1 chạm từ nháp SVG sang `direct_png`.
+
 ## v4.6.1 — Prompt-First Asset Draft Studio & Frame Staging Studio (2026-12-09)
 - **Prompt-First AI Asset Generator & Draft/Refine/Commit (`generation-adapter/asset_generator.py`, `studio/server.py`)**: Tạo nháp nhân vật/nền/đạo cụ chỉ với 1 ô Prompt (hỗ trợ nền trong suốt `RGBA` + tự tách nền), sửa tiếp nhiều vòng (`v1 → v2 → ...`) qua `/images/edits` (fallback `/images/generations`) rồi mới chốt lưu vào `AssetRegistry`.
 - **Frame Staging Studio (`generation-adapter/frame_compositor.py`, `pipeline/render_executor.py`)**: Gán nền, nhân vật, đạo cụ vào từng Shot (`x_norm`, `y_norm`, `scale`, `flip_x`, `z_order`), ghép ảnh tham chiếu `1280x720` bảo toàn kênh Alpha và bơm kèm mô tả bố cục không gian vào pipeline render.

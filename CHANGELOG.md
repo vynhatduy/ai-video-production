@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### v4.6.2 — Interactive Style Advisor & Dual-Mode Asset Engine (`svg_code` vs `direct_png`) (2026-12-09, VERSION 4.6.2)
+
+#### Added & Changed
+- **Style Advisor & SVG Code Engine (`generation-adapter/asset_generator.py`, `studio/config_manager.py`)**:
+  - Bổ sung `recommend_render_mode(prompt, asset_type)` phân tích từ khóa tiếng Việt & tiếng Anh (`tả thực`/`cinematic`/`3d` → `direct_png`, `hoạt hình`/`2d`/`vector`/`anime` hoặc trung tính → `svg_code`), trả về `recommended_mode`, `reason` và bảng so sánh chi phí/lợi ích/hạn chế.
+  - Bổ sung `generate_svg_code()` và `refine_svg_code()` gọi `/v1/chat/completions` (`OPENAI_SVG_MODEL` fallback `LLM_MODEL` mặc định `gpt-4o-mini`), kèm `sanitize_svg_code()` loại bỏ markdown fence, `<script>`, `<foreignObject>`, `on*=`, `javascript:`.
+  - Bổ sung `rasterize_svg_to_png()` dựng SVG → PNG `RGBA` tại local theo chuỗi 4 tầng (`cairosvg` → `resvg_py` → `rsvg-convert` → Pillow pure-Python fallback) và luôn lưu file `.svg` gốc cạnh `.png`.
+- **Dual-Mode Draft API (`studio/server.py`, `generation-adapter/asset_registry.py`)**:
+  - Bổ sung `POST /api/assets/draft/recommend-mode` và `POST /api/assets/draft/sync-png` (đồng bộ PNG `RGBA` sắc nét từ `<canvas>` trình duyệt).
+  - Mở rộng `draft/generate`, `draft/refine` (hỗ trợ nâng cấp bản nháp SVG sang `direct_png`), `draft/commit` (lưu cả `.png` & `.svg`, ghi `render_mode` vào `AssetRegistry`), và `GET /api/assets/draft/file/*.svg` / `/api/assets/file/*.svg` (`image/svg+xml; charset=utf-8`).
+- **Interactive Style Advisor UI (`studio/static/index.html`)**:
+  - Khi bấm **✨ Tạo nháp bằng AI**, hiển thị panel `#asset-style-advisor` so sánh 2 thẻ (`🎨 Code SVG` ~$0.002/lượt vs `📸 PNG Trực tiếp` ~$0.04–$0.19/lượt) kèm badge `✨ Khuyên dùng cho mô tả này`.
+  - Hỗ trợ preview SVG sắc nét, đồng bộ ngầm PNG `RGBA` qua `<canvas>`, và nút **📸 Nâng cấp lên PNG tả thực**.
+
 ### v4.6.1 — Prompt-First Asset Draft Studio (Generate → Refine → Commit) & Transparent Cutout Support (2026-12-09, VERSION 4.6.1)
 
 #### Added & Changed

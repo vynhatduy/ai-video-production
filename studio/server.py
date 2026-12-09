@@ -1136,6 +1136,9 @@ class StudioSession:
                 "strength_clip": float(payload.get("strength_clip") if payload.get("strength_clip") is not None else existing.get("strength_clip", 0.85)),
                 "reference_image_path": ref_image_path,
             }
+            rm = str(payload.get("render_mode") or existing.get("render_mode") or "").strip()
+            if rm:
+                update_data["render_mode"] = rm
             saved = registry.upsert_asset(asset_id, update_data)
 
             # Sync reference_image_path & trigger_word into global_locks if asset_id is in the scene
@@ -1319,13 +1322,26 @@ class StudioSession:
             raise ValueError("Image size exceeds 8MB limit")
         return img_bytes, ext
 
+    def draft_recommend_mode(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        prompt = str(payload.get("prompt") or "").strip()
+        asset_type = str(payload.get("asset_type") or "character").strip()
+        if asset_type not in ("character", "prop", "environment"):
+            raise ValueError("asset_type must be 'character', 'prop', or 'environment'")
+        ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
+        return ag_mod.recommend_render_mode(prompt, asset_type)
+
     def draft_generate_asset(self, payload: dict, env_path: Path | None = None) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("Expected JSON object")
         asset_type = str(payload.get("asset_type") or "character").strip()
         prompt = str(payload.get("prompt") or "").strip()
+        render_mode = str(payload.get("render_mode") or "direct_png").strip()
         if asset_type not in ("character", "prop", "environment"):
             raise ValueError("asset_type must be 'character', 'prop', or 'environment'")
+        if render_mode not in ("svg_code", "direct_png"):
+            raise ValueError("render_mode must be 'svg_code' or 'direct_png'")
         if not prompt:
             raise ValueError("prompt khong duoc de trong")
 
@@ -1346,41 +1362,79 @@ class StudioSession:
         fname = f"{draft_id}_v1.png"
         out_path = (self.drafts_dir / fname).resolve()
 
-        gen = ag_mod.generate_asset_image(
-            asset_type=asset_type,
-            prompt=prompt,
-            output_path=out_path,
-            transparent_background=transparent_bg,
-            dotenv_path=env_path,
-        )
+        svg_fname = ""
+        svg_path_str = ""
+        svg_url = ""
+        if render_mode == "svg_code":
+            svg_res = ag_mod.generate_svg_code(
+                prompt=prompt,
+                asset_type=asset_type,
+                transparent_background=transparent_bg,
+                dotenv_path=env_path,
+            )
+            rast = ag_mod.rasterize_svg_to_png(
+                svg_res["svg_code"],
+                out_path,
+                width=svg_res["width"],
+                height=svg_res["height"],
+            )
+            svg_fname = f"{draft_id}_v1.svg"
+            svg_path_str = rast["svg_path"]
+            svg_url = f"/api/assets/draft/file/{svg_fname}"
+            has_alpha = bool(rast["has_transparency"])
+        else:
+            gen = ag_mod.generate_asset_image(
+                asset_type=asset_type,
+                prompt=prompt,
+                output_path=out_path,
+                transparent_background=transparent_bg,
+                dotenv_path=env_path,
+            )
+            has_alpha = bool(gen["has_transparency"])
+
         entry = {
             "version": 1,
+            "render_mode": render_mode,
             "filename": fname,
             "path": str(out_path),
             "preview_url": f"/api/assets/draft/file/{fname}",
-            "has_transparency": bool(gen["has_transparency"]),
+            "svg_filename": svg_fname,
+            "svg_path": svg_path_str,
+            "svg_url": svg_url,
+            "has_transparency": has_alpha,
             "prompt": prompt,
         }
         with self._lock:
             self.asset_drafts[draft_id] = {
                 "draft_id": draft_id,
                 "asset_type": asset_type,
+                "render_mode": render_mode,
                 "original_prompt": prompt,
                 "transparent_background": transparent_bg,
                 "suggested_metadata": suggested,
                 "history": [entry],
             }
-        return {
+        hist_item = {
+            "version": 1,
+            "render_mode": render_mode,
+            "preview_url": entry["preview_url"],
+            "has_transparency": has_alpha,
+        }
+        if svg_url:
+            hist_item["svg_url"] = svg_url
+        resp = {
             "draft_id": draft_id,
             "asset_type": asset_type,
+            "render_mode": render_mode,
             "version": 1,
             "preview_url": entry["preview_url"],
-            "has_transparency": entry["has_transparency"],
+            "has_transparency": has_alpha,
             "suggested_metadata": suggested,
-            "history": [
-                {"version": 1, "preview_url": entry["preview_url"], "has_transparency": entry["has_transparency"]}
-            ],
+            "history": [hist_item],
         }
+        if svg_url:
+            resp["svg_url"] = svg_url
+        return resp
 
     def draft_upload_asset(self, payload: dict) -> dict:
         if not isinstance(payload, dict):
@@ -1455,10 +1509,11 @@ class StudioSession:
             raise ValueError("Expected JSON object")
         draft_id = str(payload.get("draft_id") or "").strip()
         edit_prompt = str(payload.get("edit_prompt") or payload.get("prompt") or "").strip()
+        req_mode = str(payload.get("render_mode") or "").strip()
+        if req_mode and req_mode not in ("svg_code", "direct_png"):
+            raise ValueError("render_mode must be 'svg_code' or 'direct_png'")
         if not draft_id:
             raise ValueError("draft_id khong duoc de trong")
-        if not edit_prompt:
-            raise ValueError("edit_prompt khong duoc de trong")
 
         with self._lock:
             draft = self.asset_drafts.get(draft_id)
@@ -1473,49 +1528,146 @@ class StudioSession:
             next_ver = max(h["version"] for h in history) + 1
             asset_type = draft["asset_type"]
             orig_prompt = draft["original_prompt"]
+            base_mode = base_entry.get("render_mode") or draft.get("render_mode") or "direct_png"
+            target_mode = req_mode or base_mode
             trans_bg = payload.get("transparent_background")
             if trans_bg is None:
                 trans_bg = draft["transparent_background"]
             else:
                 trans_bg = bool(trans_bg)
 
+        if not edit_prompt:
+            if req_mode == "direct_png" and base_mode == "svg_code":
+                edit_prompt = orig_prompt or "photorealistic upgrade"
+            else:
+                raise ValueError("edit_prompt khong duoc de trong")
+
         ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
         fname = f"{draft_id}_v{next_ver}.png"
         out_path = (self.drafts_dir / fname).resolve()
-        ref_res = ag_mod.refine_asset_image(
-            base_image_path=base_entry["path"],
-            edit_instruction=edit_prompt,
-            asset_type=asset_type,
-            output_path=out_path,
-            transparent_background=trans_bg,
-            original_prompt=orig_prompt,
-            dotenv_path=env_path,
-        )
+        svg_fname = ""
+        svg_path_str = ""
+        svg_url = ""
+        mode_label = "edits"
+
+        if target_mode == "svg_code":
+            base_svg_file = Path(base_entry.get("svg_path") or Path(base_entry["path"]).with_suffix(".svg"))
+            if not base_svg_file.is_file():
+                raise FileNotFoundError(f"Khong tim thay file SVG nhap goc: {base_svg_file}")
+            base_svg_code = base_svg_file.read_text(encoding="utf-8")
+            svg_res = ag_mod.refine_svg_code(
+                base_svg_code=base_svg_code,
+                edit_instruction=edit_prompt,
+                asset_type=asset_type,
+                transparent_background=trans_bg,
+                dotenv_path=env_path,
+            )
+            rast = ag_mod.rasterize_svg_to_png(
+                svg_res["svg_code"],
+                out_path,
+                width=svg_res["width"],
+                height=svg_res["height"],
+            )
+            svg_fname = f"{draft_id}_v{next_ver}.svg"
+            svg_path_str = rast["svg_path"]
+            svg_url = f"/api/assets/draft/file/{svg_fname}"
+            has_alpha = bool(rast["has_transparency"])
+            mode_label = "svg_refine"
+        else:
+            ref_res = ag_mod.refine_asset_image(
+                base_image_path=base_entry["path"],
+                edit_instruction=edit_prompt,
+                asset_type=asset_type,
+                output_path=out_path,
+                transparent_background=trans_bg,
+                original_prompt=orig_prompt,
+                dotenv_path=env_path,
+            )
+            has_alpha = bool(ref_res["has_transparency"])
+            mode_label = ref_res.get("mode", "edits")
+
         new_entry = {
             "version": next_ver,
+            "render_mode": target_mode,
             "filename": fname,
             "path": str(out_path),
             "preview_url": f"/api/assets/draft/file/{fname}",
-            "has_transparency": bool(ref_res["has_transparency"]),
+            "svg_filename": svg_fname,
+            "svg_path": svg_path_str,
+            "svg_url": svg_url,
+            "has_transparency": has_alpha,
             "prompt": edit_prompt,
         }
         with self._lock:
             draft = self.asset_drafts[draft_id]
+            draft["render_mode"] = target_mode
             draft["history"].append(new_entry)
             draft["original_prompt"] = f"{draft['original_prompt']}, {edit_prompt}".strip(" ,")
-            hist_view = [
-                {"version": h["version"], "preview_url": h["preview_url"], "has_transparency": h["has_transparency"]}
-                for h in draft["history"]
-            ]
-        return {
+            hist_view = []
+            for h in draft["history"]:
+                item = {
+                    "version": h["version"],
+                    "render_mode": h.get("render_mode", target_mode),
+                    "preview_url": h["preview_url"],
+                    "has_transparency": h["has_transparency"],
+                }
+                if h.get("svg_url"):
+                    item["svg_url"] = h["svg_url"]
+                hist_view.append(item)
+
+        resp = {
             "draft_id": draft_id,
             "asset_type": asset_type,
+            "render_mode": target_mode,
             "version": next_ver,
             "preview_url": new_entry["preview_url"],
             "has_transparency": new_entry["has_transparency"],
             "suggested_metadata": draft["suggested_metadata"],
             "history": hist_view,
-            "mode": ref_res.get("mode", "edits"),
+            "mode": mode_label,
+        }
+        if svg_url:
+            resp["svg_url"] = svg_url
+        return resp
+
+    def draft_sync_png(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        draft_id = str(payload.get("draft_id") or "").strip()
+        if not draft_id:
+            raise ValueError("draft_id khong duoc de trong")
+        img_bytes, _ = self._decode_base64_image(
+            payload.get("image_base64") or "",
+            payload.get("image_filename") or "sync.png",
+        )
+        with self._lock:
+            draft = self.asset_drafts.get(draft_id)
+            if not draft:
+                raise KeyError(f"Draft not found: {draft_id}")
+            history = draft["history"]
+            ver = payload.get("version")
+            entry = next((h for h in history if h["version"] == int(ver)), history[-1]) if ver is not None else history[-1]
+            asset_type = draft["asset_type"]
+            out_path = Path(entry["path"]).resolve()
+
+        from PIL import Image, ImageOps
+        import io as _io
+        with Image.open(_io.BytesIO(img_bytes)) as im:
+            rgba = im.convert("RGBA")
+            if asset_type == "environment" and rgba.size != (1280, 720):
+                rgba = ImageOps.fit(rgba, (1280, 720), method=Image.Resampling.LANCZOS)
+            rgba.save(out_path, format="PNG")
+
+        ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
+        has_alpha = ag_mod.detect_transparency(out_path)
+        with self._lock:
+            entry["has_transparency"] = has_alpha
+        return {
+            "status": "synced",
+            "draft_id": draft_id,
+            "version": entry["version"],
+            "preview_url": entry["preview_url"],
+            "has_transparency": has_alpha,
         }
 
     def draft_commit_asset(self, payload: dict) -> dict:
@@ -1534,6 +1686,7 @@ class StudioSession:
             chosen = next((h for h in history if h["version"] == int(ver)), history[-1]) if ver is not None else history[-1]
             suggested = draft["suggested_metadata"]
             asset_type = draft["asset_type"]
+            render_mode = chosen.get("render_mode") or draft.get("render_mode") or "direct_png"
 
         asset_id = str(payload.get("asset_id") or suggested["asset_id"]).strip()
         if not asset_id or not ASSET_ID_RE.match(asset_id):
@@ -1542,6 +1695,12 @@ class StudioSession:
         self.assets_dir.mkdir(parents=True, exist_ok=True)
         final_path = (self.assets_dir / f"{asset_id}.png").resolve()
         shutil.copyfile(chosen["path"], final_path)
+
+        svg_src = Path(chosen.get("svg_path") or "")
+        if render_mode == "svg_code" and svg_src.is_file():
+            final_svg = (self.assets_dir / f"{asset_id}.svg").resolve()
+            shutil.copyfile(svg_src, final_svg)
+
         try:
             rel_path = str(final_path.relative_to(REPO))
         except ValueError:
@@ -1550,6 +1709,7 @@ class StudioSession:
         saved_res = self.upsert_asset({
             "asset_id": asset_id,
             "asset_type": asset_type,
+            "render_mode": render_mode,
             "display_name": str(payload.get("display_name") or suggested.get("display_name") or asset_id).strip(),
             "description": str(payload.get("description") if payload.get("description") is not None else suggested.get("description", "")).strip(),
             "lighting_hint": str(payload.get("lighting_hint") if payload.get("lighting_hint") is not None else suggested.get("lighting_hint", "")).strip(),
@@ -1574,12 +1734,16 @@ class StudioSession:
             draft = self.asset_drafts.pop(did, None)
         if draft:
             for h in draft.get("history") or []:
-                p = Path(h.get("path", ""))
-                if p.is_file():
-                    p.unlink(missing_ok=True)
+                for k in ("path", "svg_path"):
+                    raw_p = h.get(k, "")
+                    if raw_p:
+                        p = Path(raw_p)
+                        if p.is_file():
+                            p.unlink(missing_ok=True)
         elif self.drafts_dir.is_dir():
-            for p in self.drafts_dir.glob(f"{did}_v*.png"):
-                p.unlink(missing_ok=True)
+            for pat in (f"{did}_v*.png", f"{did}_v*.svg"):
+                for p in self.drafts_dir.glob(pat):
+                    p.unlink(missing_ok=True)
         return {"status": "discarded", "draft_id": did}
 
     def stage_shot(self, shot_id: str, payload: dict) -> dict:
@@ -1698,8 +1862,9 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Staged file not found"})
                     return
                 data = target.read_bytes()
+                ctype = "image/svg+xml; charset=utf-8" if target.suffix.lower() == ".svg" else "image/png"
                 self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
@@ -1726,8 +1891,9 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Draft file not found"})
                     return
                 data = target.read_bytes()
+                ctype = "image/svg+xml; charset=utf-8" if target.suffix.lower() == ".svg" else "image/png"
                 self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
@@ -1754,6 +1920,8 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Asset file not found"})
                     return
                 ctype, _ = mimetypes.guess_type(str(target))
+                if target.suffix.lower() == ".svg":
+                    ctype = "image/svg+xml; charset=utf-8"
                 data = target.read_bytes()
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", ctype or "application/octet-stream")
@@ -1945,6 +2113,28 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                 try:
                     res = session.upsert_asset(body)
                     self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/recommend-mode":
+                try:
+                    res = session.draft_recommend_mode(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/sync-png":
+                try:
+                    res = session.draft_sync_png(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 except Exception as exc:  # noqa: BLE001
@@ -2212,6 +2402,28 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                 try:
                     res = session.upsert_asset(body)
                     self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/recommend-mode":
+                try:
+                    res = session.draft_recommend_mode(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/sync-png":
+                try:
+                    res = session.draft_sync_png(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 except Exception as exc:  # noqa: BLE001

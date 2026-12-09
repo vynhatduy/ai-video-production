@@ -120,6 +120,14 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 .asset-type-pill{font-size:11.5px;padding:6px 4px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;text-align:center}
 .asset-type-pill.active{border-color:var(--acc);background:#172554;color:#fff;font-weight:700}
 .draft-box{border:1px solid #38bdf8;border-radius:8px;background:#0f172a;padding:10px;display:none;flex-direction:column;gap:8px}
+.style-advisor-panel{border:1px solid #a855f7;border-radius:8px;background:#0f172a;padding:10px;display:none;flex-direction:column;gap:8px}
+.style-mode-grid{display:grid;grid-template-columns:1fr;gap:8px}
+.style-mode-card{border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:8px;display:flex;flex-direction:column;gap:5px}
+.style-mode-card.recommended{border-color:#22c55e;background:#052e16}
+.style-rec-badge{display:none;font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:4px;background:#16a34a;color:#fff;align-self:flex-start}
+.style-mode-card.recommended .style-rec-badge{display:inline-block}
+.style-cost-badge{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:4px;background:#1e293b;color:#fbbf24}
+.style-mode-list{margin:0;padding-left:15px;font-size:11px;color:var(--mut);line-height:1.4}
 .draft-preview-stage{width:100%;max-height:220px;border-radius:6px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
 .draft-preview-stage img{max-width:100%;max-height:216px;object-fit:contain;display:block}
 .draft-history-strip{display:flex;gap:6px;overflow-x:auto;padding:2px 0}
@@ -474,6 +482,41 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
                 <input type="file" id="asset-file-input" accept="image/png,image/jpeg,image/webp" style="display:none">
               </div>
 
+              <!-- Hộp thoại Tư vấn Phong cách Tạo (Style Advisor) -->
+              <div class="style-advisor-panel" id="asset-style-advisor">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <strong style="font-size:12px;color:#e9d5ff">🧭 Chọn phong cách tạo tài sản</strong>
+                  <button type="button" id="btn-close-style-advisor" style="font-size:11px;padding:2px 6px">✕</button>
+                </div>
+                <div id="style-advisor-reason" style="font-size:11px;color:#cbd5e1;line-height:1.4"></div>
+                <div class="style-mode-grid">
+                  <div class="style-mode-card" id="style-card-svg">
+                    <span class="style-rec-badge" id="style-rec-badge-svg">✨ Khuyên dùng cho mô tả này</span>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">
+                      <strong style="font-size:11.5px;color:#fff">🎨 Code SVG (Dựng PNG tại máy)</strong>
+                      <span class="style-cost-badge">~$0.002/lượt (Tiết kiệm ~95%)</span>
+                    </div>
+                    <ul class="style-mode-list">
+                      <li><strong>Lợi ích:</strong> Không nền 100%, sửa nhiều vòng không lệch dáng, sắc nét mọi kích thước</li>
+                      <li><strong>Phù hợp với:</strong> Hoạt hình 2D, vector, anime/minh họa, dựng nháp storyboard</li>
+                    </ul>
+                    <button type="button" class="primary" id="btn-choose-svg-mode" style="font-size:11.5px">🎨 Tạo bằng SVG</button>
+                  </div>
+                  <div class="style-mode-card" id="style-card-png">
+                    <span class="style-rec-badge" id="style-rec-badge-png">✨ Khuyên dùng cho mô tả này</span>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">
+                      <strong style="font-size:11.5px;color:#fff">📸 PNG Trực tiếp (AI Image)</strong>
+                      <span class="style-cost-badge">~$0.04–$0.19/lượt</span>
+                    </div>
+                    <ul class="style-mode-list">
+                      <li><strong>Lợi ích:</strong> Ánh sáng điện ảnh, da/vải chân thực, chiều sâu 3D</li>
+                      <li><strong>Phù hợp với:</strong> Video tả thực, người thật, quảng cáo sản phẩm thật</li>
+                    </ul>
+                    <button type="button" id="btn-choose-png-mode" style="font-size:11.5px">📸 Tạo PNG trực tiếp</button>
+                  </div>
+                </div>
+              </div>
+
               <details id="asset-advanced-fields">
                 <summary style="font-size:11.5px;color:var(--mut);cursor:pointer;user-select:none">⚙️ Tùy chọn nâng cao (ID, Trigger, LoRA)</summary>
                 <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
@@ -533,17 +576,21 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 
             <!-- Khung Duyệt & Sửa Nháp (Draft -> Refine -> Commit) -->
             <div class="draft-box" id="draft-workspace">
-              <div style="display:flex;justify-content:space-between;align-items:center">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">
                 <strong style="font-size:12px;color:#38bdf8">🧪 Duyệt &amp; Sửa Nháp (<span id="draft-version-label">v1</span>)</strong>
-                <span id="draft-alpha-badge" class="asset-badge" style="display:none;background:#064e3b;color:#6ee7b7">✨ Không nền (PNG Alpha)</span>
+                <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+                  <span id="draft-svg-badge" class="asset-badge" style="display:none;background:#312e81;color:#c7d2fe">🎨 SVG Vector (Tiết kiệm)</span>
+                  <span id="draft-alpha-badge" class="asset-badge" style="display:none;background:#064e3b;color:#6ee7b7">✨ Không nền (PNG Alpha)</span>
+                </div>
               </div>
               <div class="draft-preview-stage checker-bg">
                 <img id="draft-preview-img" alt="Draft Preview">
               </div>
               <div class="draft-history-strip" id="draft-history-strip"></div>
-              <div style="display:flex;gap:6px">
-                <input type="text" id="draft-refine-input" placeholder="✏️ Sửa tiếp (VD: đổi áo sang màu xanh, thêm kính râm...)" style="flex:1;font-size:12px">
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <input type="text" id="draft-refine-input" placeholder="✏️ Sửa tiếp (VD: đổi áo sang màu xanh, thêm kính râm...)" style="flex:1;min-width:140px;font-size:12px">
                 <button type="button" id="btn-draft-refine" style="font-size:11.5px;white-space:nowrap">🔄 Sửa ảnh này</button>
+                <button type="button" id="btn-draft-upgrade-png" style="display:none;font-size:11.5px;white-space:nowrap">📸 Nâng cấp lên PNG tả thực</button>
               </div>
               <div style="display:grid;grid-template-columns:1fr auto;gap:6px">
                 <button type="button" class="primary" id="btn-draft-commit" style="font-size:12px">✅ Chốt &amp; Lưu vào thư viện</button>
@@ -2026,11 +2073,19 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
   var draftWorkspaceEl = $("draft-workspace");
   var draftPreviewImg = $("draft-preview-img");
   var draftAlphaBadge = $("draft-alpha-badge");
+  var draftSvgBadge = $("draft-svg-badge");
   var draftVersionLabel = $("draft-version-label");
   var draftHistoryStrip = $("draft-history-strip");
   var draftRefineInput = $("draft-refine-input");
+  var btnDraftUpgradePng = $("btn-draft-upgrade-png");
+  var styleAdvisorEl = $("asset-style-advisor");
+  var styleAdvisorReasonEl = $("style-advisor-reason");
+  var styleCardSvg = $("style-card-svg");
+  var styleCardPng = $("style-card-png");
   var activeDraft = null;
   var activeDraftVersion = 1;
+  var _pendingGenPrompt = "";
+  var _syncedSvgVersions = {};
 
   var _promptPlaceholders = {
     character: "Mô tả nhân vật (VD: Cô gái trẻ mặc áo blazer be, tóc buộc nửa, ánh sáng studio...)",
@@ -2051,6 +2106,46 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     });
   });
 
+  function syncSvgDraftToPng(draftId, version, svgUrl, assetType) {
+    var key = draftId + "_v" + version;
+    if (_syncedSvgVersions[key]) return;
+    _syncedSvgVersions[key] = true;
+    var w = assetType === "environment" ? 1280 : 1024;
+    var h = assetType === "environment" ? 720 : 1024;
+    fetch(svgUrl + "?t=" + Date.now()).then(function (r) {
+      if (!r.ok) throw new Error("SVG fetch failed");
+      return r.text();
+    }).then(function (svgText) {
+      var blob = new Blob([svgText], {type: "image/svg+xml;charset=utf-8"});
+      var blobUrl = URL.createObjectURL(blob);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext("2d");
+          ctx.clearRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          var pngB64 = canvas.toDataURL("image/png");
+          fetch("/api/assets/draft/sync-png", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              draft_id: draftId,
+              version: version,
+              image_base64: pngB64
+            })
+          }).catch(function () {});
+        } finally {
+          URL.revokeObjectURL(blobUrl);
+        }
+      };
+      img.onerror = function () { URL.revokeObjectURL(blobUrl); };
+      img.src = blobUrl;
+    }).catch(function () {});
+  }
+
   function renderDraftWorkspace(draftData) {
     activeDraft = draftData;
     if (!draftData) {
@@ -2062,7 +2157,15 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     activeDraftVersion = draftData.version || (hist.length ? hist[hist.length - 1].version : 1);
     var cur = hist.find(function (h) { return h.version === activeDraftVersion; }) || hist[hist.length - 1];
     draftVersionLabel.textContent = "v" + activeDraftVersion;
-    if (cur && cur.preview_url) {
+    var curMode = (cur && cur.render_mode) || draftData.render_mode || "direct_png";
+    var isSvg = curMode === "svg_code";
+    draftSvgBadge.style.display = isSvg ? "inline-block" : "none";
+    btnDraftUpgradePng.style.display = isSvg ? "inline-block" : "none";
+
+    if (cur && cur.svg_url && isSvg) {
+      draftPreviewImg.src = cur.svg_url + "?t=" + Date.now();
+      syncSvgDraftToPng(draftData.draft_id, activeDraftVersion, cur.svg_url, draftData.asset_type);
+    } else if (cur && cur.preview_url) {
       draftPreviewImg.src = cur.preview_url + "?t=" + Date.now();
     }
     var hasAlpha = cur ? !!cur.has_transparency : !!draftData.has_transparency;
@@ -2079,7 +2182,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       hist.forEach(function (h) {
         var th = document.createElement("img");
         th.className = "draft-thumb checker-bg" + (h.version === activeDraftVersion ? " active" : "");
-        th.src = h.preview_url + "?t=" + Date.now();
+        th.src = (h.svg_url || h.preview_url) + "?t=" + Date.now();
         th.title = "Phiên bản v" + h.version;
         th.addEventListener("click", function () {
           activeDraftVersion = h.version;
@@ -2290,23 +2393,55 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     await loadAssets();
   });
 
-  $("btn-ai-gen-asset").addEventListener("click", async function () {
-    var promptTxt = assetPromptInput.value.trim() || assetDescInput.value.trim() || assetTriggerInput.value.trim();
+  function _clientFallbackRecommend(promptTxt) {
+    var low = String(promptTxt || "").toLowerCase();
+    var pngKws = ["tả thực", "chân thực", "photorealistic", "điện ảnh", "cinematic", "người thật", "3d", "ảnh chụp", "studio photo", "macro"];
+    var svgKws = ["hoạt hình", "2d", "vector", "svg", "anime", "cartoon", "chibi", "minh họa", "flat", "phác thảo", "storyboard", "icon"];
+    var pngHits = pngKws.filter(function (k) { return low.indexOf(k) !== -1; }).length;
+    var svgHits = svgKws.filter(function (k) { return low.indexOf(k) !== -1; }).length;
+    if (pngHits > svgHits) {
+      return {
+        recommended_mode: "direct_png",
+        reason: "Mô tả có yếu tố tả thực — nên dùng PNG trực tiếp để đạt ánh sáng và chất liệu điện ảnh tốt nhất."
+      };
+    }
+    return {
+      recommended_mode: "svg_code",
+      reason: "Gợi ý dựng nháp bằng Code SVG để tiết kiệm ~95% chi phí, không nền 100% và dễ sửa nhiều vòng."
+    };
+  }
+
+  function showStyleAdvisor(rec) {
+    var mode = (rec && rec.recommended_mode) || "svg_code";
+    styleAdvisorReasonEl.textContent = (rec && rec.reason) || "";
+    styleCardSvg.classList.toggle("recommended", mode === "svg_code");
+    styleCardPng.classList.toggle("recommended", mode === "direct_png");
+    styleAdvisorEl.style.display = "flex";
+  }
+
+  async function executeDraftGenerate(renderMode) {
+    var promptTxt = _pendingGenPrompt || assetPromptInput.value.trim() || assetDescInput.value.trim() || assetTriggerInput.value.trim();
     if (!promptTxt) {
       showToast("Vui lòng nhập mô tả (Prompt) để AI tạo nháp", "err");
       return;
     }
+    styleAdvisorEl.style.display = "none";
     var btn = $("btn-ai-gen-asset");
+    var btnSvg = $("btn-choose-svg-mode");
+    var btnPng = $("btn-choose-png-mode");
     btn.disabled = true;
+    btnSvg.disabled = true;
+    btnPng.disabled = true;
     var oldTxt = btn.textContent;
-    btn.textContent = "⏳ Đang tạo nháp...";
+    btn.textContent = renderMode === "svg_code" ? "⏳ Đang viết SVG..." : "⏳ Đang tạo ảnh PNG...";
     try {
       var res = await fetch("/api/assets/draft/generate", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
           asset_type: assetTypeSel.value,
-          prompt: promptTxt
+          prompt: promptTxt,
+          render_mode: renderMode
         })
       });
       var d = await res.json().catch(function () { return {}; });
@@ -2319,7 +2454,79 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       assetTriggerInput.value = (d.suggested_metadata && d.suggested_metadata.trigger_word) || "";
       assetDescInput.value = (d.suggested_metadata && d.suggested_metadata.description) || promptTxt;
       renderDraftWorkspace(d);
-      showToast("Đã tạo bản nháp v1! Bạn có thể sửa tiếp hoặc Chốt lưu.", "ok");
+      showToast(
+        renderMode === "svg_code"
+          ? "Đã tạo nháp SVG v1 (tiết kiệm)! Bạn có thể sửa tiếp hoặc Chốt lưu."
+          : "Đã tạo bản nháp PNG v1! Bạn có thể sửa tiếp hoặc Chốt lưu.",
+        "ok"
+      );
+    } finally {
+      btn.disabled = false;
+      btnSvg.disabled = false;
+      btnPng.disabled = false;
+      btn.textContent = oldTxt;
+    }
+  }
+
+  $("btn-ai-gen-asset").addEventListener("click", async function () {
+    var promptTxt = assetPromptInput.value.trim() || assetDescInput.value.trim() || assetTriggerInput.value.trim();
+    if (!promptTxt) {
+      showToast("Vui lòng nhập mô tả (Prompt) để AI tạo nháp", "err");
+      return;
+    }
+    _pendingGenPrompt = promptTxt;
+    var rec = _clientFallbackRecommend(promptTxt);
+    try {
+      var res = await fetch("/api/assets/draft/recommend-mode", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          prompt: promptTxt,
+          asset_type: assetTypeSel.value
+        })
+      });
+      if (res.ok) {
+        rec = await res.json();
+      }
+    } catch (_e) {}
+    showStyleAdvisor(rec);
+  });
+
+  $("btn-close-style-advisor").addEventListener("click", function () {
+    styleAdvisorEl.style.display = "none";
+  });
+  $("btn-choose-svg-mode").addEventListener("click", function () {
+    executeDraftGenerate("svg_code");
+  });
+  $("btn-choose-png-mode").addEventListener("click", function () {
+    executeDraftGenerate("direct_png");
+  });
+
+  $("btn-draft-upgrade-png").addEventListener("click", async function () {
+    if (!activeDraft || !activeDraft.draft_id) return;
+    var btn = btnDraftUpgradePng;
+    btn.disabled = true;
+    var oldTxt = btn.textContent;
+    btn.textContent = "⏳ Đang nâng cấp PNG...";
+    try {
+      var res = await fetch("/api/assets/draft/refine", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          draft_id: activeDraft.draft_id,
+          base_version: activeDraftVersion,
+          edit_prompt: draftRefineInput.value.trim() || "",
+          render_mode: "direct_png"
+        })
+      });
+      var d = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        showToast("Lỗi nâng cấp PNG: " + (d.error || res.status), "err");
+        return;
+      }
+      draftRefineInput.value = "";
+      renderDraftWorkspace(d);
+      showToast("Đã nâng cấp bản nháp v" + d.version + " sang PNG tả thực!", "ok");
     } finally {
       btn.disabled = false;
       btn.textContent = oldTxt;

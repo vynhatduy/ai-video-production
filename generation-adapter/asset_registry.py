@@ -127,7 +127,7 @@ def _normalize_entry(asset_id: str, entry: dict) -> dict:
             f"asset_registry[{asset_id!r}].lighting_hint phai la chuoi"
         )
 
-    return {
+    norm_out = {
         "asset_id": asset_id.strip(),
         "asset_type": asset_type,
         "display_name": display_name,
@@ -141,6 +141,10 @@ def _normalize_entry(asset_id: str, entry: dict) -> dict:
         "strength_clip": float(strength_clip),
         "trigger_word": trigger_word,
     }
+    render_mode = entry.get("render_mode")
+    if isinstance(render_mode, str) and render_mode.strip():
+        norm_out["render_mode"] = render_mode.strip()
+    return norm_out
 
 
 def validate_asset_registry(registry) -> dict[str, dict]:

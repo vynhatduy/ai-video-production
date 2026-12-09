@@ -56,6 +56,14 @@ SETTINGS_GROUPS: list[dict[str, Any]] = [
                 "default": "gpt-image-1",
                 "placeholder": "gpt-image-1",
             },
+            {
+                "key": "OPENAI_SVG_MODEL",
+                "label": "OpenAI SVG Model (Vector Drafts)",
+                "secret": False,
+                "type": "text",
+                "default": "gpt-4o-mini",
+                "placeholder": "gpt-4o-mini",
+            },
         ],
     },
     {

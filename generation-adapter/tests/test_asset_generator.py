@@ -295,6 +295,147 @@ class TestAssetGenerator(unittest.TestCase):
             self.assertTrue(out_v3.is_file())
             self.assertEqual(res3["mode"], "generations_fallback")
 
+    def test_recommend_render_mode_keywords_and_neutral(self):
+        mod = _load_module()
+
+        res_photo = mod.recommend_render_mode(
+            "Cô gái trẻ mặc áo blazer be, phong cách tả thực điện ảnh, studio photo",
+            "character",
+        )
+        self.assertEqual(res_photo["recommended_mode"], "direct_png")
+        self.assertTrue(res_photo["reason"])
+        self.assertEqual(len(res_photo["options"]), 2)
+        for opt in res_photo["options"]:
+            self.assertIn("mode", opt)
+            self.assertIn("title", opt)
+            self.assertIn("cost_estimate", opt)
+            self.assertTrue(opt.get("benefits"))
+            self.assertTrue(opt.get("best_for"))
+            self.assertIn("limitations", opt)
+
+        res_svg = mod.recommend_render_mode(
+            "Nhân vật hoạt hình 2D phong cách anime chibi dễ thương",
+            "character",
+        )
+        self.assertEqual(res_svg["recommended_mode"], "svg_code")
+        self.assertTrue(res_svg["reason"])
+
+        res_neutral = mod.recommend_render_mode(
+            "Chiếc cốc gốm đặt trên bàn gỗ",
+            "prop",
+        )
+        self.assertEqual(res_neutral["recommended_mode"], "svg_code")
+        self.assertIn("direct_png", res_neutral["reason"].lower() + " " + " ".join(
+            o["mode"] for o in res_neutral["options"]
+        ))
+
+    def test_sanitize_svg_code_strips_fences_and_dangerous_markup(self):
+        mod = _load_module()
+        dirty = (
+            "Here is your SVG:\n```svg\n"
+            '<svg viewBox="0 0 1024 1024" onload="alert(1)">'
+            '<script>alert("xss")</script>'
+            '<foreignObject width="100" height="100"><div>bad</div></foreignObject>'
+            '<a href="javascript:alert(1)"><circle cx="512" cy="512" r="200" fill="#ff0000" onclick="hack()"/></a>'
+            "</svg>\n```"
+        )
+        clean = mod.sanitize_svg_code(dirty)
+        self.assertTrue(clean.startswith("<svg"))
+        self.assertTrue(clean.endswith("</svg>"))
+        self.assertIn('xmlns="http://www.w3.org/2000/svg"', clean)
+        self.assertNotIn("<script", clean.lower())
+        self.assertNotIn("<foreignobject", clean.lower())
+        self.assertNotIn("onload=", clean.lower())
+        self.assertNotIn("onclick=", clean.lower())
+        self.assertNotIn("javascript:", clean.lower())
+        self.assertIn("<circle", clean)
+
+        with self.assertRaises(ValueError):
+            mod.sanitize_svg_code("No svg tag here at all")
+
+    def test_generate_refine_and_rasterize_svg_to_png_rgba(self):
+        mod = _load_module()
+        svg_v1 = (
+            '```svg\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+            '<circle cx="512" cy="400" r="180" fill="#e11d48"/>'
+            '<rect x="360" y="580" width="304" height="320" rx="40" fill="#2563eb"/>'
+            "</svg>\n```"
+        )
+        svg_v2 = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+            '<circle cx="512" cy="400" r="180" fill="#e11d48"/>'
+            '<rect x="360" y="580" width="304" height="320" rx="40" fill="#16a34a"/>'
+            "</svg>"
+        )
+        env_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">'
+            '<rect x="0" y="0" width="1280" height="720" fill="#bae6fd"/>'
+            '<rect x="0" y="500" width="1280" height="220" fill="#78350f"/>'
+            "</svg>"
+        )
+
+        resp_v1 = mock.MagicMock()
+        resp_v1.status_code = 200
+        resp_v1.json.return_value = {"choices": [{"message": {"content": svg_v1}}]}
+
+        resp_v2 = mock.MagicMock()
+        resp_v2.status_code = 200
+        resp_v2.json.return_value = {"choices": [{"message": {"content": svg_v2}}]}
+
+        resp_env = mock.MagicMock()
+        resp_env.status_code = 200
+        resp_env.json.return_value = {"choices": [{"message": {"content": env_svg}}]}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            with mock.patch.dict(
+                os.environ,
+                {"OPENAI_API_KEY": "sk-test-svg", "OPENAI_SVG_MODEL": "gpt-4o-mini"},
+                clear=True,
+            ):
+                with mock.patch.object(mod.requests, "post", side_effect=[resp_v1, resp_v2, resp_env]) as post_mock:
+                    g1 = mod.generate_svg_code(
+                        "Cô gái hoạt hình mặc áo xanh dương",
+                        asset_type="character",
+                        transparent_background=True,
+                    )
+                    self.assertIn("<circle", g1["svg_code"])
+                    self.assertTrue(post_mock.call_args_list[0].args[0].endswith("/chat/completions"))
+                    self.assertEqual(post_mock.call_args_list[0].kwargs["json"]["model"], "gpt-4o-mini")
+
+                    g2 = mod.refine_svg_code(
+                        g1["svg_code"],
+                        "đổi áo sang màu xanh lá",
+                        asset_type="character",
+                        transparent_background=True,
+                    )
+                    self.assertIn("#16a34a", g2["svg_code"])
+                    refine_msgs = str(post_mock.call_args_list[1].kwargs["json"]["messages"])
+                    self.assertIn("#2563eb", refine_msgs)
+
+                    g_env = mod.generate_svg_code(
+                        "Quán cà phê hoạt hình 2D",
+                        asset_type="environment",
+                        transparent_background=False,
+                    )
+
+            char_png = tmp_path / "char_v1.png"
+            r_char = mod.rasterize_svg_to_png(g1["svg_code"], char_png, width=1024, height=1024)
+            self.assertTrue(char_png.is_file())
+            self.assertTrue((tmp_path / "char_v1.svg").is_file())
+            with Image.open(char_png) as im:
+                self.assertEqual(im.mode, "RGBA")
+                self.assertEqual(im.size, (1024, 1024))
+                self.assertEqual(im.getpixel((10, 10))[3], 0)
+            self.assertTrue(r_char["has_transparency"])
+
+            env_png = tmp_path / "env_v1.png"
+            mod.rasterize_svg_to_png(g_env["svg_code"], env_png, width=1280, height=720)
+            self.assertTrue(env_png.is_file())
+            with Image.open(env_png) as im_env:
+                self.assertEqual(im_env.mode, "RGBA")
+                self.assertEqual(im_env.size, (1280, 720))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1715,6 +1715,174 @@ class TestStudioServerAssetGenAndFrameStaging(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_recommend_mode_endpoint_and_svg_draft_lifecycle(self):
+        import base64
+        import io
+        from PIL import Image
+
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            state_path = self._create_state_file(tmp)
+            reg_path = tmp_path / "asset_registry.json"
+            reg_path.write_text("{}", encoding="utf-8")
+            assets_dir = tmp_path / "assets"
+            env_path = tmp_path / ".env"
+            env_path.write_text("", encoding="utf-8")
+
+            server = srv_mod.create_studio_server(
+                state_path,
+                port=0,
+                env_path=env_path,
+                asset_registry_path=reg_path,
+                assets_dir=assets_dir,
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                # 1. Recommend mode endpoint
+                c_rec1, d_rec1 = _http_json(
+                    f"{base}/api/assets/draft/recommend-mode",
+                    method="POST",
+                    payload={"prompt": "Cô bé hoạt hình 2D anime mặc váy vàng", "asset_type": "character"},
+                )
+                self.assertEqual(c_rec1, 200, d_rec1)
+                self.assertEqual(d_rec1["recommended_mode"], "svg_code")
+
+                c_rec2, d_rec2 = _http_json(
+                    f"{base}/api/assets/draft/recommend-mode",
+                    method="POST",
+                    payload={"prompt": "Chàng trai người thật tả thực điện ảnh studio photo", "asset_type": "character"},
+                )
+                self.assertEqual(c_rec2, 200, d_rec2)
+                self.assertEqual(d_rec2["recommended_mode"], "direct_png")
+
+                svg_v1 = (
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+                    '<circle cx="512" cy="420" r="160" fill="#fbbf24"/>'
+                    '<rect x="380" y="580" width="264" height="300" fill="#2563eb"/>'
+                    '</svg>'
+                )
+                svg_v2 = (
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+                    '<circle cx="512" cy="420" r="160" fill="#fbbf24"/>'
+                    '<rect x="380" y="580" width="264" height="300" fill="#dc2626"/>'
+                    '</svg>'
+                )
+                r1 = mock.MagicMock()
+                r1.status_code = 200
+                r1.json.return_value = {"choices": [{"message": {"content": svg_v1}}]}
+                r2 = mock.MagicMock()
+                r2.status_code = 200
+                r2.json.return_value = {"choices": [{"message": {"content": svg_v2}}]}
+
+                with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test-svg"}, clear=True):
+                    with mock.patch("requests.post", side_effect=[r1, r2]) as post_mock:
+                        # 2. Generate SVG draft
+                        c_gen, d_gen = _http_json(
+                            f"{base}/api/assets/draft/generate",
+                            method="POST",
+                            payload={
+                                "asset_type": "character",
+                                "prompt": "Cô bé hoạt hình 2D mặc áo xanh",
+                                "render_mode": "svg_code",
+                            },
+                        )
+                        self.assertEqual(c_gen, 200, d_gen)
+                        self.assertEqual(d_gen["render_mode"], "svg_code")
+                        self.assertTrue(d_gen["svg_url"].endswith("_v1.svg"))
+                        self.assertTrue(d_gen["preview_url"].endswith("_v1.png"))
+                        self.assertTrue(d_gen["has_transparency"])
+                        draft_id = d_gen["draft_id"]
+
+                        # 3. GET .svg draft file
+                        with urllib.request.urlopen(f"{base}{d_gen['svg_url']}", timeout=5) as svg_resp:
+                            self.assertEqual(svg_resp.status, 200)
+                            self.assertIn("image/svg+xml", svg_resp.headers.get("Content-Type", ""))
+                            self.assertIn("<circle", svg_resp.read().decode("utf-8"))
+
+                        # 4. Refine SVG draft -> v2.svg + v2.png
+                        c_ref, d_ref = _http_json(
+                            f"{base}/api/assets/draft/refine",
+                            method="POST",
+                            payload={
+                                "draft_id": draft_id,
+                                "edit_prompt": "đổi áo sang màu đỏ",
+                            },
+                        )
+                        self.assertEqual(c_ref, 200, d_ref)
+                        self.assertEqual(d_ref["version"], 2)
+                        self.assertEqual(d_ref["render_mode"], "svg_code")
+                        self.assertTrue(d_ref["svg_url"].endswith("_v2.svg"))
+                        self.assertIn("#2563eb", str(post_mock.call_args_list[1].kwargs["json"]["messages"]))
+
+                        # 5. Sync PNG from browser canvas
+                        im_sync = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+                        im_sync.putpixel((64, 64), (220, 38, 38, 255))
+                        buf = io.BytesIO()
+                        im_sync.save(buf, format="PNG")
+                        sync_b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                        c_sync, d_sync = _http_json(
+                            f"{base}/api/assets/draft/sync-png",
+                            method="POST",
+                            payload={
+                                "draft_id": draft_id,
+                                "version": 2,
+                                "image_base64": sync_b64,
+                            },
+                        )
+                        self.assertEqual(c_sync, 200, d_sync)
+                        self.assertTrue(d_sync["has_transparency"])
+
+                        # 6. Commit SVG draft -> saves both .png & .svg, records render_mode
+                        c_com, d_com = _http_json(
+                            f"{base}/api/assets/draft/commit",
+                            method="POST",
+                            payload={
+                                "draft_id": draft_id,
+                                "asset_id": "CHAR_ANIME_01",
+                                "display_name": "Anime Girl",
+                            },
+                        )
+                        self.assertEqual(c_com, 200, d_com)
+                        self.assertTrue((assets_dir / "CHAR_ANIME_01.png").is_file())
+                        self.assertTrue((assets_dir / "CHAR_ANIME_01.svg").is_file())
+                        self.assertEqual(d_com["asset"].get("render_mode"), "svg_code")
+                        self.assertFalse((assets_dir / "_drafts" / f"{draft_id}_v1.svg").exists())
+                        self.assertFalse((assets_dir / "_drafts" / f"{draft_id}_v2.svg").exists())
+
+                        with urllib.request.urlopen(f"{base}/api/assets/file/CHAR_ANIME_01.svg", timeout=5) as committed_svg:
+                            self.assertEqual(committed_svg.status, 200)
+                            self.assertIn("image/svg+xml", committed_svg.headers.get("Content-Type", ""))
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_style_advisor_ui_markers_and_zero_orphan_ids(self):
+        import re
+        html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            "asset-style-advisor",
+            "btn-choose-svg-mode",
+            "btn-choose-png-mode",
+            "btn-draft-upgrade-png",
+        ):
+            self.assertIn(marker, html_text, f"Missing v4.6.2 UI marker: {marker}")
+
+        # Verify 0 orphan DOM IDs referenced via $("...") or document.getElementById("...")
+        html_part, js_part = html_text.split("<script>", 1)
+        html_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', html_part))
+        dynamic_cfg = 'inp.id = "cfg-" + f.key' in js_part
+        js_ids = set(re.findall(r'document\.getElementById\(["\']([^"\']+)["\']\)', js_part))
+        js_ids |= set(re.findall(r'\$\(["\']([^"\']+)["\']\)', js_part))
+        orphan_ids = sorted(
+            i for i in (js_ids - html_ids)
+            if not (dynamic_cfg and i.startswith("cfg-"))
+        )
+        self.assertEqual(orphan_ids, [], f"Orphan DOM IDs in index.html: {orphan_ids}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,10 @@
 # TASK.md — Branch `feat/ai-asset-staging-studio`
 
-Task hiện tại (v4.6.0 + v4.6.1): Triển khai AI Character/Environment Generator, Frame Staging Studio (`1280x720` `staged-ref.png` + spatial prompt injection trong `pipeline/render_executor.py`) và nâng cấp Prompt-First Asset Draft Studio (`draft` → `refine` → `commit`/`discard`, hỗ trợ `RGBA` transparent cutout trên `asset_generator.py`, `frame_compositor.py`, `studio/server.py`, `studio/static/index.html`); cập nhật `VERSION` (`4.6.1`), `CHANGELOG.md`, `README.md`, `SKILL.md`, `TASK.md`, chạy đầy đủ test suites và commit sạch (không push).
+Task hiện tại (v4.6.2): Triển khai Interactive Style Advisor & Dual-Mode Asset Engine (`svg_code` vs `direct_png`): `recommend_render_mode`, `generate_svg_code`, `refine_svg_code`, `sanitize_svg_code`, `rasterize_svg_to_png` trong `generation-adapter/asset_generator.py`; `OPENAI_SVG_MODEL` trong `studio/config_manager.py`; `/api/assets/draft/recommend-mode`, `/api/assets/draft/sync-png`, hỗ trợ `render_mode` & `.svg` trong `studio/server.py` + `asset_registry.py`; panel `#asset-style-advisor` và `<canvas>` sync trong `studio/static/index.html`; cập nhật `VERSION` (`4.6.2`), `CHANGELOG.md`, `README.md`, `SKILL.md`, `TASK.md`, chạy đầy đủ test suites và commit sạch (không push).
+
+---
+
+Task trước (v4.6.0 + v4.6.1): Triển khai AI Character/Environment Generator, Frame Staging Studio (`1280x720` `staged-ref.png` + spatial prompt injection trong `pipeline/render_executor.py`) và nâng cấp Prompt-First Asset Draft Studio (`draft` → `refine` → `commit`/`discard`, hỗ trợ `RGBA` transparent cutout trên `asset_generator.py`, `frame_compositor.py`, `studio/server.py`, `studio/static/index.html`); cập nhật `VERSION` (`4.6.1`), `CHANGELOG.md`, `README.md`, `SKILL.md`, `TASK.md`, chạy đầy đủ test suites và commit sạch (không push).
 
 ---
 
