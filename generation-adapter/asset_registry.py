@@ -12,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REGISTRY_PATH = (
     Path(__file__).resolve().parent / "examples" / "asset_registry.json"
 )
-VALID_ASSET_TYPES = ("character", "prop")
+VALID_ASSET_TYPES = ("character", "prop", "environment")
 
 
 def _is_number(value) -> bool:
@@ -27,11 +27,17 @@ def _normalize_entry(asset_id: str, entry: dict) -> dict:
 
     raw_asset_type = entry.get("asset_type")
     if raw_asset_type is None:
-        asset_type = "prop" if asset_id.strip().upper().startswith("PROP_") else "character"
+        upper_id = asset_id.strip().upper()
+        if upper_id.startswith("PROP_"):
+            asset_type = "prop"
+        elif upper_id.startswith("ENV_"):
+            asset_type = "environment"
+        else:
+            asset_type = "character"
     else:
         if not isinstance(raw_asset_type, str) or raw_asset_type.strip() not in VALID_ASSET_TYPES:
             raise ValueError(
-                f"asset_registry[{asset_id!r}].asset_type phai la 'character' hoac 'prop'"
+                f"asset_registry[{asset_id!r}].asset_type phai la 'character', 'prop' hoac 'environment'"
             )
         asset_type = raw_asset_type.strip()
 
@@ -105,10 +111,28 @@ def _normalize_entry(asset_id: str, entry: dict) -> dict:
             )
         ref_img = ref_img.strip() or None
 
+    description = entry.get("description", "")
+    if description is None:
+        description = ""
+    if not isinstance(description, str):
+        raise ValueError(
+            f"asset_registry[{asset_id!r}].description phai la chuoi"
+        )
+
+    lighting_hint = entry.get("lighting_hint", "")
+    if lighting_hint is None:
+        lighting_hint = ""
+    if not isinstance(lighting_hint, str):
+        raise ValueError(
+            f"asset_registry[{asset_id!r}].lighting_hint phai la chuoi"
+        )
+
     return {
         "asset_id": asset_id.strip(),
         "asset_type": asset_type,
         "display_name": display_name,
+        "description": description.strip(),
+        "lighting_hint": lighting_hint.strip(),
         "reference_image_path": ref_img,
         "type": kind,
         "filename": lora_filename,
@@ -245,8 +269,19 @@ class AssetRegistry:
                 os.unlink(tmp_name)
             raise
 
-    def list_assets(self) -> list[dict]:
-        """Return all registered assets as a list of dicts."""
+    def list_assets(self, asset_type: str | None = None) -> list[dict]:
+        """Return registered assets as a list of dicts, optionally filtered by asset_type."""
+        if asset_type is not None:
+            if not isinstance(asset_type, str) or asset_type.strip() not in VALID_ASSET_TYPES:
+                raise ValueError(
+                    f"asset_type phai la 'character', 'prop' hoac 'environment', got {asset_type!r}"
+                )
+            target_type = asset_type.strip()
+            return [
+                dict(entry)
+                for entry in self._entries.values()
+                if entry.get("asset_type") == target_type
+            ]
         return [dict(entry) for entry in self._entries.values()]
 
     def get_asset(self, asset_id: str | None) -> dict | None:
@@ -322,3 +357,48 @@ class AssetRegistry:
     def resolve_characters(self, characters: list | None) -> list[dict]:
         """Resolve a list of character dicts/IDs into ordered LoRA specs."""
         return resolve_character_loras(characters, self._entries)
+
+    def sync_environment_to_state(
+        self, state_path: str | Path, environment_id: str
+    ) -> dict:
+        """Sync an environment asset into global_locks of a sequence-state.json file."""
+        target = Path(state_path)
+        if not target.is_file():
+            raise FileNotFoundError(f"khong tim thay sequence-state: {target}")
+        aid = str(environment_id or "").strip()
+        if not aid:
+            raise ValueError("environment_id phai la chuoi khong rong")
+        entry = self.get_asset(aid)
+        if entry is None:
+            raise KeyError(f"khong tim thay environment asset: {aid}")
+        if entry.get("asset_type") != "environment":
+            raise ValueError(f"asset {aid!r} khong phai loai 'environment'")
+
+        state = json.loads(target.read_text(encoding="utf-8"))
+        if not isinstance(state, dict):
+            raise ValueError(f"sequence-state phai la JSON object: {target}")
+        locks = state.setdefault("global_locks", {})
+        if not isinstance(locks, dict):
+            raise ValueError(f"sequence-state.global_locks phai la object: {target}")
+
+        ref_path = self.get_reference_image(aid) or entry.get("reference_image_path")
+        locks["environment_id"] = aid
+        locks["environment_reference_image"] = ref_path
+
+        payload = json.dumps(state, indent=2, ensure_ascii=False) + "\n"
+        tmp_fd, tmp_name = tempfile.mkstemp(
+            prefix=".sequence_state_",
+            suffix=".tmp",
+            dir=str(target.parent),
+        )
+        try:
+            with os.fdopen(tmp_fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, target)
+        except Exception:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            raise
+        return state

@@ -23,6 +23,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -50,9 +51,11 @@ DELIVERY_PACKAGER_PATH = REPO / "pipeline" / "delivery_packager.py"
 SCRIPT_GENERATOR_PATH = REPO / "prompt-library" / "script_generator.py"
 SCENE_COMPOSER_PATH = REPO / "composer" / "scene_composer.py"
 ASSET_REGISTRY_MODULE_PATH = REPO / "generation-adapter" / "asset_registry.py"
+ASSET_GENERATOR_MODULE_PATH = REPO / "generation-adapter" / "asset_generator.py"
+FRAME_COMPOSITOR_MODULE_PATH = REPO / "generation-adapter" / "frame_compositor.py"
 DEFAULT_ASSET_REGISTRY_PATH = REPO / "generation-adapter" / "examples" / "asset_registry.json"
 DEFAULT_ASSETS_DIR = REPO / "studio" / "assets"
-MAX_ASSET_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_ASSET_IMAGE_BYTES = 8 * 1024 * 1024
 ALLOWED_ASSET_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 ASSET_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
@@ -143,6 +146,9 @@ class StudioSession:
             if assets_dir is not None
             else DEFAULT_ASSETS_DIR
         )
+        self.staging_dir = (self.assets_dir.parent / "staging").resolve()
+        self.drafts_dir = (self.assets_dir / "_drafts").resolve()
+        self.asset_drafts: dict[str, dict] = {}
 
     def _resolve_scene_state_path(self, scene: dict) -> Path | None:
         scene_id = str(scene.get("scene_id", ""))
@@ -1014,36 +1020,47 @@ class StudioSession:
 
         return list(chars_map.values()), list(props_map.values())
 
-    def list_assets(self) -> dict:
+    def list_assets(self, asset_type: str | None = None) -> dict:
         with self._lock:
             state_snap = copy.deepcopy(self.state)
             registry = self._load_asset_registry()
 
         scene_chars, scene_props = self._extract_scene_assets(state_snap)
+        locks = state_snap.get("global_locks") or {}
+        scene_env_id = locks.get("environment_id")
         locked_ids = {
             item["asset_id"]
             for item in (scene_chars + scene_props)
             if item.get("locked")
         }
+        if isinstance(scene_env_id, str) and scene_env_id.strip():
+            locked_ids.add(scene_env_id.strip())
+        ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
         assets_out = []
-        for entry in registry.list_assets():
+        for entry in registry.list_assets(asset_type=asset_type):
             aid = entry["asset_id"]
             ref_path = entry.get("reference_image_path")
             resolved_ref = registry.get_reference_image(aid)
             image_url = None
+            has_trans = False
             if resolved_ref:
                 image_url = f"/api/assets/file/{Path(resolved_ref).name}"
+                has_trans = ag_mod.detect_transparency(resolved_ref)
             elif ref_path and (self.assets_dir / Path(ref_path).name).is_file():
-                image_url = f"/api/assets/file/{Path(ref_path).name}"
+                fallback_f = self.assets_dir / Path(ref_path).name
+                image_url = f"/api/assets/file/{fallback_f.name}"
+                has_trans = ag_mod.detect_transparency(fallback_f)
             assets_out.append({
                 **entry,
                 "locked": aid in locked_ids,
                 "image_url": image_url,
+                "has_transparency": has_trans,
             })
         return {
             "assets": assets_out,
             "scene_characters": scene_chars,
             "scene_props": scene_props,
+            "scene_environment_id": scene_env_id,
         }
 
     def upsert_asset(self, payload: dict) -> dict:
@@ -1055,9 +1072,15 @@ class StudioSession:
 
         asset_type = payload.get("asset_type")
         if asset_type is None:
-            asset_type = "prop" if asset_id.upper().startswith("PROP_") else "character"
-        if asset_type not in ("character", "prop"):
-            raise ValueError("asset_type must be 'character' or 'prop'")
+            upper_id = asset_id.upper()
+            if upper_id.startswith("PROP_"):
+                asset_type = "prop"
+            elif upper_id.startswith("ENV_"):
+                asset_type = "environment"
+            else:
+                asset_type = "character"
+        if asset_type not in ("character", "prop", "environment"):
+            raise ValueError("asset_type must be 'character', 'prop', or 'environment'")
 
         ref_image_path = payload.get("reference_image_path")
         image_b64 = payload.get("image_base64")
@@ -1087,7 +1110,7 @@ class StudioSession:
             except (binascii.Error, ValueError) as exc:
                 raise ValueError(f"Invalid base64 image data: {exc}") from exc
             if len(img_bytes) > MAX_ASSET_IMAGE_BYTES:
-                raise ValueError("Image size exceeds 5MB limit")
+                raise ValueError("Image size exceeds 8MB limit")
             self.assets_dir.mkdir(parents=True, exist_ok=True)
             dest = (self.assets_dir / f"{asset_id}{ext}").resolve()
             dest.write_bytes(img_bytes)
@@ -1105,6 +1128,8 @@ class StudioSession:
             update_data = {
                 "asset_type": asset_type,
                 "display_name": str(payload.get("display_name") or existing.get("display_name") or asset_id).strip(),
+                "description": str(payload.get("description") if payload.get("description") is not None else existing.get("description", "")).strip(),
+                "lighting_hint": str(payload.get("lighting_hint") if payload.get("lighting_hint") is not None else existing.get("lighting_hint", "")).strip(),
                 "trigger_word": str(payload.get("trigger_word") if payload.get("trigger_word") is not None else existing.get("trigger_word", "")),
                 "lora_filename": str(payload.get("lora_filename") if payload.get("lora_filename") is not None else existing.get("lora_filename", "")).strip(),
                 "strength_model": float(payload.get("strength_model") if payload.get("strength_model") is not None else existing.get("strength_model", 0.85)),
@@ -1182,13 +1207,28 @@ class StudioSession:
                     })
                 locked_in_scene = True
 
+            if asset_type == "environment" and (
+                bool(payload.get("lock_in_scene")) or locks.get("environment_id") == asset_id
+            ):
+                locks["environment_id"] = asset_id
+                locks["environment_reference_image"] = saved.get("reference_image_path")
+                locked_in_scene = True
+
             if locked_in_scene:
                 self._sync_disk()
 
         image_url = f"/api/assets/file/{Path(ref_image_path).name}" if ref_image_path else None
+        ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
+        has_trans = False
+        if ref_image_path:
+            cand = Path(ref_image_path) if Path(ref_image_path).is_absolute() else (REPO / ref_image_path)
+            if not cand.is_file():
+                cand = self.assets_dir / Path(ref_image_path).name
+            if cand.is_file():
+                has_trans = ag_mod.detect_transparency(cand)
         return {
             "status": "saved",
-            "asset": {**saved, "locked": locked_in_scene, "image_url": image_url},
+            "asset": {**saved, "locked": locked_in_scene, "image_url": image_url, "has_transparency": has_trans},
             "locked_in_scene": locked_in_scene,
         }
 
@@ -1215,6 +1255,377 @@ class StudioSession:
             if changed:
                 self._sync_disk()
         return {"status": "deleted", "asset_id": aid}
+
+    def generate_asset_with_ai(self, payload: dict, env_path: Path | None = None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
+        asset_id = str(payload.get("asset_id") or "").strip()
+        asset_type = str(payload.get("asset_type") or "").strip()
+        description = str(payload.get("description") or "").strip()
+        display_name = str(payload.get("display_name") or "").strip()
+        lighting_hint = str(payload.get("lighting_hint") or "").strip()
+        trigger_word = str(payload.get("trigger_word") or "").strip()
+
+        meta = ag_mod.generate_asset(
+            asset_id=asset_id,
+            asset_type=asset_type,
+            description=description,
+            display_name=display_name,
+            lighting_hint=lighting_hint,
+            trigger_word=trigger_word,
+            output_dir=self.assets_dir,
+            dotenv_path=env_path,
+        )
+        saved_res = self.upsert_asset({
+            **meta,
+            "lock_in_scene": bool(payload.get("lock_in_scene", asset_type == "environment")),
+        })
+        return {
+            "status": "generated",
+            "asset": saved_res["asset"],
+            "locked_in_scene": saved_res["locked_in_scene"],
+            "generation": meta,
+        }
+
+    def _decode_base64_image(self, image_b64: str, image_filename: str = "") -> tuple[bytes, str]:
+        raw_b64 = str(image_b64 or "").strip()
+        if not raw_b64:
+            raise ValueError("image_base64 khong duoc de trong")
+        ext = ""
+        if raw_b64.startswith("data:"):
+            header, _, b64_part = raw_b64.partition(",")
+            if ";base64" not in header.lower() or not b64_part:
+                raise ValueError("Invalid data URI for image_base64")
+            mime = header[5:].split(";")[0].strip().lower()
+            mime_to_ext = {
+                "image/png": ".png",
+                "image/jpeg": ".jpg",
+                "image/jpg": ".jpg",
+                "image/webp": ".webp",
+            }
+            ext = mime_to_ext.get(mime, "")
+            raw_b64 = b64_part
+        img_name = str(image_filename or "").strip()
+        if not ext and img_name:
+            ext = Path(img_name).suffix.lower()
+        if ext not in ALLOWED_ASSET_IMAGE_EXTS:
+            raise ValueError("Unsupported image format: allowed .png, .jpg, .jpeg, .webp")
+        try:
+            img_bytes = base64.b64decode(raw_b64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError(f"Invalid base64 image data: {exc}") from exc
+        if len(img_bytes) > MAX_ASSET_IMAGE_BYTES:
+            raise ValueError("Image size exceeds 8MB limit")
+        return img_bytes, ext
+
+    def draft_generate_asset(self, payload: dict, env_path: Path | None = None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        asset_type = str(payload.get("asset_type") or "character").strip()
+        prompt = str(payload.get("prompt") or "").strip()
+        if asset_type not in ("character", "prop", "environment"):
+            raise ValueError("asset_type must be 'character', 'prop', or 'environment'")
+        if not prompt:
+            raise ValueError("prompt khong duoc de trong")
+
+        transparent_bg = payload.get("transparent_background")
+        if transparent_bg is None:
+            transparent_bg = asset_type in ("character", "prop")
+        else:
+            transparent_bg = bool(transparent_bg)
+
+        ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
+        with self._lock:
+            registry = self._load_asset_registry()
+            existing_ids = set(registry.entries.keys())
+        suggested = ag_mod.infer_asset_metadata(prompt, asset_type, existing_ids=existing_ids)
+
+        draft_id = f"draft_{uuid.uuid4().hex[:10]}"
+        self.drafts_dir.mkdir(parents=True, exist_ok=True)
+        fname = f"{draft_id}_v1.png"
+        out_path = (self.drafts_dir / fname).resolve()
+
+        gen = ag_mod.generate_asset_image(
+            asset_type=asset_type,
+            prompt=prompt,
+            output_path=out_path,
+            transparent_background=transparent_bg,
+            dotenv_path=env_path,
+        )
+        entry = {
+            "version": 1,
+            "filename": fname,
+            "path": str(out_path),
+            "preview_url": f"/api/assets/draft/file/{fname}",
+            "has_transparency": bool(gen["has_transparency"]),
+            "prompt": prompt,
+        }
+        with self._lock:
+            self.asset_drafts[draft_id] = {
+                "draft_id": draft_id,
+                "asset_type": asset_type,
+                "original_prompt": prompt,
+                "transparent_background": transparent_bg,
+                "suggested_metadata": suggested,
+                "history": [entry],
+            }
+        return {
+            "draft_id": draft_id,
+            "asset_type": asset_type,
+            "version": 1,
+            "preview_url": entry["preview_url"],
+            "has_transparency": entry["has_transparency"],
+            "suggested_metadata": suggested,
+            "history": [
+                {"version": 1, "preview_url": entry["preview_url"], "has_transparency": entry["has_transparency"]}
+            ],
+        }
+
+    def draft_upload_asset(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        asset_type = str(payload.get("asset_type") or "character").strip()
+        if asset_type not in ("character", "prop", "environment"):
+            raise ValueError("asset_type must be 'character', 'prop', or 'environment'")
+
+        img_bytes, _ = self._decode_base64_image(
+            payload.get("image_base64") or "",
+            payload.get("image_filename") or "",
+        )
+        prompt = str(payload.get("prompt") or payload.get("display_name") or "").strip()
+        if not prompt:
+            stem = Path(str(payload.get("image_filename") or "uploaded_asset")).stem
+            prompt = stem.replace("_", " ").replace("-", " ").strip() or "uploaded asset"
+
+        ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
+        with self._lock:
+            registry = self._load_asset_registry()
+            existing_ids = set(registry.entries.keys())
+        suggested = ag_mod.infer_asset_metadata(prompt, asset_type, existing_ids=existing_ids)
+
+        draft_id = f"draft_{uuid.uuid4().hex[:10]}"
+        self.drafts_dir.mkdir(parents=True, exist_ok=True)
+        fname = f"{draft_id}_v1.png"
+        out_path = (self.drafts_dir / fname).resolve()
+
+        from PIL import Image, ImageOps
+        import io as _io
+        with Image.open(_io.BytesIO(img_bytes)) as im:
+            rgba = im.convert("RGBA")
+            if asset_type == "environment":
+                rgba = ImageOps.fit(rgba, (1280, 720), method=Image.Resampling.LANCZOS)
+            rgba.save(out_path, format="PNG")
+
+        if bool(payload.get("remove_background", False)):
+            ag_mod.remove_solid_background_if_requested(out_path)
+
+        has_alpha = ag_mod.detect_transparency(out_path)
+        entry = {
+            "version": 1,
+            "filename": fname,
+            "path": str(out_path),
+            "preview_url": f"/api/assets/draft/file/{fname}",
+            "has_transparency": has_alpha,
+            "prompt": prompt,
+        }
+        with self._lock:
+            self.asset_drafts[draft_id] = {
+                "draft_id": draft_id,
+                "asset_type": asset_type,
+                "original_prompt": prompt,
+                "transparent_background": has_alpha or (asset_type in ("character", "prop")),
+                "suggested_metadata": suggested,
+                "history": [entry],
+            }
+        return {
+            "draft_id": draft_id,
+            "asset_type": asset_type,
+            "version": 1,
+            "preview_url": entry["preview_url"],
+            "has_transparency": has_alpha,
+            "suggested_metadata": suggested,
+            "history": [
+                {"version": 1, "preview_url": entry["preview_url"], "has_transparency": has_alpha}
+            ],
+        }
+
+    def draft_refine_asset(self, payload: dict, env_path: Path | None = None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        draft_id = str(payload.get("draft_id") or "").strip()
+        edit_prompt = str(payload.get("edit_prompt") or payload.get("prompt") or "").strip()
+        if not draft_id:
+            raise ValueError("draft_id khong duoc de trong")
+        if not edit_prompt:
+            raise ValueError("edit_prompt khong duoc de trong")
+
+        with self._lock:
+            draft = self.asset_drafts.get(draft_id)
+            if not draft:
+                raise KeyError(f"Draft not found: {draft_id}")
+            history = draft["history"]
+            base_ver = payload.get("base_version")
+            if base_ver is not None:
+                base_entry = next((h for h in history if h["version"] == int(base_ver)), history[-1])
+            else:
+                base_entry = history[-1]
+            next_ver = max(h["version"] for h in history) + 1
+            asset_type = draft["asset_type"]
+            orig_prompt = draft["original_prompt"]
+            trans_bg = payload.get("transparent_background")
+            if trans_bg is None:
+                trans_bg = draft["transparent_background"]
+            else:
+                trans_bg = bool(trans_bg)
+
+        ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
+        fname = f"{draft_id}_v{next_ver}.png"
+        out_path = (self.drafts_dir / fname).resolve()
+        ref_res = ag_mod.refine_asset_image(
+            base_image_path=base_entry["path"],
+            edit_instruction=edit_prompt,
+            asset_type=asset_type,
+            output_path=out_path,
+            transparent_background=trans_bg,
+            original_prompt=orig_prompt,
+            dotenv_path=env_path,
+        )
+        new_entry = {
+            "version": next_ver,
+            "filename": fname,
+            "path": str(out_path),
+            "preview_url": f"/api/assets/draft/file/{fname}",
+            "has_transparency": bool(ref_res["has_transparency"]),
+            "prompt": edit_prompt,
+        }
+        with self._lock:
+            draft = self.asset_drafts[draft_id]
+            draft["history"].append(new_entry)
+            draft["original_prompt"] = f"{draft['original_prompt']}, {edit_prompt}".strip(" ,")
+            hist_view = [
+                {"version": h["version"], "preview_url": h["preview_url"], "has_transparency": h["has_transparency"]}
+                for h in draft["history"]
+            ]
+        return {
+            "draft_id": draft_id,
+            "asset_type": asset_type,
+            "version": next_ver,
+            "preview_url": new_entry["preview_url"],
+            "has_transparency": new_entry["has_transparency"],
+            "suggested_metadata": draft["suggested_metadata"],
+            "history": hist_view,
+            "mode": ref_res.get("mode", "edits"),
+        }
+
+    def draft_commit_asset(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        draft_id = str(payload.get("draft_id") or "").strip()
+        if not draft_id:
+            raise ValueError("draft_id khong duoc de trong")
+
+        with self._lock:
+            draft = self.asset_drafts.get(draft_id)
+            if not draft:
+                raise KeyError(f"Draft not found: {draft_id}")
+            history = draft["history"]
+            ver = payload.get("version")
+            chosen = next((h for h in history if h["version"] == int(ver)), history[-1]) if ver is not None else history[-1]
+            suggested = draft["suggested_metadata"]
+            asset_type = draft["asset_type"]
+
+        asset_id = str(payload.get("asset_id") or suggested["asset_id"]).strip()
+        if not asset_id or not ASSET_ID_RE.match(asset_id):
+            raise ValueError("Invalid asset_id: must match [A-Za-z0-9_-]+")
+
+        self.assets_dir.mkdir(parents=True, exist_ok=True)
+        final_path = (self.assets_dir / f"{asset_id}.png").resolve()
+        shutil.copyfile(chosen["path"], final_path)
+        try:
+            rel_path = str(final_path.relative_to(REPO))
+        except ValueError:
+            rel_path = str(final_path)
+
+        saved_res = self.upsert_asset({
+            "asset_id": asset_id,
+            "asset_type": asset_type,
+            "display_name": str(payload.get("display_name") or suggested.get("display_name") or asset_id).strip(),
+            "description": str(payload.get("description") if payload.get("description") is not None else suggested.get("description", "")).strip(),
+            "lighting_hint": str(payload.get("lighting_hint") if payload.get("lighting_hint") is not None else suggested.get("lighting_hint", "")).strip(),
+            "trigger_word": str(payload.get("trigger_word") if payload.get("trigger_word") is not None else suggested.get("trigger_word", "")).strip(),
+            "lora_filename": str(payload.get("lora_filename") or "").strip(),
+            "strength_model": float(payload.get("strength_model") if payload.get("strength_model") is not None else 0.85),
+            "strength_clip": float(payload.get("strength_clip") if payload.get("strength_clip") is not None else 0.85),
+            "reference_image_path": rel_path,
+            "lock_in_scene": bool(payload.get("lock_in_scene", True)),
+        })
+
+        self.draft_discard_asset(draft_id)
+        return {
+            "status": "committed",
+            "asset": saved_res["asset"],
+            "locked_in_scene": saved_res["locked_in_scene"],
+        }
+
+    def draft_discard_asset(self, draft_id: str) -> dict:
+        did = str(draft_id or "").strip()
+        with self._lock:
+            draft = self.asset_drafts.pop(did, None)
+        if draft:
+            for h in draft.get("history") or []:
+                p = Path(h.get("path", ""))
+                if p.is_file():
+                    p.unlink(missing_ok=True)
+        elif self.drafts_dir.is_dir():
+            for p in self.drafts_dir.glob(f"{did}_v*.png"):
+                p.unlink(missing_ok=True)
+        return {"status": "discarded", "draft_id": did}
+
+    def stage_shot(self, shot_id: str, payload: dict) -> dict:
+        sid = str(shot_id or "").strip()
+        if not sid:
+            raise ValueError("shot_id khong hop le")
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        fc_mod = _load("frame_compositor", FRAME_COMPOSITOR_MODULE_PATH)
+        casting = fc_mod.normalize_frame_casting(payload)
+
+        with self._lock:
+            shots = (self.state.get("tracks") or {}).get("shots") or []
+            target_shot = next(
+                (s for s in shots if isinstance(s, dict) and s.get("shot_id") == sid),
+                None,
+            )
+            if target_shot is None:
+                raise KeyError(f"Shot not found: {sid}")
+            registry = self._load_asset_registry()
+            out_file = self.staging_dir / f"{sid}_staged.png"
+            comp_res = fc_mod.compose_frame(casting, registry, out_file)
+
+            casting["staged_reference_path"] = comp_res["staged_reference_path"]
+            target_shot["frame_casting"] = casting
+
+            locks = self.state.setdefault("global_locks", {})
+            env_id = casting.get("environment_id")
+            if env_id and not locks.get("environment_id"):
+                env_entry = registry.get_asset(env_id)
+                locks["environment_id"] = env_id
+                if isinstance(env_entry, dict):
+                    locks["environment_reference_image"] = (
+                        registry.get_reference_image(env_id)
+                        or env_entry.get("reference_image_path")
+                    )
+            self._sync_disk()
+
+        return {
+            "status": "staged",
+            "shot_id": sid,
+            "frame_casting": casting,
+            "staged_image_url": f"/api/staging/file/{out_file.name}",
+            "spatial_description": comp_res["spatial_description"],
+            "skipped_assets": comp_res["skipped_assets"],
+        }
 
 
 def _make_handler(session: StudioSession, static_root: Path, env_path: Path | None = None):
@@ -1257,10 +1668,70 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                 self._send_json(HTTPStatus.OK, cfg_mgr.load_settings(env_path=env_path))
                 return
             if path == "/api/assets":
+                qs = parse_qs(parsed.query)
+                atype = qs.get("asset_type", [None])[0]
                 try:
-                    self._send_json(HTTPStatus.OK, session.list_assets())
+                    self._send_json(HTTPStatus.OK, session.list_assets(asset_type=atype))
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 except Exception as exc:  # noqa: BLE001
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+            if path.startswith("/api/staging/file/"):
+                raw_name = path[len("/api/staging/file/"):]
+                decoded_name = unquote(raw_name)
+                if (
+                    not decoded_name
+                    or ".." in raw_name
+                    or ".." in decoded_name
+                    or "/" in decoded_name
+                    or "\\" in decoded_name
+                ):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+                    return
+                staging_root = session.staging_dir.resolve()
+                target = (staging_root / decoded_name).resolve()
+                if target.parent != staging_root:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+                    return
+                if not target.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Staged file not found"})
+                    return
+                data = target.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if path.startswith("/api/assets/draft/file/"):
+                raw_name = path[len("/api/assets/draft/file/"):]
+                decoded_name = unquote(raw_name)
+                if (
+                    not decoded_name
+                    or ".." in raw_name
+                    or ".." in decoded_name
+                    or "/" in decoded_name
+                    or "\\" in decoded_name
+                ):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+                    return
+                drafts_root = session.drafts_dir.resolve()
+                target = (drafts_root / decoded_name).resolve()
+                if target.parent != drafts_root:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+                    return
+                if not target.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Draft file not found"})
+                    return
+                data = target.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
                 return
             if path.startswith("/api/assets/file/"):
                 raw_name = path[len("/api/assets/file/"):]
@@ -1480,11 +1951,89 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
                 return
 
+            if path == "/api/assets/draft/generate":
+                try:
+                    res = session.draft_generate_asset(body, env_path=env_path)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/upload":
+                try:
+                    res = session.draft_upload_asset(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/refine":
+                try:
+                    res = session.draft_refine_asset(body, env_path=env_path)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/commit":
+                try:
+                    res = session.draft_commit_asset(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/generate":
+                try:
+                    res = session.generate_asset_with_ai(body, env_path=env_path)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path.startswith("/api/shots/") and path.endswith("/staging"):
+                shot_id = unquote(path[len("/api/shots/"):-len("/staging")]).strip("/")
+                try:
+                    res = session.stage_shot(shot_id, body)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
             path = parsed.path
+            if path.startswith("/api/assets/draft/"):
+                draft_id = unquote(path[len("/api/assets/draft/"):]).strip("/")
+                res = session.draft_discard_asset(draft_id)
+                self._send_json(HTTPStatus.OK, res)
+                return
             if path.startswith("/api/assets/"):
                 asset_id = unquote(path[len("/api/assets/"):]).strip("/")
                 try:
@@ -1669,11 +2218,89 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
                 return
 
+            if path == "/api/assets/draft/generate":
+                try:
+                    res = session.draft_generate_asset(body, env_path=env_path)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/upload":
+                try:
+                    res = session.draft_upload_asset(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/refine":
+                try:
+                    res = session.draft_refine_asset(body, env_path=env_path)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/draft/commit":
+                try:
+                    res = session.draft_commit_asset(body)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/assets/generate":
+                try:
+                    res = session.generate_asset_with_ai(body, env_path=env_path)
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path.startswith("/api/shots/") and path.endswith("/staging"):
+                shot_id = unquote(path[len("/api/shots/"):-len("/staging")]).strip("/")
+                try:
+                    res = session.stage_shot(shot_id, body)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
             path = parsed.path
+            if path.startswith("/api/assets/draft/"):
+                draft_id = unquote(path[len("/api/assets/draft/"):]).strip("/")
+                res = session.draft_discard_asset(draft_id)
+                self._send_json(HTTPStatus.OK, res)
+                return
             if path.startswith("/api/assets/"):
                 asset_id = unquote(path[len("/api/assets/"):]).strip("/")
                 try:

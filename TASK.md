@@ -1,3 +1,9 @@
+# TASK.md — Branch `feat/ai-asset-staging-studio`
+
+Task hiện tại (v4.6.0 + v4.6.1): Triển khai AI Character/Environment Generator, Frame Staging Studio (`1280x720` `staged-ref.png` + spatial prompt injection trong `pipeline/render_executor.py`) và nâng cấp Prompt-First Asset Draft Studio (`draft` → `refine` → `commit`/`discard`, hỗ trợ `RGBA` transparent cutout trên `asset_generator.py`, `frame_compositor.py`, `studio/server.py`, `studio/static/index.html`); cập nhật `VERSION` (`4.6.1`), `CHANGELOG.md`, `README.md`, `SKILL.md`, `TASK.md`, chạy đầy đủ test suites và commit sạch (không push).
+
+---
+
 # TASK.md — Branch `chore/v4.5.1-hardening-ci-docker`
 
 Task hiện tại (v4.5.1): Production Hardening, 100% Green Test Isolation, Auto-Bootstrap Launcher & Docker/CI: sửa dứt điểm 3 lỗi cách ly test (`studio/tests/test_config_manager.py`, `pipeline/tests` 7 test dùng `_FakeCloudClient`, `tests/test_cli.py` + `tests/test_no_repo_writes.py`); nâng cấp `scripts/launch_studio.py` tự động bootstrap `composer/examples/office-coffee-break.script.json` vào `composer/output/SCENE_002` khi chạy không tham số mà chưa có `sequence-state.json`; bổ sung `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, cập nhật `VERSION` (`4.5.1`), `CHANGELOG.md`, `README.md`, `TASK.md`, chạy full 11/11 test suites và commit sạch.

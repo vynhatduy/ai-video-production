@@ -218,6 +218,78 @@ class TestAssetRegistry(unittest.TestCase):
             reloaded2 = mod.AssetRegistry.from_file(reg_path)
             self.assertEqual(len(reloaded2.list_assets()), 1)
 
+    def test_environment_asset_type_description_lighting_and_filter(self):
+        mod = _load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            reg_path = tmp_path / "asset_registry.json"
+            reg_path.write_text("{}", encoding="utf-8")
+            env_img = tmp_path / "ENV_CAFE_01.png"
+            env_img.write_bytes(b"\x89PNG\r\n\x1a\nfake_env")
+
+            registry = mod.AssetRegistry.from_file(reg_path)
+            registry.upsert_asset("CHAR_01", {"asset_type": "character", "display_name": "Hero"})
+            registry.upsert_asset("PROP_01", {"asset_type": "prop", "display_name": "Cup"})
+            # Inferred environment from ENV_ prefix + description & lighting_hint
+            env = registry.upsert_asset("ENV_CAFE_01", {
+                "display_name": "Cozy Saigon Cafe",
+                "reference_image_path": str(env_img),
+                "description": "Warm wooden interior cafe with large street-facing windows",
+                "lighting_hint": "soft morning sunlight streaming from left",
+            })
+            self.assertEqual(env["asset_type"], "environment")
+            self.assertEqual(env["description"], "Warm wooden interior cafe with large street-facing windows")
+            self.assertEqual(env["lighting_hint"], "soft morning sunlight streaming from left")
+
+            # Backward compat: existing assets without description/lighting_hint default to ""
+            char = registry.get_asset("CHAR_01")
+            self.assertEqual(char["description"], "")
+            self.assertEqual(char["lighting_hint"], "")
+
+            # Filter list_assets(asset_type=...)
+            self.assertEqual(len(registry.list_assets()), 3)
+            envs = registry.list_assets(asset_type="environment")
+            self.assertEqual(len(envs), 1)
+            self.assertEqual(envs[0]["asset_id"], "ENV_CAFE_01")
+            self.assertEqual(len(registry.list_assets(asset_type="character")), 1)
+            self.assertEqual(len(registry.list_assets(asset_type="prop")), 1)
+            with self.assertRaises(ValueError):
+                registry.list_assets(asset_type="invalid_type")
+
+    def test_sync_environment_to_sequence_state(self):
+        mod = _load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            reg_path = tmp_path / "asset_registry.json"
+            reg_path.write_text("{}", encoding="utf-8")
+            env_img = tmp_path / "ENV_CAFE_01.png"
+            env_img.write_bytes(b"\x89PNG\r\n\x1a\nfake_env")
+
+            registry = mod.AssetRegistry.from_file(reg_path)
+            registry.upsert_asset("ENV_CAFE_01", {
+                "asset_type": "environment",
+                "display_name": "Cafe",
+                "reference_image_path": str(env_img),
+                "lighting_hint": "warm daylight",
+            })
+
+            state_path = tmp_path / "sequence-state.json"
+            state_path.write_text(json.dumps({
+                "schema_version": "1.0",
+                "global_locks": {
+                    "characters": [],
+                    "environment_id": None,
+                },
+            }), encoding="utf-8")
+
+            updated_state = registry.sync_environment_to_state(state_path, "ENV_CAFE_01")
+            self.assertEqual(updated_state["global_locks"]["environment_id"], "ENV_CAFE_01")
+            self.assertEqual(updated_state["global_locks"]["environment_reference_image"], str(env_img))
+
+            reloaded_state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(reloaded_state["global_locks"]["environment_id"], "ENV_CAFE_01")
+            self.assertEqual(reloaded_state["global_locks"]["environment_reference_image"], str(env_img))
+
 
 if __name__ == "__main__":
     unittest.main()

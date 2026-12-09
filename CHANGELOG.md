@@ -4,6 +4,25 @@
 
 ## [Unreleased]
 
+### v4.6.1 — Prompt-First Asset Draft Studio (Generate → Refine → Commit) & Transparent Cutout Support (2026-12-09, VERSION 4.6.1)
+
+#### Added & Changed
+- **AI Asset Draft, Refine & Cutout (`generation-adapter/asset_generator.py`)**:
+  - Bổ sung `infer_asset_metadata(prompt, asset_type, existing_ids)` tự sinh `asset_id` không trùng (`CHAR_<SLUG>_01` / `ENV_<SLUG>_01` / `PROP_<SLUG>_01`), `display_name` và `trigger_word` từ 1 ô prompt duy nhất.
+  - Hỗ trợ `transparent_background=True` (mặc định cho `character`/`prop`) khi gọi OpenAI `/images/generations` (`"background": "transparent"`, `"output_format": "png"`, tự retry không kèm tham số nếu model cũ trả HTTP 400); bổ sung `detect_transparency()` và `remove_solid_background_if_requested()` (BFS flood-fill tách nền đồng màu thành kênh Alpha `RGBA`).
+  - Bổ sung `refine_asset_image()` gọi `/images/edits` (multipart) và tự fallback mượt sang `/images/generations` khi endpoint không hỗ trợ edit.
+- **RGBA Alpha Frame Compositor (`generation-adapter/frame_compositor.py`)**: Bảo toàn 100% kênh Alpha `RGBA` khi ghép `character`/`prop` lên nền `1280x720` bằng `Image.alpha_composite`, hỗ trợ cờ `auto_remove_bg: true` cho từng placement.
+- **Draft-Refine-Commit Studio API (`studio/server.py`)**: Lưu ảnh nháp tại `studio/assets/_drafts/` (HTTP 403 path traversal guard) với các endpoint `POST /api/assets/draft/generate`, `POST /api/assets/draft/upload` (PNG/WebP tối đa 8MB), `POST /api/assets/draft/refine`, `POST /api/assets/draft/commit`, `DELETE /api/assets/draft/<draft_id>`, `GET /api/assets/draft/file/<filename>`. Chưa ghi vào `AssetRegistry` / `sequence-state.json` cho đến khi commit.
+- **Prompt-First Asset UI (`studio/static/index.html`)**: Thu gọn khu vực tạo tài sản thành 3 nút chọn loại (`👤 Nhân vật` | `🏞️ Nền (16:9)` | `📦 Đạo cụ`) + 1 ô Prompt duy nhất (ẩn trường kỹ thuật trong `<details id="asset-advanced-fields">`); bổ sung khung Duyệt & Sửa Nháp trên nền caro (checkerboard) với dải lịch sử `v1, v2...`, thanh sửa tiếp, nút Chốt lưu và Hủy nháp.
+
+### v4.6.0 — AI Character/Environment Generator & Frame Staging Studio (2026-12-09, VERSION 4.6.0)
+
+#### Added & Changed
+- **Environment Asset Support (`generation-adapter/asset_registry.py`)**: Mở rộng `VALID_ASSET_TYPES` thành `"character" | "prop" | "environment"`, bổ sung `description` và `lighting_hint`, hỗ trợ `list_assets(asset_type=...)` và `sync_environment_to_state()`.
+- **AI Asset Generator (`generation-adapter/asset_generator.py`)**: Tạo ảnh nhân vật (`1024x1024`), đạo cụ (`1024x1024`) và nền 16:9 (`1536x1024` -> `1280x720`) qua OpenAI Images API (`OPENAI_API_KEY`, `OPENAI_IMAGE_MODEL` mặc định `gpt-image-1`).
+- **Frame Compositor & Render Injection (`generation-adapter/frame_compositor.py`, `pipeline/render_executor.py`)**: Ghép `staged-ref.png` (`1280x720`) từ `frame_casting` (`environment_id`, `placements` với `x_norm`, `y_norm`, `scale`, `flip_x`, `z_order`) và tự động bơm `staged_reference_path` + mô tả bố cục không gian vào pipeline render (giữ nguyên ưu tiên `visual_handoff.init_image_path` cho shot `continuous`).
+- **Frame Staging Studio UI (`studio/server.py`, `studio/static/index.html`)**: Bổ sung `POST /api/assets/generate`, `POST /api/shots/<shot_id>/staging`, `GET /api/staging/file/<filename>` và khu vực Frame Staging Studio trên tab `🎬 Chi tiết Shot`.
+
 ### v4.5.1 — Production Hardening, 100% Green Test Isolation, Auto-Bootstrap Launcher & Docker/CI (2026-12-09, VERSION 4.5.1)
 
 #### Added & Changed

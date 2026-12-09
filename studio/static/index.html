@@ -115,6 +115,16 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 .asset-form-box input,.asset-form-box select{width:100%;font-size:12px}
 .asset-preview-wrap{display:flex;align-items:center;gap:8px}
 .asset-preview-wrap img{width:54px;height:54px;border-radius:6px;border:1px solid var(--line);object-fit:cover;display:none}
+.checker-bg{background-color:#1e293b;background-image:linear-gradient(45deg,#334155 25%,transparent 25%),linear-gradient(-45deg,#334155 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#334155 75%),linear-gradient(-45deg,transparent 75%,#334155 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
+.asset-type-pills{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.asset-type-pill{font-size:11.5px;padding:6px 4px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;text-align:center}
+.asset-type-pill.active{border-color:var(--acc);background:#172554;color:#fff;font-weight:700}
+.draft-box{border:1px solid #38bdf8;border-radius:8px;background:#0f172a;padding:10px;display:none;flex-direction:column;gap:8px}
+.draft-preview-stage{width:100%;max-height:220px;border-radius:6px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.draft-preview-stage img{max-width:100%;max-height:216px;object-fit:contain;display:block}
+.draft-history-strip{display:flex;gap:6px;overflow-x:auto;padding:2px 0}
+.draft-thumb{width:46px;height:46px;border-radius:5px;border:2px solid var(--line);cursor:pointer;object-fit:contain;flex-shrink:0}
+.draft-thumb.active{border-color:#38bdf8}
 .sidebar-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .sb-pane{display:none;flex:1;min-height:0;flex-direction:column;overflow:hidden}
 .sb-pane.active{display:flex}
@@ -402,6 +412,32 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
                   <button type="button" id="btn-copy-hash" style="font-size:11px;padding:2px 8px">Copy SHA</button>
                 </div>
               </div>
+              <div class="stat-card full" id="staging-studio-box">
+                <div class="stat-label" style="display:flex;justify-content:space-between;align-items:center">
+                  <span>🎭 Frame Staging Studio (1280×720)</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+                  <div>
+                    <label for="staging-env-select" style="font-size:11px;color:var(--mut);display:block;margin-bottom:2px">Nền (Environment)</label>
+                    <select id="staging-env-select" style="width:100%;font-size:12px">
+                      <option value="">-- Không chọn nền (Studio tối) --</option>
+                    </select>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end">
+                    <div>
+                      <label for="staging-add-asset-select" style="font-size:11px;color:var(--mut);display:block;margin-bottom:2px">Thêm Nhân vật / Đạo cụ</label>
+                      <select id="staging-add-asset-select" style="width:100%;font-size:12px">
+                        <option value="">-- Chọn tài sản --</option>
+                      </select>
+                    </div>
+                    <button type="button" id="btn-staging-add-placement" style="font-size:11px;padding:5px 8px">+ Thêm</button>
+                  </div>
+                  <div id="staging-placements-list" style="display:flex;flex-direction:column;gap:5px"></div>
+                  <button type="button" class="primary" id="btn-stage-shot" style="font-size:12px;padding:6px 10px">🎭 Ghép khung hình tham chiếu</button>
+                  <img id="staging-preview-img" alt="Staged Reference Preview" style="display:none;width:100%;border-radius:6px;border:1px solid var(--line);margin-top:4px">
+                  <div id="staging-spatial-desc" style="font-size:11px;color:#94a3b8;line-height:1.35"></div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -418,56 +454,102 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
             </div>
 
             <form class="asset-form-box" id="asset-form">
-              <div style="font-weight:700;font-size:12px;color:#fff">Thêm / Cập nhật Tài sản</div>
-              <div>
-                <label for="asset-scene-select">Chọn nhanh từ cảnh hiện tại</label>
-                <select id="asset-scene-select">
-                  <option value="">-- Nhập ID mới hoặc chọn từ cảnh --</option>
-                </select>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 110px;gap:6px">
-                <div>
-                  <label for="asset-id-input">Asset ID</label>
-                  <input type="text" id="asset-id-input" placeholder="CHAR_PROTAGONIST_01" required>
-                </div>
-                <div>
-                  <label for="asset-type-select">Loại</label>
-                  <select id="asset-type-select">
-                    <option value="character">Nhân vật</option>
-                    <option value="prop">Sản phẩm</option>
-                  </select>
-                </div>
+              <div style="font-weight:700;font-size:12px;color:#fff">Tạo nhanh Tài sản (Prompt-First)</div>
+              <div class="asset-type-pills" id="asset-type-pills">
+                <button type="button" class="asset-type-pill active" data-atype="character">👤 Nhân vật</button>
+                <button type="button" class="asset-type-pill" data-atype="environment">🏞️ Nền (16:9)</button>
+                <button type="button" class="asset-type-pill" data-atype="prop">📦 Đạo cụ</button>
               </div>
               <div>
-                <label for="asset-display-name">Tên hiển thị</label>
-                <input type="text" id="asset-display-name" placeholder="VD: Nhân vật chính / Ly cà phê">
+                <textarea id="asset-prompt-input" rows="3" placeholder="Mô tả nhân vật (VD: Cô gái trẻ mặc áo blazer be, tóc buộc nửa, ánh sáng studio...)" style="width:100%;font-size:12px;resize:vertical"></textarea>
               </div>
-              <div>
-                <label for="asset-file-input">Ảnh tham chiếu (.png / .jpg / .webp, ≤ 5MB)</label>
-                <div class="asset-preview-wrap">
-                  <img id="asset-preview-img" alt="Preview">
-                  <input type="file" id="asset-file-input" accept="image/png,image/jpeg,image/webp">
-                </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                <button type="button" class="primary" id="btn-ai-gen-asset" style="font-size:12px">✨ Tạo nháp bằng AI</button>
+                <button type="button" id="asset-upload-btn" style="font-size:11.5px">📁 Nhập ảnh (PNG Alpha)</button>
               </div>
-              <div>
-                <label for="asset-trigger-input">Trigger Word / Mô tả nhận diện</label>
-                <input type="text" id="asset-trigger-input" placeholder="VD: young Vietnamese woman in beige blazer">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-size:11px;color:var(--mut)">
+                  <input type="checkbox" id="asset-remove-bg-chk" style="width:auto"> Tự tách nền ảnh tải lên
+                </label>
+                <input type="file" id="asset-file-input" accept="image/png,image/jpeg,image/webp" style="display:none">
               </div>
-              <details>
-                <summary style="font-size:11.5px;color:var(--mut);cursor:pointer">Tùy chọn ComfyUI LoRA (nâng cao)</summary>
-                <div style="display:grid;grid-template-columns:1fr 74px;gap:6px;margin-top:6px">
+
+              <details id="asset-advanced-fields">
+                <summary style="font-size:11.5px;color:var(--mut);cursor:pointer;user-select:none">⚙️ Tùy chọn nâng cao (ID, Trigger, LoRA)</summary>
+                <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
                   <div>
-                    <label for="asset-lora-input">LoRA Filename</label>
-                    <input type="text" id="asset-lora-input" placeholder="protagonist_v1.safetensors">
+                    <label for="asset-scene-select">Chọn nhanh từ cảnh hiện tại</label>
+                    <select id="asset-scene-select">
+                      <option value="">-- Tự động đặt ID hoặc chọn từ cảnh --</option>
+                    </select>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 110px;gap:6px">
+                    <div>
+                      <label for="asset-id-input">Asset ID</label>
+                      <input type="text" id="asset-id-input" placeholder="Tự sinh nếu để trống">
+                    </div>
+                    <div>
+                      <label for="asset-type-select">Loại</label>
+                      <select id="asset-type-select">
+                        <option value="character">Nhân vật</option>
+                        <option value="prop">Sản phẩm</option>
+                        <option value="environment">Nền (Environment)</option>
+                      </select>
+                    </div>
                   </div>
                   <div>
-                    <label for="asset-strength-input">Strength</label>
-                    <input type="number" id="asset-strength-input" step="0.05" min="0" max="2" value="0.85">
+                    <label for="asset-display-name">Tên hiển thị</label>
+                    <input type="text" id="asset-display-name" placeholder="Tự sinh từ prompt">
                   </div>
+                  <div>
+                    <label for="asset-description">Mô tả chi tiết</label>
+                    <input type="text" id="asset-description" placeholder="Tự đồng bộ từ prompt">
+                  </div>
+                  <div>
+                    <label for="asset-lighting">Gợi ý ánh sáng (Lighting Hint)</label>
+                    <input type="text" id="asset-lighting" placeholder="VD: soft morning sunlight from left window">
+                  </div>
+                  <div class="asset-preview-wrap">
+                    <img id="asset-preview-img" alt="Preview">
+                  </div>
+                  <div>
+                    <label for="asset-trigger-input">Trigger Word / Mô tả nhận diện</label>
+                    <input type="text" id="asset-trigger-input" placeholder="Tự sinh từ prompt">
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 74px;gap:6px">
+                    <div>
+                      <label for="asset-lora-input">LoRA Filename</label>
+                      <input type="text" id="asset-lora-input" placeholder="protagonist_v1.safetensors">
+                    </div>
+                    <div>
+                      <label for="asset-strength-input">Strength</label>
+                      <input type="number" id="asset-strength-input" step="0.05" min="0" max="2" value="0.85">
+                    </div>
+                  </div>
+                  <button type="submit" id="asset-save-btn" style="font-size:11.5px">💾 Lưu trực tiếp (không qua nháp)</button>
                 </div>
               </details>
-              <button type="submit" class="primary" id="asset-save-btn">💾 Lưu &amp; Khóa vào cảnh</button>
             </form>
+
+            <!-- Khung Duyệt & Sửa Nháp (Draft -> Refine -> Commit) -->
+            <div class="draft-box" id="draft-workspace">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong style="font-size:12px;color:#38bdf8">🧪 Duyệt &amp; Sửa Nháp (<span id="draft-version-label">v1</span>)</strong>
+                <span id="draft-alpha-badge" class="asset-badge" style="display:none;background:#064e3b;color:#6ee7b7">✨ Không nền (PNG Alpha)</span>
+              </div>
+              <div class="draft-preview-stage checker-bg">
+                <img id="draft-preview-img" alt="Draft Preview">
+              </div>
+              <div class="draft-history-strip" id="draft-history-strip"></div>
+              <div style="display:flex;gap:6px">
+                <input type="text" id="draft-refine-input" placeholder="✏️ Sửa tiếp (VD: đổi áo sang màu xanh, thêm kính râm...)" style="flex:1;font-size:12px">
+                <button type="button" id="btn-draft-refine" style="font-size:11.5px;white-space:nowrap">🔄 Sửa ảnh này</button>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr auto;gap:6px">
+                <button type="button" class="primary" id="btn-draft-commit" style="font-size:12px">✅ Chốt &amp; Lưu vào thư viện</button>
+                <button type="button" id="btn-draft-discard" style="font-size:12px">🗑️ Hủy nháp</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1096,6 +1178,9 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     setText("stage-shot-label", shot.shot_id + " · " + (ph ? ph.action_phase : "-"));
 
     setText("shot-id", shot.shot_id + " (" + shot.duration_sec.toFixed(2) + "s)");
+    if (typeof window.__syncStagingForShot === "function") {
+      window.__syncStagingForShot(shot.shot_id);
+    }
     setText("phase-name", ph ? ph.motion_id + " — " + ph.action_phase + " (" + ph.start_time_sec + "–" + ph.end_time_sec + "s)" : "-");
     var cue = "";
     shot.phases.forEach(function (p) { if (!cue && p.initial_state_cue) cue = p.initial_state_cue; });
@@ -1925,6 +2010,8 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
   var assetIdInput = $("asset-id-input");
   var assetTypeSel = $("asset-type-select");
   var assetDisplayInput = $("asset-display-name");
+  var assetDescInput = $("asset-description");
+  var assetLightingInput = $("asset-lighting");
   var assetFileInput = $("asset-file-input");
   var assetPreviewImg = $("asset-preview-img");
   var assetTriggerInput = $("asset-trigger-input");
@@ -1933,6 +2020,80 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
   var pendingAssetBase64 = "";
   var pendingAssetFilename = "";
   var lastAssetsData = null;
+
+  var assetPromptInput = $("asset-prompt-input");
+  var assetRemoveBgChk = $("asset-remove-bg-chk");
+  var draftWorkspaceEl = $("draft-workspace");
+  var draftPreviewImg = $("draft-preview-img");
+  var draftAlphaBadge = $("draft-alpha-badge");
+  var draftVersionLabel = $("draft-version-label");
+  var draftHistoryStrip = $("draft-history-strip");
+  var draftRefineInput = $("draft-refine-input");
+  var activeDraft = null;
+  var activeDraftVersion = 1;
+
+  var _promptPlaceholders = {
+    character: "Mô tả nhân vật (VD: Cô gái trẻ mặc áo blazer be, tóc buộc nửa, ánh sáng studio...)",
+    environment: "Mô tả bối cảnh 16:9 (VD: Quán cà phê Sài Gòn buổi sáng, nắng xiên qua cửa kính, không có người...)",
+    prop: "Mô tả đạo cụ (VD: Ly cà phê sứ trắng đặt trên đĩa nhỏ, ánh sáng sản phẩm...)"
+  };
+
+  document.querySelectorAll(".asset-type-pill").forEach(function (pill) {
+    pill.addEventListener("click", function () {
+      var atype = pill.getAttribute("data-atype") || "character";
+      assetTypeSel.value = atype;
+      document.querySelectorAll(".asset-type-pill").forEach(function (p) {
+        p.classList.toggle("active", p === pill);
+      });
+      if (_promptPlaceholders[atype]) {
+        assetPromptInput.placeholder = _promptPlaceholders[atype];
+      }
+    });
+  });
+
+  function renderDraftWorkspace(draftData) {
+    activeDraft = draftData;
+    if (!draftData) {
+      draftWorkspaceEl.style.display = "none";
+      return;
+    }
+    draftWorkspaceEl.style.display = "flex";
+    var hist = draftData.history || [];
+    activeDraftVersion = draftData.version || (hist.length ? hist[hist.length - 1].version : 1);
+    var cur = hist.find(function (h) { return h.version === activeDraftVersion; }) || hist[hist.length - 1];
+    draftVersionLabel.textContent = "v" + activeDraftVersion;
+    if (cur && cur.preview_url) {
+      draftPreviewImg.src = cur.preview_url + "?t=" + Date.now();
+    }
+    var hasAlpha = cur ? !!cur.has_transparency : !!draftData.has_transparency;
+    draftAlphaBadge.style.display = hasAlpha ? "inline-block" : "none";
+
+    var meta = draftData.suggested_metadata || {};
+    if (meta.asset_id && !assetIdInput.value.trim()) assetIdInput.value = meta.asset_id;
+    if (meta.display_name && !assetDisplayInput.value.trim()) assetDisplayInput.value = meta.display_name;
+    if (meta.trigger_word && !assetTriggerInput.value.trim()) assetTriggerInput.value = meta.trigger_word;
+    if (meta.description && !assetDescInput.value.trim()) assetDescInput.value = meta.description;
+
+    draftHistoryStrip.innerHTML = "";
+    if (hist.length > 1) {
+      hist.forEach(function (h) {
+        var th = document.createElement("img");
+        th.className = "draft-thumb checker-bg" + (h.version === activeDraftVersion ? " active" : "");
+        th.src = h.preview_url + "?t=" + Date.now();
+        th.title = "Phiên bản v" + h.version;
+        th.addEventListener("click", function () {
+          activeDraftVersion = h.version;
+          draftData.version = h.version;
+          renderDraftWorkspace(draftData);
+        });
+        draftHistoryStrip.appendChild(th);
+      });
+    }
+  }
+
+  $("asset-upload-btn").addEventListener("click", function () {
+    assetFileInput.click();
+  });
 
   assetFileInput.addEventListener("change", function () {
     var file = assetFileInput.files && assetFileInput.files[0];
@@ -1944,10 +2105,28 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     }
     pendingAssetFilename = file.name || "reference.png";
     var reader = new FileReader();
-    reader.onload = function (ev) {
+    reader.onload = async function (ev) {
       pendingAssetBase64 = String(ev.target.result || "");
       assetPreviewImg.src = pendingAssetBase64;
       assetPreviewImg.style.display = "block";
+      var res = await fetch("/api/assets/draft/upload", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          asset_type: assetTypeSel.value,
+          prompt: assetPromptInput.value.trim(),
+          image_base64: pendingAssetBase64,
+          image_filename: pendingAssetFilename,
+          remove_background: !!assetRemoveBgChk.checked
+        })
+      });
+      var d = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        showToast("Lỗi tải ảnh nháp: " + (d.error || res.status), "err");
+        return;
+      }
+      renderDraftWorkspace(d);
+      showToast("Đã tải ảnh vào khung duyệt nháp!", "ok");
     };
     reader.readAsDataURL(file);
   });
@@ -1965,6 +2144,8 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     assetIdInput.value = item.asset_id || "";
     assetTypeSel.value = item.asset_type || "character";
     assetDisplayInput.value = item.display_name || item.asset_id || "";
+    assetDescInput.value = item.description || "";
+    assetLightingInput.value = item.lighting_hint || "";
     assetTriggerInput.value = item.trigger_word || "";
     assetLoraInput.value = item.lora_filename || item.filename || "";
     assetStrengthInput.value = item.strength_model != null ? String(item.strength_model) : "0.85";
@@ -2003,14 +2184,14 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     }
     assets.forEach(function (item) {
       var card = el("div", "asset-card");
-      var thumb = el("div", "asset-thumb");
+      var thumb = el("div", "asset-thumb" + (item.has_transparency ? " checker-bg" : ""));
       if (item.image_url) {
         var img = document.createElement("img");
         img.src = item.image_url + "?t=" + Date.now();
         img.alt = item.asset_id;
         thumb.appendChild(img);
       } else {
-        thumb.textContent = item.asset_type === "prop" ? "📦" : "👤";
+        thumb.textContent = item.asset_type === "prop" ? "📦" : (item.asset_type === "environment" ? "🏞️" : "👤");
       }
       card.appendChild(thumb);
 
@@ -2019,7 +2200,11 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       var strong = el("strong", null, item.display_name || item.asset_id);
       strong.style.fontSize = "12px";
       titleRow.appendChild(strong);
-      titleRow.appendChild(el("span", "asset-badge", item.asset_type === "prop" ? "Sản phẩm" : "Nhân vật"));
+      var typeLabel = item.asset_type === "prop" ? "Sản phẩm" : (item.asset_type === "environment" ? "Nền" : "Nhân vật");
+      titleRow.appendChild(el("span", "asset-badge", typeLabel));
+      if (item.has_transparency) {
+        titleRow.appendChild(el("span", "asset-badge", "✨ Alpha"));
+      }
       if (item.locked) {
         titleRow.appendChild(el("span", "asset-badge locked", "🔒 Đã khóa"));
       }
@@ -2080,6 +2265,8 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       asset_id: assetId,
       asset_type: assetTypeSel.value,
       display_name: assetDisplayInput.value.trim() || assetId,
+      description: assetDescInput.value.trim(),
+      lighting_hint: assetLightingInput.value.trim(),
       trigger_word: assetTriggerInput.value.trim(),
       lora_filename: assetLoraInput.value.trim(),
       strength_model: parseFloat(assetStrengthInput.value || "0.85") || 0.85,
@@ -2102,6 +2289,295 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     showToast("Đã lưu & khóa tài sản " + assetId + " vào cảnh!", "ok");
     await loadAssets();
   });
+
+  $("btn-ai-gen-asset").addEventListener("click", async function () {
+    var promptTxt = assetPromptInput.value.trim() || assetDescInput.value.trim() || assetTriggerInput.value.trim();
+    if (!promptTxt) {
+      showToast("Vui lòng nhập mô tả (Prompt) để AI tạo nháp", "err");
+      return;
+    }
+    var btn = $("btn-ai-gen-asset");
+    btn.disabled = true;
+    var oldTxt = btn.textContent;
+    btn.textContent = "⏳ Đang tạo nháp...";
+    try {
+      var res = await fetch("/api/assets/draft/generate", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          asset_type: assetTypeSel.value,
+          prompt: promptTxt
+        })
+      });
+      var d = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        showToast("Lỗi tạo nháp AI: " + (d.error || res.status), "err");
+        return;
+      }
+      assetIdInput.value = (d.suggested_metadata && d.suggested_metadata.asset_id) || "";
+      assetDisplayInput.value = (d.suggested_metadata && d.suggested_metadata.display_name) || "";
+      assetTriggerInput.value = (d.suggested_metadata && d.suggested_metadata.trigger_word) || "";
+      assetDescInput.value = (d.suggested_metadata && d.suggested_metadata.description) || promptTxt;
+      renderDraftWorkspace(d);
+      showToast("Đã tạo bản nháp v1! Bạn có thể sửa tiếp hoặc Chốt lưu.", "ok");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldTxt;
+    }
+  });
+
+  $("btn-draft-refine").addEventListener("click", async function () {
+    if (!activeDraft || !activeDraft.draft_id) return;
+    var editTxt = draftRefineInput.value.trim();
+    if (!editTxt) {
+      showToast("Vui lòng nhập yêu cầu chỉnh sửa ảnh", "err");
+      return;
+    }
+    var btn = $("btn-draft-refine");
+    btn.disabled = true;
+    var oldTxt = btn.textContent;
+    btn.textContent = "⏳ Đang sửa...";
+    try {
+      var res = await fetch("/api/assets/draft/refine", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          draft_id: activeDraft.draft_id,
+          base_version: activeDraftVersion,
+          edit_prompt: editTxt
+        })
+      });
+      var d = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        showToast("Lỗi sửa nháp: " + (d.error || res.status), "err");
+        return;
+      }
+      draftRefineInput.value = "";
+      renderDraftWorkspace(d);
+      showToast("Đã cập nhật bản nháp v" + d.version + "!", "ok");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldTxt;
+    }
+  });
+
+  $("btn-draft-commit").addEventListener("click", async function () {
+    if (!activeDraft || !activeDraft.draft_id) return;
+    var btn = $("btn-draft-commit");
+    btn.disabled = true;
+    try {
+      var res = await fetch("/api/assets/draft/commit", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          draft_id: activeDraft.draft_id,
+          version: activeDraftVersion,
+          asset_id: assetIdInput.value.trim() || undefined,
+          display_name: assetDisplayInput.value.trim() || undefined,
+          description: assetDescInput.value.trim() || undefined,
+          lighting_hint: assetLightingInput.value.trim() || undefined,
+          trigger_word: assetTriggerInput.value.trim() || undefined,
+          lora_filename: assetLoraInput.value.trim() || undefined,
+          strength_model: parseFloat(assetStrengthInput.value || "0.85") || 0.85,
+          lock_in_scene: true
+        })
+      });
+      var d = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        showToast("Lỗi chốt lưu tài sản: " + (d.error || res.status), "err");
+        return;
+      }
+      renderDraftWorkspace(null);
+      assetPromptInput.value = "";
+      assetFileInput.value = "";
+      pendingAssetBase64 = "";
+      pendingAssetFilename = "";
+      showToast("Đã chốt & lưu " + d.asset.asset_id + " vào thư viện!", "ok");
+      await loadAssets();
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("btn-draft-discard").addEventListener("click", async function () {
+    if (!activeDraft || !activeDraft.draft_id) {
+      renderDraftWorkspace(null);
+      return;
+    }
+    await fetch("/api/assets/draft/" + encodeURIComponent(activeDraft.draft_id), { method: "DELETE" });
+    renderDraftWorkspace(null);
+    assetFileInput.value = "";
+    pendingAssetBase64 = "";
+    pendingAssetFilename = "";
+    showToast("Đã hủy bản nháp.", "ok");
+  });
+
+  // --- Frame Staging Studio (Tab 2) ---
+  var stagingEnvSel = $("staging-env-select");
+  var stagingAddSel = $("staging-add-asset-select");
+  var stagingListEl = $("staging-placements-list");
+  var stagingPreviewImg = $("staging-preview-img");
+  var stagingSpatialEl = $("staging-spatial-desc");
+  var activeStagingShotId = "";
+  var stagingPlacements = [];
+
+  function refreshStagingAssetDropdowns() {
+    var assets = (lastAssetsData && lastAssetsData.assets) || [];
+    var prevEnv = stagingEnvSel.value;
+    stagingEnvSel.innerHTML = '<option value="">-- Không chọn nền (Studio tối) --</option>';
+    stagingAddSel.innerHTML = '<option value="">-- Chọn tài sản --</option>';
+    assets.forEach(function (a) {
+      if (a.asset_type === "environment") {
+        var opt = document.createElement("option");
+        opt.value = a.asset_id;
+        opt.textContent = (a.display_name || a.asset_id) + " (" + a.asset_id + ")";
+        stagingEnvSel.appendChild(opt);
+      } else {
+        var opt2 = document.createElement("option");
+        opt2.value = a.asset_id + "|" + (a.asset_type || "character");
+        opt2.textContent = (a.asset_type === "prop" ? "📦 " : "👤 ") + (a.display_name || a.asset_id);
+        stagingAddSel.appendChild(opt2);
+      }
+    });
+    if (prevEnv) stagingEnvSel.value = prevEnv;
+  }
+
+  function renderStagingPlacements() {
+    stagingListEl.innerHTML = "";
+    if (!stagingPlacements.length) {
+      stagingListEl.innerHTML = '<div class="mut" style="font-size:11px">Chưa có nhân vật/đạo cụ nào trong khung hình.</div>';
+      return;
+    }
+    stagingPlacements.forEach(function (p, i) {
+      var row = el("div", null);
+      row.style.cssText = "border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel2);font-size:11px;display:flex;flex-direction:column;gap:4px";
+      var hdr = el("div", null);
+      hdr.style.cssText = "display:flex;justify-content:space-between;align-items:center;font-weight:700";
+      hdr.appendChild(el("span", null, p.asset_id + " (" + p.asset_type + ")"));
+      var rm = el("button", null, "✕");
+      rm.type = "button";
+      rm.style.cssText = "padding:1px 6px;font-size:10px";
+      rm.addEventListener("click", function () {
+        stagingPlacements.splice(i, 1);
+        renderStagingPlacements();
+      });
+      hdr.appendChild(rm);
+      row.appendChild(hdr);
+
+      var grid = el("div", null);
+      grid.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:4px";
+      [["x_norm", "X", 0.05, 0, 1], ["y_norm", "Y", 0.05, 0, 1], ["scale", "Scale", 0.05, 0.1, 2.5], ["z_order", "Z", 1, -5, 20]].forEach(function (cfg) {
+        var wrap = el("div", null);
+        wrap.appendChild(el("span", "mut", cfg[1] + " "));
+        var inp = document.createElement("input");
+        inp.type = "number";
+        inp.step = String(cfg[2]);
+        inp.min = String(cfg[3]);
+        inp.max = String(cfg[4]);
+        inp.value = String(p[cfg[0]]);
+        inp.style.cssText = "width:100%;font-size:11px;padding:2px 4px";
+        inp.addEventListener("change", function () {
+          p[cfg[0]] = cfg[0] === "z_order" ? parseInt(inp.value || "0", 10) : parseFloat(inp.value || "0.5");
+        });
+        wrap.appendChild(inp);
+        grid.appendChild(wrap);
+      });
+      row.appendChild(grid);
+
+      var flipLbl = el("label", null);
+      flipLbl.style.cssText = "display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--mut)";
+      var flipChk = document.createElement("input");
+      flipChk.type = "checkbox";
+      flipChk.checked = !!p.flip_x;
+      flipChk.addEventListener("change", function () { p.flip_x = !!flipChk.checked; });
+      flipLbl.appendChild(flipChk);
+      flipLbl.appendChild(document.createTextNode("Lật ngang (flip_x)"));
+      row.appendChild(flipLbl);
+
+      stagingListEl.appendChild(row);
+    });
+  }
+
+  $("btn-staging-add-placement").addEventListener("click", function () {
+    var val = stagingAddSel.value;
+    if (!val) return;
+    var parts = val.split("|");
+    stagingPlacements.push({
+      asset_id: parts[0],
+      asset_type: parts[1] || "character",
+      x_norm: 0.5,
+      y_norm: 0.6,
+      scale: 0.7,
+      flip_x: false,
+      z_order: stagingPlacements.length + 1
+    });
+    renderStagingPlacements();
+  });
+
+  $("btn-stage-shot").addEventListener("click", async function () {
+    if (!activeStagingShotId) {
+      showToast("Chưa chọn Shot nào để ghép khung hình", "err");
+      return;
+    }
+    var btn = $("btn-stage-shot");
+    btn.disabled = true;
+    try {
+      var res = await fetch("/api/shots/" + encodeURIComponent(activeStagingShotId) + "/staging", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          environment_id: stagingEnvSel.value || null,
+          placements: stagingPlacements
+        })
+      });
+      var d = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        showToast("Lỗi ghép khung hình: " + (d.error || res.status), "err");
+        return;
+      }
+      if (d.staged_image_url) {
+        stagingPreviewImg.src = d.staged_image_url + "?t=" + Date.now();
+        stagingPreviewImg.style.display = "block";
+      }
+      stagingSpatialEl.textContent = d.spatial_description || "";
+      showToast("Đã ghép staged-ref.png cho " + activeStagingShotId, "ok");
+      await refreshAll(false, false);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  window.__syncStagingForShot = function (shotId) {
+    if (!shotId || shotId === activeStagingShotId) return;
+    activeStagingShotId = shotId;
+    refreshStagingAssetDropdowns();
+    var shots = (S && S.tracks && S.tracks.shots) || [];
+    var stShot = shots.find(function (s) { return s && s.shot_id === shotId; });
+    var fc = stShot && stShot.frame_casting;
+    if (fc) {
+      stagingEnvSel.value = fc.environment_id || "";
+      stagingPlacements = Array.isArray(fc.placements) ? JSON.parse(JSON.stringify(fc.placements)) : [];
+      if (fc.staged_reference_path) {
+        var fname = String(fc.staged_reference_path).split("/").pop();
+        stagingPreviewImg.src = "/api/staging/file/" + encodeURIComponent(fname) + "?t=" + Date.now();
+        stagingPreviewImg.style.display = "block";
+      } else {
+        stagingPreviewImg.style.display = "none";
+      }
+    } else {
+      stagingEnvSel.value = (S && S.global_locks && S.global_locks.environment_id) || "";
+      stagingPlacements = [];
+      stagingPreviewImg.style.display = "none";
+    }
+    stagingSpatialEl.textContent = "";
+    renderStagingPlacements();
+  };
+
+  var _origRenderAssets = renderAssets;
+  renderAssets = function (data) {
+    _origRenderAssets(data);
+    refreshStagingAssetDropdowns();
+  };
 
   // Boot
   loadSettings(false);

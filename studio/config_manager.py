@@ -48,6 +48,14 @@ SETTINGS_GROUPS: list[dict[str, Any]] = [
                 "default": "sora-2",
                 "placeholder": "sora-2",
             },
+            {
+                "key": "OPENAI_IMAGE_MODEL",
+                "label": "OpenAI Image Model (Asset Gen)",
+                "secret": False,
+                "type": "text",
+                "default": "gpt-image-1",
+                "placeholder": "gpt-image-1",
+            },
         ],
     },
     {

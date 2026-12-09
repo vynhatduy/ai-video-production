@@ -1419,5 +1419,302 @@ class TestStudioServerAssetStudio(unittest.TestCase):
         self.assertEqual(orphan_ids, [], f"Orphan DOM IDs referenced in JS: {orphan_ids}")
 
 
+class TestStudioServerAssetGenAndFrameStaging(unittest.TestCase):
+    composer = _load("composer_for_staging_tests", COMPOSER_PATH)
+
+    def _create_state_file(self, tmpdir: str) -> Path:
+        out_dir = Path(tmpdir) / "scene"
+        self.composer.compose_scene(SCRIPT02_PATH, out_dir, "both")
+        return out_dir / "sequence-state.json"
+
+    def test_generate_asset_and_stage_shot_endpoints(self):
+        import base64
+        import io
+        from PIL import Image
+
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            state_path = self._create_state_file(tmp)
+            reg_path = tmp_path / "asset_registry.json"
+            reg_path.write_text("{}", encoding="utf-8")
+            assets_dir = tmp_path / "assets"
+            env_path = tmp_path / ".env"
+            env_path.write_text("", encoding="utf-8")
+
+            server = srv_mod.create_studio_server(
+                state_path,
+                port=0,
+                env_path=env_path,
+                asset_registry_path=reg_path,
+                assets_dir=assets_dir,
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                # 1. Missing OPENAI_API_KEY -> 400
+                with mock.patch.dict(os.environ, {}, clear=True):
+                    code_err, res_err = _http_json(
+                        f"{base}/api/assets/generate",
+                        method="POST",
+                        payload={
+                            "asset_id": "ENV_CAFE_01",
+                            "asset_type": "environment",
+                            "description": "Warm Saigon cafe interior",
+                        },
+                    )
+                self.assertEqual(code_err, 400)
+                self.assertIn("OPENAI_API_KEY", res_err.get("error", ""))
+
+                # 2. Generate environment & character via mocked OpenAI Images API
+                def _png_b64(w, h, color):
+                    buf = io.BytesIO()
+                    Image.new("RGBA", (w, h), color).save(buf, format="PNG")
+                    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+                env_resp = mock.MagicMock()
+                env_resp.status_code = 200
+                env_resp.json.return_value = {"data": [{"b64_json": _png_b64(1536, 1024, (30, 70, 120, 255))}]}
+
+                char_resp = mock.MagicMock()
+                char_resp.status_code = 200
+                char_resp.json.return_value = {"data": [{"b64_json": _png_b64(1024, 1024, (220, 60, 60, 255))}]}
+
+                with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test-123"}, clear=True):
+                    with mock.patch("requests.post", side_effect=[env_resp, char_resp]):
+                        code_env, res_env = _http_json(
+                            f"{base}/api/assets/generate",
+                            method="POST",
+                            payload={
+                                "asset_id": "ENV_CAFE_01",
+                                "asset_type": "environment",
+                                "display_name": "Saigon Cafe",
+                                "description": "Warm Saigon cafe interior",
+                                "lighting_hint": "morning sunlight",
+                                "lock_in_scene": True,
+                            },
+                        )
+                        self.assertEqual(code_env, 200, res_env)
+                        self.assertEqual(res_env["asset"]["asset_type"], "environment")
+                        self.assertTrue((assets_dir / "ENV_CAFE_01.png").is_file())
+
+                        code_ch, res_ch = _http_json(
+                            f"{base}/api/assets/generate",
+                            method="POST",
+                            payload={
+                                "asset_id": "CHAR_PROTAGONIST_01",
+                                "asset_type": "character",
+                                "display_name": "Linh",
+                                "description": "young woman in beige blazer",
+                            },
+                        )
+                        self.assertEqual(code_ch, 200, res_ch)
+                        self.assertTrue((assets_dir / "CHAR_PROTAGONIST_01.png").is_file())
+
+                # Verify global_locks synced environment_id
+                _, state_json = _http_json(f"{base}/api/state")
+                self.assertEqual(state_json["global_locks"]["environment_id"], "ENV_CAFE_01")
+                shot_id = state_json["tracks"]["shots"][0]["shot_id"]
+
+                # 3. Stage Shot 01 via POST /api/shots/<shot_id>/staging
+                code_st, res_st = _http_json(
+                    f"{base}/api/shots/{shot_id}/staging",
+                    method="POST",
+                    payload={
+                        "environment_id": "ENV_CAFE_01",
+                        "placements": [
+                            {
+                                "asset_id": "CHAR_PROTAGONIST_01",
+                                "asset_type": "character",
+                                "x_norm": 0.35,
+                                "y_norm": 0.62,
+                                "scale": 0.75,
+                                "flip_x": False,
+                                "z_order": 1,
+                            }
+                        ],
+                    },
+                )
+                self.assertEqual(code_st, 200, res_st)
+                self.assertEqual(res_st["status"], "staged")
+                self.assertIn("Saigon Cafe", res_st["spatial_description"])
+                self.assertTrue(res_st["staged_image_url"].startswith("/api/staging/file/"))
+
+                # 4. Fetch staged image via GET /api/staging/file/...
+                with urllib.request.urlopen(f"{base}{res_st['staged_image_url']}", timeout=5) as img_resp:
+                    self.assertEqual(img_resp.status, 200)
+                    raw_img = img_resp.read()
+                    with Image.open(io.BytesIO(raw_img)) as im:
+                        self.assertEqual(im.size, (1280, 720))
+
+                # 5. Filter GET /api/assets?asset_type=environment
+                code_lst, res_lst = _http_json(f"{base}/api/assets?asset_type=environment")
+                self.assertEqual(code_lst, 200)
+                self.assertEqual(len(res_lst["assets"]), 1)
+                self.assertEqual(res_lst["assets"][0]["asset_id"], "ENV_CAFE_01")
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_staging_and_ai_gen_ui_markers_present(self):
+        html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            "btn-ai-gen-asset",
+            "asset-prompt-input",
+            "asset-advanced-fields",
+            "draft-workspace",
+            "draft-refine-input",
+            "btn-draft-refine",
+            "btn-draft-commit",
+            "btn-draft-discard",
+            "asset-upload-btn",
+            "staging-env-select",
+            "btn-stage-shot",
+            "staging-preview-img",
+        ):
+            self.assertIn(marker, html_text, f"Missing v4.6.1 UI marker: {marker}")
+
+    def test_draft_generate_refine_commit_and_upload_alpha_lifecycle(self):
+        import base64
+        import io
+        from PIL import Image
+
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            state_path = self._create_state_file(tmp)
+            reg_path = tmp_path / "asset_registry.json"
+            reg_path.write_text("{}", encoding="utf-8")
+            assets_dir = tmp_path / "assets"
+            env_path = tmp_path / ".env"
+            env_path.write_text("", encoding="utf-8")
+
+            server = srv_mod.create_studio_server(
+                state_path,
+                port=0,
+                env_path=env_path,
+                asset_registry_path=reg_path,
+                assets_dir=assets_dir,
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                def _alpha_png_b64(color):
+                    im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+                    for y in range(16, 48):
+                        for x in range(16, 48):
+                            im.putpixel((x, y), color)
+                    buf = io.BytesIO()
+                    im.save(buf, format="PNG")
+                    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+                v1_resp = mock.MagicMock()
+                v1_resp.status_code = 200
+                v1_resp.json.return_value = {"data": [{"b64_json": _alpha_png_b64((200, 50, 50, 255))}]}
+
+                v2_resp = mock.MagicMock()
+                v2_resp.status_code = 200
+                v2_resp.json.return_value = {"data": [{"b64_json": _alpha_png_b64((50, 200, 50, 255))}]}
+
+                with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test-123"}, clear=True):
+                    with mock.patch("requests.post", side_effect=[v1_resp, v2_resp]):
+                        # 1. Draft generate (v1) -> NOT in GET /api/assets yet
+                        c1, d1 = _http_json(
+                            f"{base}/api/assets/draft/generate",
+                            method="POST",
+                            payload={
+                                "asset_type": "character",
+                                "prompt": "Young woman in beige blazer",
+                            },
+                        )
+                        self.assertEqual(c1, 200, d1)
+                        self.assertEqual(d1["version"], 1)
+                        self.assertTrue(d1["has_transparency"])
+                        self.assertTrue(d1["suggested_metadata"]["asset_id"].startswith("CHAR_"))
+                        draft_id = d1["draft_id"]
+
+                        _, assets_mid1 = _http_json(f"{base}/api/assets")
+                        self.assertEqual(len(assets_mid1["assets"]), 0)
+
+                        # 2. Draft refine (v2) -> still NOT in GET /api/assets
+                        c2, d2 = _http_json(
+                            f"{base}/api/assets/draft/refine",
+                            method="POST",
+                            payload={
+                                "draft_id": draft_id,
+                                "edit_prompt": "add a red scarf",
+                            },
+                        )
+                        self.assertEqual(c2, 200, d2)
+                        self.assertEqual(d2["version"], 2)
+                        self.assertEqual(len(d2["history"]), 2)
+                        self.assertTrue(d2["has_transparency"])
+
+                        _, assets_mid2 = _http_json(f"{base}/api/assets")
+                        self.assertEqual(len(assets_mid2["assets"]), 0)
+
+                        # 3. Path traversal guard on /api/assets/draft/file/
+                        try:
+                            with urllib.request.urlopen(f"{base}/api/assets/draft/file/..%2F..%2Fsecret.txt", timeout=5) as r_trav:
+                                code_trav = r_trav.status
+                        except urllib.error.HTTPError as exc:
+                            code_trav = exc.code
+                        self.assertEqual(code_trav, 403)
+
+                        # 4. Commit draft -> now in GET /api/assets, draft files cleaned up
+                        c3, d3 = _http_json(
+                            f"{base}/api/assets/draft/commit",
+                            method="POST",
+                            payload={
+                                "draft_id": draft_id,
+                                "asset_id": "CHAR_PROTAGONIST_01",
+                                "display_name": "Linh",
+                                "lock_in_scene": True,
+                            },
+                        )
+                        self.assertEqual(c3, 200, d3)
+                        self.assertEqual(d3["status"], "committed")
+                        self.assertTrue(d3["asset"]["has_transparency"])
+                        self.assertTrue((assets_dir / "CHAR_PROTAGONIST_01.png").is_file())
+                        self.assertFalse((assets_dir / "_drafts" / f"{draft_id}_v1.png").exists())
+                        self.assertFalse((assets_dir / "_drafts" / f"{draft_id}_v2.png").exists())
+
+                        _, assets_after = _http_json(f"{base}/api/assets")
+                        self.assertEqual(len(assets_after["assets"]), 1)
+                        self.assertEqual(assets_after["assets"][0]["asset_id"], "CHAR_PROTAGONIST_01")
+                        self.assertTrue(assets_after["assets"][0]["has_transparency"])
+
+                # 5. Draft upload with RGBA PNG -> preserves alpha 100%
+                c4, d4 = _http_json(
+                    f"{base}/api/assets/draft/upload",
+                    method="POST",
+                    payload={
+                        "asset_type": "prop",
+                        "image_base64": "data:image/png;base64," + _alpha_png_b64((40, 80, 220, 255)),
+                        "image_filename": "coffee_cup.png",
+                    },
+                )
+                self.assertEqual(c4, 200, d4)
+                self.assertTrue(d4["has_transparency"])
+                with urllib.request.urlopen(f"{base}{d4['preview_url']}", timeout=5) as prev_resp:
+                    with Image.open(io.BytesIO(prev_resp.read())) as prev_im:
+                        self.assertEqual(prev_im.mode, "RGBA")
+                        self.assertEqual(prev_im.getpixel((0, 0))[3], 0)
+                        self.assertEqual(prev_im.getpixel((32, 32))[3], 255)
+
+                # 6. Discard upload draft -> 200 & file removed
+                req_del = urllib.request.Request(f"{base}/api/assets/draft/{d4['draft_id']}", method="DELETE")
+                with urllib.request.urlopen(req_del, timeout=5) as del_resp:
+                    self.assertEqual(del_resp.status, 200)
+                self.assertFalse((assets_dir / "_drafts" / f"{d4['draft_id']}_v1.png").exists())
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

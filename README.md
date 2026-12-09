@@ -32,6 +32,10 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   ```
   Truy cập `http://localhost:8080/` trên trình duyệt sau khi container khởi động.
 
+## v4.6.1 — Prompt-First Asset Draft Studio & Frame Staging Studio (2026-12-09)
+- **Prompt-First AI Asset Generator & Draft/Refine/Commit (`generation-adapter/asset_generator.py`, `studio/server.py`)**: Tạo nháp nhân vật/nền/đạo cụ chỉ với 1 ô Prompt (hỗ trợ nền trong suốt `RGBA` + tự tách nền), sửa tiếp nhiều vòng (`v1 → v2 → ...`) qua `/images/edits` (fallback `/images/generations`) rồi mới chốt lưu vào `AssetRegistry`.
+- **Frame Staging Studio (`generation-adapter/frame_compositor.py`, `pipeline/render_executor.py`)**: Gán nền, nhân vật, đạo cụ vào từng Shot (`x_norm`, `y_norm`, `scale`, `flip_x`, `z_order`), ghép ảnh tham chiếu `1280x720` bảo toàn kênh Alpha và bơm kèm mô tả bố cục không gian vào pipeline render.
+
 ## v4.5.1 — Production Hardening, Test Isolation & Docker/CI (2026-12-09)
 
 - **100% Green Test Isolation:** Cách ly hoàn toàn `.env` thật, `ffmpeg` thật và repo output trong `studio/tests`, `pipeline/tests`, `tests/` để 11/11 test suites đạt 0 fail, 0 error trên mọi môi trường.

@@ -120,6 +120,7 @@ VISUAL_BRIDGE_PATH = REPO / "pipeline/visual_bridge.py"
 COST_ESTIMATOR_PATH = REPO / "pipeline/cost_estimator.py"
 RENDER_CHECKPOINT_PATH = REPO / "pipeline/render_checkpoint.py"
 ASSET_REGISTRY_PATH = REPO / "generation-adapter/asset_registry.py"
+FRAME_COMPOSITOR_PATH = REPO / "generation-adapter/frame_compositor.py"
 DEFAULT_ASSET_REGISTRY_FILE = REPO / "generation-adapter/examples/asset_registry.json"
 
 EXECUTOR_VERSION = "1.1.0"
@@ -1168,7 +1169,23 @@ def _format_shots_summary(shots_state: list[dict]) -> str:
 
 
 def _load_asset_registry_module():
-    return _load_module("asset_registry", ASSET_REGISTRY_PATH)
+    if "asset_registry" in sys.modules:
+        return sys.modules["asset_registry"]
+    spec = importlib.util.spec_from_file_location("asset_registry", ASSET_REGISTRY_PATH)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["asset_registry"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _load_frame_compositor_module():
+    if "frame_compositor" in sys.modules:
+        return sys.modules["frame_compositor"]
+    spec = importlib.util.spec_from_file_location("frame_compositor", FRAME_COMPOSITOR_PATH)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["frame_compositor"] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _resolve_existing_ref_path(raw_path: str | None, manifest_dir: Path) -> str | None:
@@ -1187,16 +1204,22 @@ def _resolve_scene_asset_locks(
     state_path: str | Path | None = None,
     asset_registry_path: str | Path | None = None,
 ) -> dict:
-    """Resolve primary reference image (character > prop) and trigger words from global_locks & AssetRegistry."""
+    """Resolve primary reference image (character > prop), trigger words, and shot frame_casting."""
     resolved_state = Path(state_path) if state_path is not None else (manifest_dir / "sequence-state.json")
     locks: dict = {}
+    state_shots: list = []
     if resolved_state.is_file():
         try:
             st = _read_json_file(str(resolved_state))
-            if isinstance(st, dict) and isinstance(st.get("global_locks"), dict):
-                locks = st["global_locks"]
+            if isinstance(st, dict):
+                if isinstance(st.get("global_locks"), dict):
+                    locks = st["global_locks"]
+                tracks = st.get("tracks")
+                if isinstance(tracks, dict) and isinstance(tracks.get("shots"), list):
+                    state_shots = tracks["shots"]
         except (OSError, json.JSONDecodeError, RenderError):
             locks = {}
+            state_shots = []
 
     registry = None
     reg_file = Path(asset_registry_path) if asset_registry_path is not None else DEFAULT_ASSET_REGISTRY_FILE
@@ -1243,9 +1266,33 @@ def _resolve_scene_asset_locks(
     # Priority: characters first, then props
     _collect(locks.get("characters"), "character_id")
     _collect(locks.get("props"), "prop_id")
+
+    shot_castings: dict[str, dict] = {}
+    fc_mod = None
+    for s_entry in state_shots:
+        if not isinstance(s_entry, dict):
+            continue
+        sid = str(s_entry.get("shot_id") or "").strip()
+        fc = s_entry.get("frame_casting")
+        if not sid or not isinstance(fc, dict):
+            continue
+        staged_ref = _resolve_existing_ref_path(fc.get("staged_reference_path"), manifest_dir)
+        spatial_desc = ""
+        try:
+            if fc_mod is None:
+                fc_mod = _load_frame_compositor_module()
+            spatial_desc = fc_mod.describe_spatial_layout(fc, registry)
+        except Exception:  # noqa: BLE001
+            spatial_desc = ""
+        shot_castings[sid] = {
+            "staged_reference_path": staged_ref,
+            "spatial_description": spatial_desc,
+        }
+
     return {
         "primary_ref_image": primary_ref_image,
         "trigger_words": trigger_words,
+        "shot_castings": shot_castings,
     }
 
 
@@ -1253,8 +1300,10 @@ def _apply_asset_reference_to_payload(
     request_payload: dict,
     asset_locks: dict,
     shot_state: dict,
+    shot_id: str | None = None,
 ) -> None:
-    """Inject asset reference image (unless visual_handoff already exists) and trigger words."""
+    """Inject staged/asset reference image (unless visual_handoff already exists), trigger words & spatial layout."""
+    shot_casting = (asset_locks.get("shot_castings") or {}).get(shot_id) if shot_id else None
     has_handoff = bool(
         (request_payload.get("visual_handoff") or {}).get("init_image_path")
         or request_payload.get("init_image_path")
@@ -1273,12 +1322,22 @@ def _apply_asset_reference_to_payload(
             request_payload.setdefault("visual_handoff", {"init_image_path": str(handoff_img)})
             request_payload.setdefault("init_image_path", str(handoff_img))
     else:
-        primary_ref = asset_locks.get("primary_ref_image")
+        staged_ref = shot_casting.get("staged_reference_path") if isinstance(shot_casting, dict) else None
+        primary_ref = staged_ref or asset_locks.get("primary_ref_image")
         if primary_ref:
             request_payload["init_image_path"] = primary_ref
             shot_state["init_image_path"] = primary_ref
             shot_state["asset_reference_applied"] = True
             shot_state["asset_reference_image"] = primary_ref
+            if staged_ref:
+                shot_state["staged_reference_applied"] = True
+
+    spatial_desc = shot_casting.get("spatial_description") if isinstance(shot_casting, dict) else ""
+    if isinstance(spatial_desc, str) and spatial_desc.strip():
+        for key in ("prompt", "scene_prompt", "visual_prompt"):
+            val = request_payload.get(key)
+            if isinstance(val, str) and spatial_desc.strip().lower() not in val.lower():
+                request_payload[key] = f"{val} {spatial_desc.strip()}".strip() if val.strip() else spatial_desc.strip()
 
     for tw in reversed(asset_locks.get("trigger_words") or []):
         for key in ("prompt", "scene_prompt", "visual_prompt"):
@@ -1495,7 +1554,7 @@ def execute_cloud_render(
                 raise RenderError(f"{shot_id}: {model} request invalid: {'; '.join(val_errors)}")
 
         with state_lock:
-            _apply_asset_reference_to_payload(request_payload, asset_locks, shots_state[idx])
+            _apply_asset_reference_to_payload(request_payload, asset_locks, shots_state[idx], shot_id=shot_id)
 
         payload_hash = cp_mgr.compute_payload_hash(request_payload)
         with state_lock:
