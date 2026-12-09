@@ -44,6 +44,15 @@ RENDER_EXECUTOR_PATH = REPO / "pipeline" / "render_executor.py"
 RENDER_CHECKPOINT_PATH = REPO / "pipeline" / "render_checkpoint.py"
 COST_ESTIMATOR_PATH = REPO / "pipeline" / "cost_estimator.py"
 DELIVERY_PACKAGER_PATH = REPO / "pipeline" / "delivery_packager.py"
+SCRIPT_GENERATOR_PATH = REPO / "prompt-library" / "script_generator.py"
+SCENE_COMPOSER_PATH = REPO / "composer" / "scene_composer.py"
+
+VALID_THEMES = (
+    "cinematic-atmospheric",
+    "commercial-product",
+    "dynamic-action",
+    "indoor-lifestyle",
+)
 
 SUPPORTED_ENGINES = ("local_comfyui", "cloud_openai", "cloud_kling", "cloud_wan")
 CLOUD_ENGINES = {
@@ -265,6 +274,175 @@ class StudioSession:
             )
             dest = Path(dest_dir) if dest_dir else (src / "delivery-package")
         return dp.package_delivery(src, dest, create_zip=create_zip)
+
+    def _next_scene_id(self) -> str:
+        composer_out = REPO / "composer" / "output"
+        max_num = 0
+        if composer_out.is_dir():
+            for item in composer_out.iterdir():
+                if item.is_dir() and item.name.startswith("SCENE_"):
+                    suffix = item.name[len("SCENE_"):]
+                    if suffix.isdigit():
+                        max_num = max(max_num, int(suffix))
+        candidate = max_num + 1
+        while (composer_out / f"SCENE_{candidate:03d}").exists():
+            candidate += 1
+        return f"SCENE_{candidate:03d}"
+
+    def create_scene(
+        self,
+        prompt: str,
+        theme: str | None = None,
+        scene_name: str | None = None,
+    ) -> dict:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("'prompt' must be a non-empty string")
+        clean_theme = theme.strip() if isinstance(theme, str) and theme.strip() else None
+        if clean_theme is not None and clean_theme not in VALID_THEMES:
+            raise ValueError(f"Unsupported theme: {clean_theme!r}. Must be one of {VALID_THEMES}")
+
+        script_gen = _load("script_generator", SCRIPT_GENERATOR_PATH)
+        composer = _load("scene_composer", SCENE_COMPOSER_PATH)
+        audio_mod = _load("audio_engine", AUDIO_ENGINE_PATH)
+
+        scene_id = self._next_scene_id()
+        out_dir = REPO / "composer" / "output" / scene_id
+        out_dir.mkdir(parents=True, exist_ok=True)
+        script_path = out_dir / "scene-script.json"
+
+        script = script_gen.generate_script_from_prompt(
+            prompt.strip(),
+            output_script_path=script_path,
+            scene_id=scene_id,
+        )
+        if isinstance(scene_name, str) and scene_name.strip():
+            script["scene_name"] = scene_name.strip()
+            script_path.write_text(
+                json.dumps(script, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+
+        composer.compose_scene(
+            script_path,
+            output_dir=out_dir,
+            model="both",
+            theme=clean_theme,
+        )
+        state_path = (out_dir / "sequence-state.json").resolve()
+        if not state_path.is_file():
+            raise RuntimeError(f"compose_scene did not produce {state_path}")
+        audio_mod.synthesize_sequence_audio(state_path, output_dir=out_dir, write_state=True)
+        new_state = json.loads(state_path.read_text(encoding="utf-8"))
+
+        with self._lock:
+            self.mode = "single_scene"
+            self.project_path = None
+            self.project_dir = None
+            self.project_data = None
+            self.project_scenes = []
+            self.state_path = state_path
+            self.state_dir = out_dir.resolve()
+            self.state = new_state
+            self.active_scene_id = new_state.get("sequence_id") or scene_id
+            self.undo_stack = []
+            self.redo_stack = []
+
+        rel_path = str(state_path.relative_to(REPO.resolve()))
+        return {
+            "status": "ok",
+            "scene_id": self.active_scene_id,
+            "state_path": rel_path,
+            "shot_count": len(new_state.get("tracks", {}).get("shots", [])),
+            "duration_sec": float(new_state.get("total_duration_sec", 0.0)),
+        }
+
+    def list_scenes(self) -> dict:
+        repo_resolved = REPO.resolve()
+        search_roots = [
+            ("composer/output", repo_resolved / "composer" / "output"),
+            ("pipeline/output", repo_resolved / "pipeline" / "output"),
+        ]
+        found: list[dict] = []
+        seen: set[Path] = set()
+        with self._lock:
+            active_resolved = self.state_path.resolve()
+
+        for source_label, root in search_roots:
+            if not root.is_dir():
+                continue
+            candidates = [root / "sequence-state.json"]
+            for sub in sorted(root.iterdir()):
+                if sub.is_dir():
+                    candidates.append(sub / "sequence-state.json")
+            for cand in candidates:
+                if not cand.is_file():
+                    continue
+                resolved = cand.resolve()
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                try:
+                    data = json.loads(resolved.read_text(encoding="utf-8"))
+                    if not isinstance(data, dict) or "tracks" not in data:
+                        continue
+                except Exception:  # noqa: BLE001
+                    continue
+                rel = str(resolved.relative_to(repo_resolved))
+                found.append({
+                    "scene_id": data.get("sequence_id") or resolved.parent.name,
+                    "scene_name": data.get("scene_name") or data.get("sequence_id") or resolved.parent.name,
+                    "theme": data.get("active_theme") or data.get("theme") or "cinematic-atmospheric",
+                    "state_path": rel,
+                    "shot_count": len(data.get("tracks", {}).get("shots", [])),
+                    "duration_sec": float(data.get("total_duration_sec", 0.0)),
+                    "source": source_label,
+                    "active": resolved == active_resolved,
+                })
+
+        active_rel = (
+            str(active_resolved.relative_to(repo_resolved))
+            if repo_resolved in active_resolved.parents
+            else str(active_resolved)
+        )
+        return {"scenes": found, "active_state_path": active_rel}
+
+    def load_scene(self, state_path_str: str) -> dict:
+        if not isinstance(state_path_str, str) or not state_path_str.strip():
+            raise ValueError("'state_path' must be a non-empty string")
+        repo_resolved = REPO.resolve()
+        raw = Path(state_path_str.strip())
+        target = (repo_resolved / raw).resolve() if not raw.is_absolute() else raw.resolve()
+        if repo_resolved not in target.parents:
+            raise PermissionError("Access denied: state_path must be inside workspace")
+        if not target.is_file():
+            raise ValueError(f"Scene state file not found: {state_path_str}")
+        try:
+            new_state = json.loads(target.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError(f"Invalid JSON in state file: {exc}") from exc
+        if not isinstance(new_state, dict) or "tracks" not in new_state:
+            raise ValueError("File is not a valid sequence-state.json")
+
+        with self._lock:
+            self.mode = "single_scene"
+            self.project_path = None
+            self.project_dir = None
+            self.project_data = None
+            self.project_scenes = []
+            self.state_path = target
+            self.state_dir = target.parent
+            self.state = new_state
+            self.active_scene_id = new_state.get("sequence_id") or target.parent.name
+            self.undo_stack = []
+            self.redo_stack = []
+
+        return {
+            "status": "ok",
+            "scene_id": self.active_scene_id,
+            "state_path": str(target.relative_to(repo_resolved)),
+            "shot_count": len(new_state.get("tracks", {}).get("shots", [])),
+            "duration_sec": float(new_state.get("total_duration_sec", 0.0)),
+        }
 
     def _sync_disk(self) -> None:
         sm = _load("state_manager", STATE_MANAGER_PATH)
@@ -794,6 +972,9 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
             if path == "/api/project":
                 self._send_json(HTTPStatus.OK, session.get_project_info())
                 return
+            if path == "/api/scenes":
+                self._send_json(HTTPStatus.OK, session.list_scenes())
+                return
             if path == "/api/estimate":
                 qs = parse_qs(parsed.query)
                 engine = qs.get("engine", ["kling"])[0]
@@ -934,6 +1115,36 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
+            if path == "/api/scene/create":
+                if not isinstance(body, dict) or not isinstance(body.get("prompt"), str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {prompt: '...'}"})
+                    return
+                try:
+                    res = session.create_scene(
+                        prompt=body["prompt"],
+                        theme=body.get("theme"),
+                        scene_name=body.get("scene_name"),
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/scene/load":
+                if not isinstance(body, dict) or not isinstance(body.get("state_path"), str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {state_path: '...'}"})
+                    return
+                try:
+                    res = session.load_scene(body["state_path"])
+                    self._send_json(HTTPStatus.OK, res)
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
         def do_POST(self) -> None:  # noqa: N802
@@ -1065,6 +1276,36 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     )
                     self._send_json(HTTPStatus.OK, res)
                 except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/scene/create":
+                if not isinstance(body, dict) or not isinstance(body.get("prompt"), str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {prompt: '...'}"})
+                    return
+                try:
+                    res = session.create_scene(
+                        prompt=body["prompt"],
+                        theme=body.get("theme"),
+                        scene_name=body.get("scene_name"),
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path == "/api/scene/load":
+                if not isinstance(body, dict) or not isinstance(body.get("state_path"), str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {state_path: '...'}"})
+                    return
+                try:
+                    res = session.load_scene(body["state_path"])
+                    self._send_json(HTTPStatus.OK, res)
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
