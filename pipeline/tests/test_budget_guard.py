@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 EXECUTOR_PATH = REPO / "pipeline" / "render_executor.py"
@@ -92,6 +93,28 @@ class _FakeLipSyncClient:
         return out
 
 
+def _fake_extract_last_frame(video_path, output_image_path):
+    p = pathlib.Path(output_image_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(b"\x89PNG\r\n\x1a\nFAKE_LAST_FRAME")
+    return {
+        "image_path": str(p),
+        "sha256": "deadbeef" * 8,
+        "source_video": str(video_path),
+    }
+
+
+def _patch_isolated_cloud_deps(mod):
+    vb = mod._load_visual_bridge()
+    qa = mod._load_vision_qa()
+    return (
+        mock.patch.object(vb, "extract_last_frame", side_effect=_fake_extract_last_frame),
+        mock.patch.object(mod, "_load_visual_bridge", return_value=vb),
+        mock.patch.object(qa, "load_llm_config", return_value={}),
+        mock.patch.object(mod, "_load_vision_qa", return_value=qa),
+    )
+
+
 class TestBudgetGuard(unittest.TestCase):
     def test_budget_guard_halts_before_exceeding_total_cost(self):
         mod = load_render_executor()
@@ -101,17 +124,19 @@ class TestBudgetGuard(unittest.TestCase):
             # Setting max_budget_usd=0.30 allows at most 1 shot (0.252) and blocks shot 2 (2.4s * 0.14 = 0.336)
             client = _FakeCloudClient()
             out_dir = pathlib.Path(tmp) / "video"
-            report = mod.execute_cloud_render(
-                manifest_path=mpath,
-                engine="cloud_kling",
-                output_dir=out_dir,
-                api_key="kling-test",
-                client=client,
-                poll_interval=0.0,
-                max_workers=1,
-                max_retries=0,
-                max_budget_usd=0.30,
-            )
+            p1, p2, p3, p4 = _patch_isolated_cloud_deps(mod)
+            with p1, p2, p3, p4:
+                report = mod.execute_cloud_render(
+                    manifest_path=mpath,
+                    engine="cloud_kling",
+                    output_dir=out_dir,
+                    api_key="kling-test",
+                    client=client,
+                    poll_interval=0.0,
+                    max_workers=1,
+                    max_retries=0,
+                    max_budget_usd=0.30,
+                )
 
             self.assertEqual(len(client.submitted), 1)
             self.assertEqual(report["overall_status"], "BUDGET_EXCEEDED")
@@ -192,20 +217,22 @@ class TestBudgetGuard(unittest.TestCase):
             ls_client = _FakeLipSyncClient()
             out_dir = pathlib.Path(tmp) / "video"
             # 1.8s * 0.14 (0.252) + 1.8s * 0.05 (0.09) = 0.342 <= 1.00
-            report = mod.execute_cloud_render(
-                manifest_path=mpath,
-                engine="cloud_kling",
-                output_dir=out_dir,
-                api_key="kling-test",
-                client=client,
-                poll_interval=0.0,
-                max_workers=1,
-                max_retries=0,
-                lip_sync=True,
-                lipsync_client=ls_client,
-                lipsync_api_key="ls-test",
-                max_budget_usd=1.00,
-            )
+            p1, p2, p3, p4 = _patch_isolated_cloud_deps(mod)
+            with p1, p2, p3, p4:
+                report = mod.execute_cloud_render(
+                    manifest_path=mpath,
+                    engine="cloud_kling",
+                    output_dir=out_dir,
+                    api_key="kling-test",
+                    client=client,
+                    poll_interval=0.0,
+                    max_workers=1,
+                    max_retries=0,
+                    lip_sync=True,
+                    lipsync_client=ls_client,
+                    lipsync_api_key="ls-test",
+                    max_budget_usd=1.00,
+                )
 
         self.assertEqual(report["overall_status"], "PASS")
         self.assertFalse(report["budget_guard"]["halted"])

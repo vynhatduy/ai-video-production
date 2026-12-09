@@ -133,21 +133,37 @@ class TestConfigManager(unittest.TestCase):
             def read(self):
                 return b'{"system": {"os": "posix"}}'
 
-        with mock.patch("urllib.request.urlopen", return_value=_FakeResp()):
-            ok_res = cm.test_connection("comfyui", {"COMFYUI_URL": "http://127.0.0.1:8188"})
-            self.assertTrue(ok_res["ok"])
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_env = Path(tmp) / ".env"
+            empty_env.write_text("", encoding="utf-8")
 
-        with mock.patch("urllib.request.urlopen", side_effect=OSError("Connection refused")):
-            fail_res = cm.test_connection("comfyui", {"COMFYUI_URL": "http://127.0.0.1:8188"})
-            self.assertFalse(fail_res["ok"])
+            with mock.patch("urllib.request.urlopen", return_value=_FakeResp()):
+                ok_res = cm.test_connection(
+                    "comfyui",
+                    {"COMFYUI_URL": "http://127.0.0.1:8188"},
+                    env_path=empty_env,
+                )
+                self.assertTrue(ok_res["ok"])
 
-        with mock.patch.dict(os.environ, {"LLM_API_KEY": "sk-123456", "LLM_BASE_URL": "https://api.openai.com/v1"}, clear=True):
-            llm_ok = cm.test_connection("llm")
-            self.assertTrue(llm_ok["ok"])
+            with mock.patch("urllib.request.urlopen", side_effect=OSError("Connection refused")):
+                fail_res = cm.test_connection(
+                    "comfyui",
+                    {"COMFYUI_URL": "http://127.0.0.1:8188"},
+                    env_path=empty_env,
+                )
+                self.assertFalse(fail_res["ok"])
 
-        with mock.patch.dict(os.environ, {}, clear=True):
-            llm_fail = cm.test_connection("llm")
-            self.assertFalse(llm_fail["ok"])
+            with mock.patch.dict(
+                os.environ,
+                {"LLM_API_KEY": "sk-123456", "LLM_BASE_URL": "https://api.openai.com/v1"},
+                clear=True,
+            ):
+                llm_ok = cm.test_connection("llm", env_path=empty_env)
+                self.assertTrue(llm_ok["ok"])
+
+            with mock.patch.dict(os.environ, {}, clear=True):
+                llm_fail = cm.test_connection("llm", env_path=empty_env)
+                self.assertFalse(llm_fail["ok"])
 
     def test_resolve_api_key_fallback_and_unified_ready(self) -> None:
         cm = _load_config_manager()

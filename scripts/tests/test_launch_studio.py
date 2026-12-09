@@ -209,6 +209,95 @@ class TestLaunchStudioRunAndBrowser(unittest.TestCase):
             wb_mock.assert_not_called()
 
 
+class TestLaunchStudioAutoBootstrap(unittest.TestCase):
+    def _stage_composer_and_script(self, root: pathlib.Path, calls: list):
+        script = root / "composer" / "examples" / "office-coffee-break.script.json"
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text("{}", encoding="utf-8")
+
+        composer = root / "composer" / "scene_composer.py"
+        composer.parent.mkdir(parents=True, exist_ok=True)
+        composer.write_text(
+            "def compose_scene(script_path, output_dir=None, **kwargs):\n"
+            "    import pathlib\n"
+            "    out = pathlib.Path(output_dir)\n"
+            "    out.mkdir(parents=True, exist_ok=True)\n"
+            "    (out / 'sequence-state.json').write_text('{\"bootstrapped\": true}', encoding='utf-8')\n"
+            "    return {}\n",
+            encoding="utf-8",
+        )
+
+    def test_auto_bootstraps_when_no_default_targets_exist(self):
+        mod = load_launch_studio()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self._stage_composer_and_script(root, [])
+
+            fake_proc = mock.MagicMock()
+            fake_proc.poll.return_value = None
+            fake_proc.wait.return_value = 0
+
+            stdout_buf = io.StringIO()
+            with (
+                mock.patch.object(mod, "find_free_port", return_value=8080),
+                mock.patch("subprocess.Popen", return_value=fake_proc) as popen_mock,
+                mock.patch("urllib.request.urlopen", return_value=FakeResponse(200)),
+                mock.patch("sys.stdout", stdout_buf),
+            ):
+                rc = mod.launch_studio(
+                    repo_root=root,
+                    target=None,
+                    host="127.0.0.1",
+                    port=8080,
+                    no_browser=True,
+                )
+
+            self.assertEqual(rc, 0)
+            expected_state = root / "composer" / "output" / "SCENE_002" / "sequence-state.json"
+            self.assertTrue(expected_state.is_file())
+            cmd = popen_mock.call_args[0][0]
+            self.assertIn(str(expected_state), cmd)
+            self.assertIn("Auto-bootstrapping", stdout_buf.getvalue())
+
+    def test_auto_bootstraps_when_project_has_no_composed_scene_state(self):
+        mod = load_launch_studio()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self._stage_composer_and_script(root, [])
+            proj = root / "pipeline" / "examples" / "office-day-short.project.json"
+            proj.parent.mkdir(parents=True, exist_ok=True)
+            proj.write_text(
+                '{"scenes": [{"scene_id": "SCENE_002", "source_path": "composer/output/SCENE_002/sequence-manifest.json"}]}',
+                encoding="utf-8",
+            )
+
+            fake_proc = mock.MagicMock()
+            fake_proc.poll.return_value = None
+            fake_proc.wait.return_value = 0
+
+            stdout_buf = io.StringIO()
+            with (
+                mock.patch.object(mod, "find_free_port", return_value=8080),
+                mock.patch("subprocess.Popen", return_value=fake_proc) as popen_mock,
+                mock.patch("urllib.request.urlopen", return_value=FakeResponse(200)),
+                mock.patch("sys.stdout", stdout_buf),
+            ):
+                rc = mod.launch_studio(
+                    repo_root=root,
+                    target=None,
+                    host="127.0.0.1",
+                    port=8080,
+                    no_browser=True,
+                )
+
+            self.assertEqual(rc, 0)
+            expected_state = root / "composer" / "output" / "SCENE_002" / "sequence-state.json"
+            self.assertTrue(expected_state.is_file())
+            cmd = popen_mock.call_args[0][0]
+            self.assertIn(str(expected_state), cmd)
+            self.assertIn("Auto-bootstrapping", stdout_buf.getvalue())
+
+
 class TestWrapperScripts(unittest.TestCase):
     def test_start_studio_sh_exists_executable_and_valid_syntax(self):
         self.assertTrue(START_SH.is_file(), f"Missing {START_SH}")

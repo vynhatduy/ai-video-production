@@ -217,16 +217,35 @@ class TestLipSyncPipelineIntegration(unittest.TestCase):
 
             fake_lipsync.sync.side_effect = fake_sync
 
-            report = exec_mod.execute_cloud_render(
-                manifest_path,
-                engine="cloud_kling",
-                output_dir=out_dir,
-                api_key="kling-key",
-                client=fake_client,
-                poll_interval=0.0,
-                lip_sync=True,
-                lipsync_client=fake_lipsync,
-            )
+            vb = exec_mod._load_visual_bridge()
+            qa = exec_mod._load_vision_qa()
+
+            def _fake_extract(video_path, output_image_path):
+                p = pathlib.Path(output_image_path)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"\x89PNG\r\n\x1a\nFAKE_LAST_FRAME")
+                return {
+                    "image_path": str(p),
+                    "sha256": "deadbeef" * 8,
+                    "source_video": str(video_path),
+                }
+
+            with (
+                mock.patch.object(vb, "extract_last_frame", side_effect=_fake_extract),
+                mock.patch.object(exec_mod, "_load_visual_bridge", return_value=vb),
+                mock.patch.object(qa, "load_llm_config", return_value={}),
+                mock.patch.object(exec_mod, "_load_vision_qa", return_value=qa),
+            ):
+                report = exec_mod.execute_cloud_render(
+                    manifest_path,
+                    engine="cloud_kling",
+                    output_dir=out_dir,
+                    api_key="kling-key",
+                    client=fake_client,
+                    poll_interval=0.0,
+                    lip_sync=True,
+                    lipsync_client=fake_lipsync,
+                )
 
             self.assertEqual(report["overall_status"], "PASS")
             fake_lipsync.sync.assert_called_once()
