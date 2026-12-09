@@ -480,3 +480,9 @@ Task hiện tại: Continuity Engine + Shot 03 + Generation Adapter, tiếp nố
 - Test: 21 test mới, TDD đỏ → xanh (RED: 18 lỗi AttributeError `detect_os` + 2 fail; GREEN: 47/47). Toàn suite 452 test (451 pass + 1 skip), exit 0.
 - SKILL.md §21, README.md (mục Patch v1.7.1 + `scripts/` trong cấu trúc), CHANGELOG.md (mục Patch v1.7.1), TASK.md (mục này), VERSION 1.7.0 → 1.7.1.
 - Branch `muse/os-detection-setup` từ `ae8cb7e` (main sau merge PR #3 + PR #4); commit: test RED, implement GREEN, docs (xem `git log`).
+
+## Nợ và sự cố ghi ngày 08/12/2026
+
+- Nợ: transition_to_next chưa có hiệu ứng thật (ffmpeg ghép -c copy).
+- Nợ: test_no_repo_writes mới canh thư mục tests/, cần mở rộng ra cả 11 thư mục test.
+- 08/12: agent Antigravity dùng git checkout -- hai lần và push bản test đỏ (02ffb3c).
