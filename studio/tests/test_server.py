@@ -965,5 +965,124 @@ class TestStudioServerSettings(unittest.TestCase):
                     server.server_close()
 
 
+class TestStudioServerSceneCreationAndProUI(unittest.TestCase):
+    composer = _load("composer_for_scene_ui_tests", COMPOSER_PATH)
+
+    def _create_state_file(self, tmpdir: str) -> Path:
+        out_dir = Path(tmpdir) / "scene"
+        self.composer.compose_scene(SCRIPT02_PATH, out_dir, "both")
+        return out_dir / "sequence-state.json"
+
+    def test_scene_create_list_load_and_traversal_guard(self):
+        import shutil
+        srv_mod = _load("studio_server", SERVER_PATH)
+        created_dirs: list[Path] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            initial_state_path = self._create_state_file(tmp)
+            server = srv_mod.create_studio_server(initial_state_path, port=0)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                # 1. Invalid empty prompt -> 400
+                code_bad, err_bad = _http_json(
+                    f"{base}/api/scene/create",
+                    method="POST",
+                    payload={"prompt": "   ", "theme": "cinematic-atmospheric"},
+                )
+                self.assertEqual(code_bad, 400)
+                self.assertIn("error", err_bad)
+
+                # 2. POST /api/scene/create -> creates scene, synthesizes audio, switches active state
+                code_cr, cr = _http_json(
+                    f"{base}/api/scene/create",
+                    method="POST",
+                    payload={
+                        "prompt": "Một người đứng dậy, đi tới bàn và cầm cốc",
+                        "theme": "commercial-product",
+                        "scene_name": "TDD Web Scene",
+                    },
+                )
+                self.assertEqual(code_cr, 200, f"Unexpected response: {cr}")
+                self.assertEqual(cr["status"], "ok")
+                self.assertTrue(cr["scene_id"].startswith("SCENE_"))
+                self.assertGreaterEqual(cr["shot_count"], 1)
+                self.assertGreater(cr["duration_sec"], 0.0)
+                created_state = Path(cr["state_path"])
+                if not created_state.is_absolute():
+                    created_state = (REPO / created_state).resolve()
+                self.assertTrue(created_state.is_file())
+                created_dirs.append(created_state.parent)
+
+                # Active state switched & undo stack reset
+                code_st, st = _http_json(f"{base}/api/state")
+                self.assertEqual(code_st, 200)
+                self.assertEqual(st["sequence_id"], cr["scene_id"])
+                self.assertEqual(st.get("active_theme"), "commercial-product")
+
+                code_undo, _ = _http_json(f"{base}/api/undo", method="POST", payload={})
+                self.assertEqual(code_undo, 400)
+
+                # 3. GET /api/scenes lists the newly created scene
+                code_ls, ls = _http_json(f"{base}/api/scenes")
+                self.assertEqual(code_ls, 200)
+                self.assertIn("scenes", ls)
+                scene_ids = [s["scene_id"] for s in ls["scenes"]]
+                self.assertIn(cr["scene_id"], scene_ids)
+
+                # 4. POST /api/scene/load rejects path traversal outside workspace
+                code_trav, _ = _http_json(
+                    f"{base}/api/scene/load",
+                    method="POST",
+                    payload={"state_path": "../../etc/passwd"},
+                )
+                self.assertIn(code_trav, (400, 403))
+
+                outside_file = Path(tmp) / "outside-state.json"
+                outside_file.write_text(initial_state_path.read_text(encoding="utf-8"), encoding="utf-8")
+                code_out, _ = _http_json(
+                    f"{base}/api/scene/load",
+                    method="POST",
+                    payload={"state_path": str(outside_file)},
+                )
+                self.assertIn(code_out, (400, 403))
+
+                # 5. POST /api/scene/load hot-loads a valid workspace scene
+                code_ld, ld = _http_json(
+                    f"{base}/api/scene/load",
+                    method="POST",
+                    payload={"state_path": cr["state_path"]},
+                )
+                self.assertEqual(code_ld, 200)
+                self.assertEqual(ld["status"], "ok")
+                self.assertEqual(ld["scene_id"], cr["scene_id"])
+            finally:
+                server.shutdown()
+                server.server_close()
+                for d in created_dirs:
+                    shutil.rmtree(d, ignore_errors=True)
+
+    def test_pro_nle_ui_elements_present_in_index_html(self):
+        html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+        required_markers = [
+            "+ Tạo cảnh mới",
+            "btn-create-scene",
+            "create-scene-modal",
+            "AI Đạo diễn",
+            "Chi tiết Shot",
+            "tl-playhead",
+            "tl-zoom-in",
+            "tl-zoom-out",
+            "resize-handle",
+            "studio-toast",
+            "/api/scene/create",
+            "/api/scenes",
+            "/api/scene/load",
+        ]
+        for marker in required_markers:
+            self.assertIn(marker, html_text, f"Missing UI marker: {marker}")
+
+
 if __name__ == "__main__":
     unittest.main()

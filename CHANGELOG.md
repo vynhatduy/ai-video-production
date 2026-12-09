@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v4.3.0 — Web Studio Pro UI/UX Overhaul & In-App Scene Creator (2026-12-09, VERSION 4.3.0)
+
+#### Added & Changed
+- **In-App Scene Creator & Scene Library API (`studio/server.py`)**: Bổ sung `POST /api/scene/create` (sinh script từ prompt tự nhiên qua `script_generator.generate_script_from_prompt()` → `scene_composer.compose_scene()` → `audio_engine.synthesize_sequence_audio()` vào `composer/output/<SCENE_ID>/`, tự động nạp nóng làm cảnh active và reset Undo/Redo), `GET /api/scenes` (quét `composer/output/` và `pipeline/output/`), và `POST /api/scene/load` (nạp nóng cảnh với kiểm tra an toàn path nằm trong workspace, từ chối path traversal với HTTP 403).
+- **Pro NLE Dark Theme Layout (`studio/static/index.html`)**: Đại tu toàn diện giao diện 100% thuần HTML/CSS/JS theo chuẩn NLE hiện đại: Header 52px gọn gàng (`+ Tạo cảnh mới`, dropdown chuyển cảnh nhanh, chip `Audit` & `Theme` click đổi nhanh, `Undo`/`Redo`, `⚙️ Cấu hình`, `🚀 Render`), bố cục 2 vùng (Stage ~65% + Tabbed Sidebar ~380px thu gọn được với Tab `✨ AI Đạo diễn` hiển thị Action Card + `<details>` JSON Patch và Tab `🎬 Chi tiết Shot` dạng stat card + nút Copy SHA-256), Modal `+ Tạo cảnh mới` với 4 thẻ Theme, và Toast Notification thay thế `alert()`.
+- **Upgraded 2D Canvas & Interactive Timeline Pro (`studio/static/index.html`)**: Bổ sung lưới tọa độ CAD mờ + vùng nhìn FOV cone theo `yaw` + legend góc trên 2D Canvas; chế độ xem `2D Blueprint` | `AI Video` | `Split Compare`; Playhead xuyên suốt tất cả track có thể kéo tua trên thước thời gian; Timeline Zoom (`1x`, `1.5x`, `2x`, `4x`); kéo-thả cạnh phải (`resize-handle`) trên Motion Phase gọi trực tiếp `POST /api/patch` (`update_event_duration`); và phím tắt NLE (`Space`, `←`/`→`, `Ctrl+Z`/`Ctrl+Shift+Z`/`Ctrl+Y`, `Esc`).
+- Unit tests mới (TDD đỏ → xanh) trong `studio/tests/test_server.py`.
+
 ### v4.2.0 — Unified Single-Key Mode (All-in-One OpenAI + Sora Video Driver) (2026-12-09, VERSION 4.2.0)
 
 #### Added & Changed

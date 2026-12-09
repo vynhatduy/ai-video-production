@@ -26,6 +26,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   ```
 - Launcher (`scripts/launch_studio.py`) tự động tìm Python trong `.venv`, chọn file đầu vào mặc định theo thứ tự ưu tiên (`pipeline/examples/office-day-short.project.json` → `composer/output/SCENE_002/sequence-state.json` → `pipeline/output/sequence-state.json`), tự dò cổng trống (`8080..8099`), chờ server trả HTTP 200 rồi tự mở trình duyệt.
 
+## v4.3.0 — Web Studio Pro UI/UX Overhaul & In-App Scene Creator (2026-12-09)
+
+- **Tạo cảnh mới 100% trên Web (`+ Tạo cảnh mới`):** Nhập prompt tự nhiên + chọn nhanh 1 trong 4 Theme (`Cinematic`, `Commercial`, `Dynamic Action`, `Indoor Lifestyle`) để sinh `scene-script.json` → `compose_scene()` → `synthesize_sequence_audio()` và mở ngay trong Web Studio qua `POST /api/scene/create`; chuyển nhanh giữa các cảnh đã tạo qua `GET /api/scenes` & `POST /api/scene/load`.
+- **Giao diện Pro NLE Dark Theme:** Header 52px tinh gọn, bố cục 2 vùng (65% Stage hỗ trợ `2D Blueprint` | `AI Video` | `Split Compare` với lưới CAD & FOV cone, 35% Tabbed Sidebar gồm `✨ AI Đạo diễn` với thẻ hành động tóm tắt và `🎬 Chi tiết Shot` dạng stat cards).
+- **Interactive Timeline Pro & Phím tắt:** Playhead xuyên suốt các track, kéo thước tua frame, Timeline Zoom (`1x`–`4x`), kéo-thả cạnh phải Motion Phase để đổi thời lượng trực tiếp qua Safety Loop, cùng phím tắt `Space`, `←`/`→`, `Ctrl+Z`/`Ctrl+Shift+Z`, `Esc` và Toast Notification.
+
 ## v4.2.0 — Unified Single-Key Mode (All-in-One OpenAI + Sora Video Driver) (2026-12-09)
 
 - **1 API Key duy nhất (`OPENAI_API_KEY`):** Chỉ cần nhập 1 khóa `OPENAI_API_KEY` trong Web Studio (`⚙️ Cấu hình`) hoặc `.env` để chạy toàn bộ pipeline: **AI Chat Patch**, **Vision QA**, **Video (`cloud_openai` qua OpenAI Videos/Sora API `sora-2`)**, và **TTS**; SFX/BGM tự động fallback về local procedural synthesizer.

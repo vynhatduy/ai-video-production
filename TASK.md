@@ -1,3 +1,9 @@
+# TASK.md — Branch `feat/studio-pro-ui-overhaul`
+
+Task hiện tại (v4.3.0): Triển khai Web Studio Pro UI/UX Overhaul & In-App Scene Creator: bổ sung `POST /api/scene/create`, `GET /api/scenes`, `POST /api/scene/load` (kiểm tra an toàn path trong workspace) vào `studio/server.py`; đại tu toàn diện `studio/static/index.html` theo chuẩn Pro NLE Dark Theme (Header 52px, bố cục 2 vùng Stage 65% + Tabbed Sidebar 35%, Modal `+ Tạo cảnh mới` 4 theme, 2D Canvas CAD grid + FOV cone, `2D Blueprint`/`AI Video`/`Split Compare`, Chat Action Card, Interactive Timeline Pro với Playhead xuyên track + Zoom `1x`–`4x` + kéo-thả đổi thời lượng Motion Phase, phím tắt NLE, Toast Notification); viết TDD tests trong `studio/tests/test_server.py`.
+
+---
+
 # TASK.md — Branch `feat/unified-openai-single-key`
 
 Task hiện tại (v4.2.0): Triển khai Unified Single-Key Mode (All-in-One OpenAI + Sora Video Driver): bổ sung `unified_openai` + `resolve_api_key` vào `studio/config_manager.py` với fallback `LLM_API_KEY` → `OPENAI_API_KEY` cho `studio/chat_agent.py`, `pipeline/vision_qa_evaluator.py`, `generation-adapter/drivers/audio_clients.py` và `test_connection("openai")` (`GET /v1/models`); bổ sung `OpenAISoraClient` (`cloud_openai`) vào `generation-adapter/drivers/cloud_clients.py` và tích hợp vào `pipeline/render_executor.py`, `pipeline/cost_estimator.py` (`openai_sora_per_sec = $0.10/s`), `cli.py`; đơn giản hóa `studio/static/index.html` (khối Quick Setup 1 key OpenAI + `<details>` nâng cao + `OpenAI Ready` + option `cloud_openai`) và `studio/server.py`; viết TDD tests và kiểm tra end-to-end.
