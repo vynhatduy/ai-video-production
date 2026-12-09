@@ -666,6 +666,72 @@ class TestStudioServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_render_overwrites_existing_nonempty_comfyui_bundle(self):
+        """Re-rendering an existing scene must pass overwrite=True to export_comfyui_bundle."""
+        srv_mod = _load("studio_server", SERVER_PATH)
+        exporter_mod = _load("comfyui_exporter", srv_mod.COMFYUI_EXPORTER_PATH)
+        renderer_mod = _load("ffmpeg_local_renderer", srv_mod.FFMPEG_RENDERER_PATH)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            bundle_dir = state_path.parent / "comfyui-bundle"
+            bundle_dir.mkdir(parents=True, exist_ok=True)
+            (bundle_dir / "stale.txt").write_text("previous render artifact", encoding="utf-8")
+
+            def fake_ffmpeg_render(manifest_path, video_dir, skip_approval=True, lip_sync=False):
+                Path(video_dir).mkdir(parents=True, exist_ok=True)
+                (Path(video_dir) / "final.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+
+            with (
+                mock.patch.object(
+                    exporter_mod,
+                    "export_comfyui_bundle",
+                    wraps=exporter_mod.export_comfyui_bundle,
+                ) as spy_export,
+                mock.patch.object(
+                    srv_mod.subprocess,
+                    "run",
+                    return_value=mock.Mock(returncode=1, stdout="", stderr=""),
+                ),
+                mock.patch.object(
+                    renderer_mod,
+                    "render",
+                    side_effect=fake_ffmpeg_render,
+                ),
+            ):
+                server = srv_mod.create_studio_server(state_path, port=0)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = f"http://127.0.0.1:{port}"
+                    code_start, res_start = _http_json(
+                        f"{base}/api/render", method="POST", payload={"engine": "local_comfyui"}
+                    )
+                    self.assertEqual(code_start, 202)
+                    job_id = res_start["job_id"]
+
+                    final_st = None
+                    for _ in range(300):
+                        code_s, st = _http_json(f"{base}/api/render-status?job_id={job_id}")
+                        self.assertEqual(code_s, 200)
+                        if st["status"] in ("done", "error"):
+                            final_st = st
+                            break
+                        time.sleep(0.05)
+
+                    self.assertIsNotNone(final_st, "Render job did not finish in time")
+                    self.assertEqual(
+                        final_st["status"],
+                        "done",
+                        f"Expected render to succeed, got: {final_st}",
+                    )
+                    self.assertTrue(spy_export.called)
+                    self.assertTrue(spy_export.call_args.kwargs.get("overwrite"))
+                finally:
+                    server.shutdown()
+                    server.server_close()
+
 
 class TestStudioServerProjectMode(unittest.TestCase):
     @classmethod
@@ -1253,6 +1319,104 @@ class TestStudioServerAssetStudio(unittest.TestCase):
             "/api/assets",
         ]:
             self.assertIn(marker, html_text, f"Missing Asset Studio UI marker: {marker}")
+
+    def test_ui_full_feature_parity_v2_to_v4_5(self):
+        import re
+
+        html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+
+        # 1. All core controls & features from v2.0 to v4.5.1
+        required_markers = [
+            # Nhóm 1: Header & Project Mode
+            "chk-strict",
+            "Strict Safety Loop",
+            "project-bar",
+            "project-name-label",
+            "scene-switcher",
+            "project-budget-badge",
+            "btn-package-delivery",
+            "project_budget_usd",
+            # Nhóm 2: Canvas & Video/Subtitle/Color Grade
+            "D.environment_id",
+            "D.bounds",
+            "D.color_grade_css",
+            "ai-video-overlay",
+            "subtitle-overlay",
+            "btn-view-2d",
+            "btn-view-video",
+            "btn-view-split",
+            # Nhóm 3: Playback & Audio Mixer
+            "btn-play",
+            "btn-prev",
+            "btn-next",
+            'value="1.5"',
+            "btn-mute",
+            "volume-slider",
+            'class="track-toggle" value="foley"',
+            'class="track-toggle" value="sfx"',
+            'class="track-toggle" value="tts"',
+            'class="track-toggle" value="bgm"',
+            "/api/audio?audio_id=",
+            # Nhóm 4: Render Controls & Status
+            "render-engine",
+            "fallback-engine",
+            "enable-lip-sync",
+            "resume-checkpoint-checkbox",
+            "cost-estimate-badge",
+            "max-budget-input",
+            "min-width:130px",
+            "btn-render",
+            "/api/render-status",
+            "shots_progress",
+            "Vision: PASS",
+            "Fallback:",
+            "BUDGET_EXCEEDED",
+            # Nhóm 5: Sidebar & Modals
+            "✨ AI Đạo diễn",
+            "Theme quảng cáo",
+            "Rút ngắn đứng dậy -0.2s",
+            "Góc quay cốc 45°",
+            "Quay nhân vật 90°",
+            "🎬 Chi tiết Shot",
+            "btn-copy-hash",
+            "👤 Tài sản",
+            "create-scene-modal",
+            "settings-modal",
+            "tab-keys",
+            "tab-endpoints",
+            "tab-defaults",
+            "unified-openai-card",
+            "advanced-keys-details",
+            # Nhóm 6: Multi-Track Timeline
+            "lane-v2",
+            "lane-shots",
+            "lane-phases",
+            "lane-audio",
+            "Dissolve",
+            "[J-Cut]",
+            "[L-Cut]",
+            "🔗 Visual I2V Chain",
+            "tl-playhead",
+            "tl-zoom-in",
+            "tl-zoom-out",
+            "resize-handle",
+            "start_time_sec",
+        ]
+        for marker in required_markers:
+            self.assertIn(marker, html_text, f"Missing UI parity marker: {marker}")
+
+        # 2. Zero orphan DOM IDs in JS: every document.getElementById("...") or $("...") must exist in HTML
+        # (excluding dynamic cfg-* inputs created via inp.id = "cfg-" + f.key)
+        html_part, js_part = html_text.split("<script>", 1)
+        html_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', html_part))
+        dynamic_cfg = 'inp.id = "cfg-" + f.key' in js_part
+        js_ids = set(re.findall(r'document\.getElementById\(["\']([^"\']+)["\']\)', js_part))
+        js_ids |= set(re.findall(r'\$\(["\']([^"\']+)["\']\)', js_part))
+        orphan_ids = sorted(
+            i for i in (js_ids - html_ids)
+            if not (dynamic_cfg and i.startswith("cfg-"))
+        )
+        self.assertEqual(orphan_ids, [], f"Orphan DOM IDs referenced in JS: {orphan_ids}")
 
 
 if __name__ == "__main__":

@@ -18,3 +18,14 @@ pipeline/output/preview-approved.json
 .install-manifest.json
 # Local secrets / env vars (keep .env.example tracked)
 .env
+# Local composer / render / delivery build artefacts
+composer/output/*/comfyui-bundle/
+composer/output/*/video/
+composer/output/*/render_local_ffmpeg.sh
+composer/output/*/sequence-state.json
+composer/output/*/sequence-preview.html
+composer/output/*/preview-approved.json
+composer/output/SCENE_003/
+pipeline/examples/delivery-package/
+pipeline/examples/delivery-package.zip
+*.mp4
