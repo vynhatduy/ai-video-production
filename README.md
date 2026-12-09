@@ -26,6 +26,12 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   ```
 - Launcher (`scripts/launch_studio.py`) tự động tìm Python trong `.venv`, chọn file đầu vào mặc định theo thứ tự ưu tiên (`pipeline/examples/office-day-short.project.json` → `composer/output/SCENE_002/sequence-state.json` → `pipeline/output/sequence-state.json`), tự dò cổng trống (`8080..8099`), chờ server trả HTTP 200 rồi tự mở trình duyệt.
 
+## v4.1.0 — Studio Settings UI (Live Config & `.env` Manager) & UI/UX Polish (2026-12-09)
+
+- **Config & `.env` Manager (`studio/config_manager.py`):** Đọc/ghi `.env` an toàn (atomic write), che API key (`masked_value`), nạp nóng `os.environ` không cần khởi động lại server, và kiểm tra kết nối ComfyUI/LLM/Cloud.
+- **Settings API & Modal (`studio/server.py`, `studio/static/index.html`):** Nút `⚙️ Cấu hình` trên header mở modal 3 tab (`API Keys`, `ComfyUI & Endpoint`, `Mặc định Render`) qua `GET /api/settings`, `POST /api/settings`, `POST /api/settings/test`.
+- **UI/UX Polish:** Auto zoom-to-fit + chống đè nhãn trên 2D Canvas, chỉnh vị trí badge `🔗 Visual I2V Chain` + tooltip trên Timeline, và tách 2 hàng Playback / Render Controls (`Max Budget ($)` ≥ `130px`).
+
 ## v4.0.0 — Multi-Scene Web Studio & Verified Delivery Packager (2026-12-08)
 
 - **Verified Delivery Packager (`pipeline/delivery_packager.py`):** Đóng gói deliverable của Multi-Scene Project hoặc Single Scene vào cấu trúc chuẩn (`video/`, `subtitles/`, `reports/`, `nle/`, `social/`), xuất `delivery-manifest.json` + `SHA256SUMS.txt` (kèm tùy chọn `--zip` bằng stdlib `zipfile`), và kiểm định toàn vẹn `verify_delivery_package()` (`PASS`/`FAIL` theo SHA-256).

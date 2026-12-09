@@ -838,5 +838,110 @@ class TestStudioServerProjectMode(unittest.TestCase):
                 server.server_close()
 
 
+class TestStudioServerSettings(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.composer = _load("scene_composer", COMPOSER_PATH)
+        cls.sm = _load("state_manager", STATE_MANAGER_PATH)
+
+    def test_settings_endpoints_and_ui_elements(self):
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "SCENE_002"
+            self.composer.compose_scene(SCRIPT02_PATH, out_dir, "both")
+            state_path = out_dir / "sequence-state.json"
+            if not state_path.is_file():
+                self.sm.build_sequence_state(out_dir / "sequence-manifest.json", state_path)
+
+            env_file = Path(tmp) / ".env"
+            env_file.write_text("LLM_API_KEY=sk-initial-secret-9999\n", encoding="utf-8")
+
+            with mock.patch.dict(os.environ, {}, clear=True):
+                server = srv_mod.create_studio_server(state_path, port=0, env_path=env_file)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                base = f"http://127.0.0.1:{port}"
+                try:
+                    # 1. HTML contains Settings modal & UI polish elements
+                    with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+                        html = resp.read().decode("utf-8")
+                    self.assertIn("btn-settings", html)
+                    self.assertIn("settings-modal", html)
+                    self.assertIn("controls-row-1", html)
+                    self.assertIn("controls-row-2", html)
+                    self.assertIn("computeContentBounds", html)
+
+                    # 2. GET /api/settings masks secrets
+                    code_get, get_res = _http_json(f"{base}/api/settings")
+                    self.assertEqual(code_get, 200)
+                    self.assertNotIn("sk-initial-secret-9999", json.dumps(get_res))
+                    flat = {f["key"]: f for g in get_res["groups"] for f in g["fields"]}
+                    self.assertTrue(flat["LLM_API_KEY"]["is_set"])
+                    self.assertIn("••••", flat["LLM_API_KEY"]["masked_value"])
+
+                    # 3. POST /api/settings writes .env & hot-reloads os.environ
+                    code_post, post_res = _http_json(
+                        f"{base}/api/settings",
+                        method="POST",
+                        payload={
+                            "values": {
+                                "KLING_API_KEY": "kling-hot-reload-5678",
+                                "DEFAULT_RENDER_ENGINE": "cloud_kling",
+                            },
+                            "clear_keys": [],
+                        },
+                    )
+                    self.assertEqual(code_post, 200)
+                    self.assertEqual(post_res["status"], "saved")
+                    self.assertEqual(os.environ.get("KLING_API_KEY"), "kling-hot-reload-5678")
+                    self.assertIn("KLING_API_KEY=kling-hot-reload-5678", env_file.read_text(encoding="utf-8"))
+
+                    # 4. POST /api/settings/test (mocked ComfyUI)
+                    class _FakeResp:
+                        status = 200
+                        def __enter__(self):
+                            return self
+                        def __exit__(self, *args):
+                            return False
+                        def read(self):
+                            return b'{"system": {"os": "linux"}}'
+
+                    real_urlopen = urllib.request.urlopen
+
+                    def _fake_urlopen_ok(req, *args, **kwargs):
+                        url_str = req.full_url if hasattr(req, "full_url") else str(req)
+                        if "/system_stats" in url_str:
+                            return _FakeResp()
+                        return real_urlopen(req, *args, **kwargs)
+
+                    def _fake_urlopen_fail(req, *args, **kwargs):
+                        url_str = req.full_url if hasattr(req, "full_url") else str(req)
+                        if "/system_stats" in url_str:
+                            raise OSError("refused")
+                        return real_urlopen(req, *args, **kwargs)
+
+                    with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen_ok):
+                        code_t1, t1 = _http_json(
+                            f"{base}/api/settings/test",
+                            method="POST",
+                            payload={"target": "comfyui", "config": {"COMFYUI_URL": "http://127.0.0.1:8188"}},
+                        )
+                        self.assertEqual(code_t1, 200)
+                        self.assertTrue(t1["ok"])
+
+                    with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen_fail):
+                        code_t2, t2 = _http_json(
+                            f"{base}/api/settings/test",
+                            method="POST",
+                            payload={"target": "comfyui", "config": {"COMFYUI_URL": "http://127.0.0.1:8188"}},
+                        )
+                        self.assertEqual(code_t2, 200)
+                        self.assertFalse(t2["ok"])
+                finally:
+                    server.shutdown()
+                    server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

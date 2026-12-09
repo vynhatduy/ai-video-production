@@ -1,3 +1,9 @@
+# TASK.md — Branch `feat/studio-settings-and-ui-polish`
+
+Task hiện tại (v4.1.0): Triển khai Studio Settings UI (Live Config & `.env` Manager) & UI/UX Polish: xây dựng `studio/config_manager.py` (`SETTINGS_GROUPS`, `load_settings` che secret, `save_settings` ghi atomic `.env` + hot-reload `os.environ` + `clear_keys`, `test_connection`); bổ sung `GET /api/settings`, `POST /api/settings`, `POST /api/settings/test` và tự nạp `.env` vào `studio/server.py`; nâng cấp `studio/static/index.html` (nút `⚙️ Cấu hình`, Settings Modal 3 tab, auto zoom-to-fit + label stagger trên 2D Canvas, sửa badge `🔗 Visual I2V Chain` & tooltip trên Timeline, tách 2 hàng điều khiển Playback / Render); viết TDD tests trong `studio/tests/test_config_manager.py` & `studio/tests/test_server.py`.
+
+---
+
 # TASK.md — Branch `muse/v4-project-studio-delivery`
 
 Task hiện tại (v4.0.0): Triển khai Multi-Scene Web Studio & Verified Delivery Packager: xây dựng `pipeline/delivery_packager.py` (`package_delivery` đóng gói cấu trúc chuẩn `video/`/`subtitles/`/`reports/`/`nle/`/`social/` + `delivery-manifest.json` + `SHA256SUMS.txt` + tùy chọn `.zip`, `verify_delivery_package` kiểm tra SHA-256 trả `PASS`/`FAIL`); nâng cấp Web Studio (`studio/server.py` & `studio/static/index.html`) hỗ trợ mở trực tiếp `project.json` (`mode="project"`, `GET /api/project`, `POST /api/project/select-scene`, `POST /api/project/package`, thanh **Project Bar** với Scene Switcher, Shared Budget, nút **Package Delivery**); tích hợp subcommand thứ 23 `cli.py package` (`--dest`, `--zip`, `--verify`) và cập nhật `cli.py studio <path>`; viết TDD tests trong `pipeline/tests/test_delivery_packager.py` & `studio/tests/test_server.py`.

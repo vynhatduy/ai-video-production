@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v4.1.0 — Studio Settings UI (Live Config & `.env` Manager) & UI/UX Polish (2026-12-09, VERSION 4.1.0)
+
+#### Added & Changed
+- **Config & `.env` Manager (`studio/config_manager.py`)**: Module stdlib thuần quản lý `SETTINGS_GROUPS` (`AI Brain & Vision QA`, `Cloud Video Engines`, `Audio, BGM & Lip-Sync`, `Local ComfyUI & Render Defaults`), `load_settings()` che secret (`masked_value` + `is_set`, không bao giờ trả raw secret), `save_settings()` ghi `.env` dạng atomic (temp file + `os.replace`, bảo toàn comment/biến cũ, không ghi đè secret khi rỗng/masked, hỗ trợ `clear_keys`, nạp nóng `os.environ`), và `test_connection()` kiểm tra ComfyUI (`/system_stats`, timeout 3s) / LLM / Cloud.
+- **Settings API (`studio/server.py`)**: Bổ sung `GET /api/settings`, `POST /api/settings`, `POST /api/settings/test` và tự động nạp `.env` vào `os.environ` khi khởi động server.
+- **Web Studio UI & Polish (`studio/static/index.html`)**: Bổ sung nút `⚙️ Cấu hình` trên header, **Settings Modal** 3 tab (`API Keys` có nút 👁️ ẩn/hiện & xóa key, `ComfyUI & Endpoint` có nút kiểm tra kết nối trực tiếp, `Mặc định Render`), đồng bộ giá trị mặc định lên thanh Render và làm mới `/api/estimate`; sửa triệt để lỗi thu nhỏ & đè nhãn trên 2D Canvas (auto zoom-to-fit + label stagger), lỗi badge `🔗 Visual I2V Chain` che tên shot trên Timeline + thêm tooltip, và tách 2 hàng điều khiển Playback / Render với ô `Max Budget ($)` rộng tối thiểu `130px`.
+- Unit tests mới (TDD đỏ → xanh) trong `studio/tests/test_config_manager.py` và `studio/tests/test_server.py`.
+
 ### v4.0.0 — Multi-Scene Web Studio & Verified Delivery Packager (2026-12-08, VERSION 4.0.0)
 
 #### Added & Changed
