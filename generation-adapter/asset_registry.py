@@ -4,15 +4,119 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REGISTRY_PATH = (
     Path(__file__).resolve().parent / "examples" / "asset_registry.json"
 )
+VALID_ASSET_TYPES = ("character", "prop")
 
 
 def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _normalize_entry(asset_id: str, entry: dict) -> dict:
+    if not isinstance(asset_id, str) or not asset_id.strip():
+        raise ValueError("asset_registry key phai la chuoi khong rong")
+    if not isinstance(entry, dict):
+        raise ValueError(f"asset_registry[{asset_id!r}] phai la object")
+
+    raw_asset_type = entry.get("asset_type")
+    if raw_asset_type is None:
+        asset_type = "prop" if asset_id.strip().upper().startswith("PROP_") else "character"
+    else:
+        if not isinstance(raw_asset_type, str) or raw_asset_type.strip() not in VALID_ASSET_TYPES:
+            raise ValueError(
+                f"asset_registry[{asset_id!r}].asset_type phai la 'character' hoac 'prop'"
+            )
+        asset_type = raw_asset_type.strip()
+
+    raw_type = entry.get("type")
+    raw_lora = entry.get("lora_filename")
+    if raw_lora is None:
+        raw_lora = entry.get("filename")
+
+    is_legacy_lora_only = (
+        raw_type == "lora"
+        and "asset_type" not in entry
+        and "reference_image_path" not in entry
+        and "display_name" not in entry
+        and "trigger_word" not in entry
+        and "lora_filename" not in entry
+    )
+    if is_legacy_lora_only:
+        if not isinstance(raw_lora, str) or not raw_lora.strip():
+            raise ValueError(
+                f"asset_registry[{asset_id!r}].filename phai la chuoi khong rong"
+            )
+    if raw_lora is None:
+        lora_filename = ""
+    elif not isinstance(raw_lora, str):
+        raise ValueError(
+            f"asset_registry[{asset_id!r}].lora_filename phai la chuoi"
+        )
+    else:
+        lora_filename = raw_lora.strip()
+
+    if raw_type is None:
+        kind = "lora" if lora_filename else "reference"
+    else:
+        if not isinstance(raw_type, str) or not raw_type.strip():
+            raise ValueError(f"asset_registry[{asset_id!r}].type khong hop le")
+        kind = raw_type.strip()
+
+    strength_model = entry.get("strength_model", 1.0)
+    if not _is_number(strength_model):
+        raise ValueError(
+            f"asset_registry[{asset_id!r}].strength_model phai la so"
+        )
+    strength_clip = entry.get("strength_clip", 1.0)
+    if not _is_number(strength_clip):
+        raise ValueError(
+            f"asset_registry[{asset_id!r}].strength_clip phai la so"
+        )
+    trigger_word = entry.get("trigger_word", "")
+    if trigger_word is None:
+        trigger_word = ""
+    if not isinstance(trigger_word, str):
+        raise ValueError(
+            f"asset_registry[{asset_id!r}].trigger_word phai la chuoi"
+        )
+
+    display_name = entry.get("display_name")
+    if display_name is None or (isinstance(display_name, str) and not display_name.strip()):
+        display_name = asset_id.strip()
+    elif not isinstance(display_name, str):
+        raise ValueError(
+            f"asset_registry[{asset_id!r}].display_name phai la chuoi"
+        )
+    else:
+        display_name = display_name.strip()
+
+    ref_img = entry.get("reference_image_path")
+    if ref_img is not None:
+        if not isinstance(ref_img, str):
+            raise ValueError(
+                f"asset_registry[{asset_id!r}].reference_image_path phai la chuoi hoac null"
+            )
+        ref_img = ref_img.strip() or None
+
+    return {
+        "asset_id": asset_id.strip(),
+        "asset_type": asset_type,
+        "display_name": display_name,
+        "reference_image_path": ref_img,
+        "type": kind,
+        "filename": lora_filename,
+        "lora_filename": lora_filename,
+        "strength_model": float(strength_model),
+        "strength_clip": float(strength_clip),
+        "trigger_word": trigger_word,
+    }
 
 
 def validate_asset_registry(registry) -> dict[str, dict]:
@@ -23,42 +127,8 @@ def validate_asset_registry(registry) -> dict[str, dict]:
         )
     normalized: dict[str, dict] = {}
     for asset_id, entry in registry.items():
-        if not isinstance(asset_id, str) or not asset_id.strip():
-            raise ValueError("asset_registry key phai la chuoi khong rong")
-        if not isinstance(entry, dict):
-            raise ValueError(f"asset_registry[{asset_id!r}] phai la object")
-        asset_type = entry.get("type", "lora")
-        if not isinstance(asset_type, str) or not asset_type.strip():
-            raise ValueError(f"asset_registry[{asset_id!r}].type khong hop le")
-        filename = entry.get("filename")
-        if not isinstance(filename, str) or not filename.strip():
-            raise ValueError(
-                f"asset_registry[{asset_id!r}].filename phai la chuoi khong rong"
-            )
-        strength_model = entry.get("strength_model", 1.0)
-        if not _is_number(strength_model):
-            raise ValueError(
-                f"asset_registry[{asset_id!r}].strength_model phai la so"
-            )
-        strength_clip = entry.get("strength_clip", 1.0)
-        if not _is_number(strength_clip):
-            raise ValueError(
-                f"asset_registry[{asset_id!r}].strength_clip phai la so"
-            )
-        trigger_word = entry.get("trigger_word", "")
-        if trigger_word is None:
-            trigger_word = ""
-        if not isinstance(trigger_word, str):
-            raise ValueError(
-                f"asset_registry[{asset_id!r}].trigger_word phai la chuoi"
-            )
-        normalized[asset_id] = {
-            "type": asset_type,
-            "filename": filename,
-            "strength_model": float(strength_model),
-            "strength_clip": float(strength_clip),
-            "trigger_word": trigger_word,
-        }
+        norm = _normalize_entry(asset_id, entry)
+        normalized[norm["asset_id"]] = norm
     return normalized
 
 
@@ -132,28 +202,120 @@ def load_characters_from_state(state_path: str | Path) -> list:
 
 
 class AssetRegistry:
-    """In-memory registry mapping character IDs to LoRA configurations."""
+    """In-memory and file-backed registry mapping asset IDs to reference & LoRA configs."""
 
-    def __init__(self, entries: dict[str, dict] | None = None) -> None:
+    def __init__(
+        self,
+        entries: dict[str, dict] | None = None,
+        path: str | Path | None = None,
+    ) -> None:
         self._entries = (
             validate_asset_registry(entries) if entries is not None else {}
         )
+        self._path = Path(path) if path is not None else None
 
     @classmethod
     def from_file(cls, path: str | Path | None = None) -> "AssetRegistry":
         """Load an AssetRegistry from a JSON file (default: examples/asset_registry.json)."""
-        return cls(load_asset_registry(path))
+        target = Path(path) if path is not None else DEFAULT_REGISTRY_PATH
+        return cls(load_asset_registry(target), path=target)
 
     @property
     def entries(self) -> dict[str, dict]:
         return dict(self._entries)
+
+    def _save_atomic(self) -> None:
+        if self._path is None:
+            return
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(self._entries, indent=2, ensure_ascii=False) + "\n"
+        tmp_fd, tmp_name = tempfile.mkstemp(
+            prefix=".asset_registry_",
+            suffix=".tmp",
+            dir=str(self._path.parent),
+        )
+        try:
+            with os.fdopen(tmp_fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, self._path)
+        except Exception:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            raise
+
+    def list_assets(self) -> list[dict]:
+        """Return all registered assets as a list of dicts."""
+        return [dict(entry) for entry in self._entries.values()]
+
+    def get_asset(self, asset_id: str | None) -> dict | None:
+        """Return a single asset entry by asset_id, or None."""
+        if not isinstance(asset_id, str) or not asset_id.strip():
+            return None
+        entry = self._entries.get(asset_id.strip())
+        return dict(entry) if entry is not None else None
+
+    def upsert_asset(self, asset_id: str, data: dict) -> dict:
+        """Insert or update an asset and persist atomically if backed by a file."""
+        if not isinstance(asset_id, str) or not asset_id.strip():
+            raise ValueError("asset_id phai la chuoi khong rong")
+        if not isinstance(data, dict):
+            raise ValueError("data phai la dict")
+        aid = asset_id.strip()
+        merged = dict(self._entries.get(aid, {}))
+        merged.update(data)
+        # Keep filename and lora_filename synchronized on update
+        if "lora_filename" in data and "filename" not in data:
+            merged["filename"] = data["lora_filename"]
+        elif "filename" in data and "lora_filename" not in data:
+            merged["lora_filename"] = data["filename"]
+        normalized = _normalize_entry(aid, merged)
+        self._entries[aid] = normalized
+        self._save_atomic()
+        return dict(normalized)
+
+    def delete_asset(self, asset_id: str) -> bool:
+        """Delete an asset from the registry and persist atomically."""
+        if not isinstance(asset_id, str) or not asset_id.strip():
+            return False
+        aid = asset_id.strip()
+        if aid not in self._entries:
+            return False
+        del self._entries[aid]
+        self._save_atomic()
+        return True
+
+    def get_reference_image(self, asset_id: str | None) -> str | None:
+        """Return existing reference image path on disk for asset_id, or None."""
+        if not isinstance(asset_id, str) or not asset_id.strip():
+            return None
+        entry = self._entries.get(asset_id.strip())
+        if not entry:
+            return None
+        ref = entry.get("reference_image_path")
+        if not ref:
+            return None
+        ref_path = Path(ref)
+        candidates = []
+        if ref_path.is_absolute():
+            candidates.append(ref_path)
+        else:
+            candidates.append(REPO_ROOT / ref_path)
+            if self._path is not None:
+                candidates.append(self._path.parent / ref_path)
+            candidates.append(ref_path)
+        for cand in candidates:
+            if cand.is_file():
+                return str(cand)
+        return None
 
     def get_lora_config(self, character_id: str | None) -> dict | None:
         """Return LoRA config for character_id, or None if not registered."""
         if not isinstance(character_id, str) or not character_id.strip():
             return None
         entry = self._entries.get(character_id.strip())
-        if entry is None or entry.get("type") != "lora":
+        if entry is None or entry.get("type") != "lora" or not entry.get("filename"):
             return None
         return dict(entry)
 

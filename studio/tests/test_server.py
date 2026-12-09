@@ -1132,5 +1132,128 @@ class TestStudioServerSceneCreationAndProUI(unittest.TestCase):
             self.assertIn(marker, html_text, f"Missing UI marker: {marker}")
 
 
+class TestStudioServerAssetStudio(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.composer = _load("scene_composer", COMPOSER_PATH)
+        cls.sm = _load("state_manager", STATE_MANAGER_PATH)
+
+    def _create_state_file(self, tmp: str) -> Path:
+        out_dir = Path(tmp) / "SCENE_002"
+        self.composer.compose_scene(SCRIPT02_PATH, out_dir, "both")
+        state_path = out_dir / "sequence-state.json"
+        if not state_path.is_file():
+            self.sm.build_sequence_state(out_dir / "sequence-manifest.json", state_path)
+        return state_path
+
+    def test_asset_studio_crud_upload_traversal_and_ui(self):
+        import base64
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            state_path = self._create_state_file(tmp)
+            reg_path = tmp_path / "asset_registry.json"
+            reg_path.write_text("{}", encoding="utf-8")
+            assets_dir = tmp_path / "studio_assets"
+
+            server = srv_mod.create_studio_server(
+                state_path,
+                port=0,
+                asset_registry_path=reg_path,
+                assets_dir=assets_dir,
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{port}"
+
+                # 1. GET /api/assets initially
+                code_get, data_get = _http_json(f"{base}/api/assets")
+                self.assertEqual(code_get, 200)
+                self.assertEqual(data_get["assets"], [])
+                self.assertIn("CHAR_PROTAGONIST_01", [c["asset_id"] for c in data_get["scene_characters"]])
+
+                # 2. POST /api/assets with real PNG base64
+                png_bytes = (
+                    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+                    b"\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00"
+                    b"\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x00\x03\x00\x01"
+                    b"\x00\x18\xdd\x8d\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+                )
+                b64_uri = "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+                code_post, data_post = _http_json(
+                    f"{base}/api/assets",
+                    method="POST",
+                    payload={
+                        "asset_id": "CHAR_PROTAGONIST_01",
+                        "asset_type": "character",
+                        "display_name": "Protagonist",
+                        "trigger_word": "young Vietnamese woman in beige blazer",
+                        "lora_filename": "protagonist_v1.safetensors",
+                        "strength_model": 0.85,
+                        "image_base64": b64_uri,
+                        "image_filename": "protagonist.png",
+                    },
+                )
+                self.assertEqual(code_post, 200)
+                self.assertEqual(data_post["status"], "saved")
+                self.assertTrue(data_post["locked_in_scene"])
+                self.assertTrue((assets_dir / "CHAR_PROTAGONIST_01.png").is_file())
+
+                # Verify global_locks in sequence-state.json on disk
+                saved_state = json.loads(state_path.read_text(encoding="utf-8"))
+                chars = saved_state["global_locks"]["characters"]
+                matched = [c for c in chars if isinstance(c, dict) and c.get("character_id") == "CHAR_PROTAGONIST_01"]
+                self.assertEqual(len(matched), 1)
+                self.assertEqual(matched[0]["trigger_word"], "young Vietnamese woman in beige blazer")
+                self.assertTrue(matched[0]["reference_image_path"])
+
+                # 3. GET /api/assets shows locked: true
+                code_get2, data_get2 = _http_json(f"{base}/api/assets")
+                self.assertEqual(code_get2, 200)
+                self.assertEqual(len(data_get2["assets"]), 1)
+                self.assertTrue(data_get2["assets"][0]["locked"])
+
+                # 4. GET /api/assets/file/<name> -> 200; traversal -> 403
+                with urllib.request.urlopen(f"{base}/api/assets/file/CHAR_PROTAGONIST_01.png", timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertEqual(resp.read(), png_bytes)
+
+                req_trav = urllib.request.Request(f"{base}/api/assets/file/..%2F..%2Fetc%2Fpasswd")
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_trav, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+
+                # 5. DELETE /api/assets/<id>
+                code_del, data_del = _http_json(f"{base}/api/assets/CHAR_PROTAGONIST_01", method="DELETE")
+                self.assertEqual(code_del, 200)
+                self.assertEqual(data_del["status"], "deleted")
+                saved_state_after = json.loads(state_path.read_text(encoding="utf-8"))
+                matched_after = [
+                    c for c in saved_state_after["global_locks"]["characters"]
+                    if isinstance(c, dict) and c.get("character_id") == "CHAR_PROTAGONIST_01"
+                ]
+                self.assertNotIn("reference_image_path", matched_after[0])
+            finally:
+                server.shutdown()
+                server.server_close()
+
+        # 6. Verify index.html has Asset Studio tab and DOM IDs
+        html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+        for marker in [
+            "👤 Tài sản",
+            'data-sb-tab="assets"',
+            'data-sb-pane="assets"',
+            "asset-list",
+            "asset-form",
+            "asset-id-input",
+            "asset-file-input",
+            "asset-save-btn",
+            "/api/assets",
+        ]:
+            self.assertIn(marker, html_text, f"Missing Asset Studio UI marker: {marker}")
+
+
 if __name__ == "__main__":
     unittest.main()

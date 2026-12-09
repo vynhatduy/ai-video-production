@@ -26,6 +26,11 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   ```
 - Launcher (`scripts/launch_studio.py`) tự động tìm Python trong `.venv`, chọn file đầu vào mặc định theo thứ tự ưu tiên (`pipeline/examples/office-day-short.project.json` → `composer/output/SCENE_002/sequence-state.json` → `pipeline/output/sequence-state.json`), tự dò cổng trống (`8080..8099`), chờ server trả HTTP 200 rồi tự mở trình duyệt.
 
+## v4.5.0 — Character & Prop Asset Studio (Identity & Product Reference Lock trên Web UI) (2026-12-09)
+
+- **Tab `👤 Tài sản` trên Web Studio (`studio/static/index.html`, `studio/server.py`)**: Cho phép tải ảnh mẫu nhân vật/sản phẩm (`.png`/`.jpg`/`.webp` ≤ 5MB), cấu hình `trigger_word` và LoRA ComfyUI, tự động lưu vào `generation-adapter/examples/asset_registry.json` & `studio/assets/` và khóa vào `global_locks` của `sequence-state.json` qua `GET/POST/DELETE /api/assets` & `GET /api/assets/file/<filename>`.
+- **Tự động bơm Reference Image (`pipeline/render_executor.py`)**: Shot đầu tiên (hoặc sau `jump_cut`) tự động nhận ảnh tham chiếu làm `init_image_path` / `input_reference` cho OpenAI Sora, Kling, Wan, trong khi các shot `continuous` vẫn ưu tiên giữ `last_frame` từ Visual Continuity Bridge.
+
 ## v4.4.0 — Expanded Motion Library (8 Templates) & LLM-Powered Natural Script Compiler (2026-12-09)
 
 - **8 Motion Templates chuẩn hóa (`motion-library/`):** Bổ sung `stand_to_sit`, `turn_and_look`, `open_door`, `carry_and_place`, `dialogue_exchange` đạt `0 error, 0 warning` trên `physics_auditor` và nối chuỗi `strict_match=true` trong `scene_composer.py`.
