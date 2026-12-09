@@ -621,7 +621,7 @@ class StudioSession:
         )
         bundle_dir = self.state_dir / "comfyui-bundle"
         exporter = _load("comfyui_exporter", COMFYUI_EXPORTER_PATH)
-        exporter.export_comfyui_bundle(manifest_path, bundle_dir)
+        exporter.export_comfyui_bundle(manifest_path, bundle_dir, overwrite=True)
         batch_script = bundle_dir / "run_comfyui_batch.py"
 
         comfyui_url = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").strip()

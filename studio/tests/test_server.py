@@ -666,6 +666,72 @@ class TestStudioServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_render_overwrites_existing_nonempty_comfyui_bundle(self):
+        """Re-rendering an existing scene must pass overwrite=True to export_comfyui_bundle."""
+        srv_mod = _load("studio_server", SERVER_PATH)
+        exporter_mod = _load("comfyui_exporter", srv_mod.COMFYUI_EXPORTER_PATH)
+        renderer_mod = _load("ffmpeg_local_renderer", srv_mod.FFMPEG_RENDERER_PATH)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._create_state_file(tmp)
+            bundle_dir = state_path.parent / "comfyui-bundle"
+            bundle_dir.mkdir(parents=True, exist_ok=True)
+            (bundle_dir / "stale.txt").write_text("previous render artifact", encoding="utf-8")
+
+            def fake_ffmpeg_render(manifest_path, video_dir, skip_approval=True, lip_sync=False):
+                Path(video_dir).mkdir(parents=True, exist_ok=True)
+                (Path(video_dir) / "final.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+
+            with (
+                mock.patch.object(
+                    exporter_mod,
+                    "export_comfyui_bundle",
+                    wraps=exporter_mod.export_comfyui_bundle,
+                ) as spy_export,
+                mock.patch.object(
+                    srv_mod.subprocess,
+                    "run",
+                    return_value=mock.Mock(returncode=1, stdout="", stderr=""),
+                ),
+                mock.patch.object(
+                    renderer_mod,
+                    "render",
+                    side_effect=fake_ffmpeg_render,
+                ),
+            ):
+                server = srv_mod.create_studio_server(state_path, port=0)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = f"http://127.0.0.1:{port}"
+                    code_start, res_start = _http_json(
+                        f"{base}/api/render", method="POST", payload={"engine": "local_comfyui"}
+                    )
+                    self.assertEqual(code_start, 202)
+                    job_id = res_start["job_id"]
+
+                    final_st = None
+                    for _ in range(300):
+                        code_s, st = _http_json(f"{base}/api/render-status?job_id={job_id}")
+                        self.assertEqual(code_s, 200)
+                        if st["status"] in ("done", "error"):
+                            final_st = st
+                            break
+                        time.sleep(0.05)
+
+                    self.assertIsNotNone(final_st, "Render job did not finish in time")
+                    self.assertEqual(
+                        final_st["status"],
+                        "done",
+                        f"Expected render to succeed, got: {final_st}",
+                    )
+                    self.assertTrue(spy_export.called)
+                    self.assertTrue(spy_export.call_args.kwargs.get("overwrite"))
+                finally:
+                    server.shutdown()
+                    server.server_close()
+
 
 class TestStudioServerProjectMode(unittest.TestCase):
     @classmethod
