@@ -1,3 +1,9 @@
+# TASK.md — Branch `feat/dynamic-model-selector`
+
+Task hiện tại (v4.7.0): Triển khai Dynamic Model Discovery & Per-Task Model Selector: `fetch_available_models` trong `studio/config_manager.py` (`GET {base_url}/models` + phân loại `image`/`svg_chat`/`video`); `model_override` & `model_used` trong `generation-adapter/asset_generator.py`; `GET /api/models`, `POST /api/models/discover`, `model` trên `draft/generate`/`draft/refine`/`assets/generate` và `video_model` trên `POST /api/render` trong `studio/server.py`; nâng cấp UI chọn model trong `studio/static/index.html` (Cấu hình, Style Advisor, Render bar); cập nhật `VERSION` (`4.7.0`), `CHANGELOG.md`, `README.md`, `SKILL.md`, `TASK.md`, chạy đầy đủ test suites và commit sạch (không push).
+
+---
+
 # TASK.md — Branch `feat/ai-asset-staging-studio`
 
 Task hiện tại (v4.6.2): Triển khai Interactive Style Advisor & Dual-Mode Asset Engine (`svg_code` vs `direct_png`): `recommend_render_mode`, `generate_svg_code`, `refine_svg_code`, `sanitize_svg_code`, `rasterize_svg_to_png` trong `generation-adapter/asset_generator.py`; `OPENAI_SVG_MODEL` trong `studio/config_manager.py`; `/api/assets/draft/recommend-mode`, `/api/assets/draft/sync-png`, hỗ trợ `render_mode` & `.svg` trong `studio/server.py` + `asset_registry.py`; panel `#asset-style-advisor` và `<canvas>` sync trong `studio/static/index.html`; cập nhật `VERSION` (`4.6.2`), `CHANGELOG.md`, `README.md`, `SKILL.md`, `TASK.md`, chạy đầy đủ test suites và commit sạch (không push).

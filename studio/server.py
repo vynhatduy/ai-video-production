@@ -802,6 +802,7 @@ class StudioSession:
         max_budget_usd: float | None = None,
         resume: bool = False,
         fallback_engine: str | None = None,
+        video_model: str | None = None,
     ) -> dict:
         if engine not in SUPPORTED_ENGINES:
             raise ValueError(f"Render engine không hợp lệ: {engine!r}")
@@ -817,6 +818,8 @@ class StudioSession:
             if not os.environ.get(env_key, "").strip():
                 raise ValueError(f"Thiếu {env_key} trong file .env")
 
+        chosen_video_model = str(video_model or "").strip() if engine == "cloud_openai" else ""
+
         job_id = f"render_{uuid.uuid4().hex[:8]}"
         with self._lock:
             total_frames = int(self.state.get("total_frames", 0))
@@ -824,6 +827,7 @@ class StudioSession:
                 "job_id": job_id,
                 "engine": engine,
                 "fallback_engine": norm_fallback,
+                "video_model": chosen_video_model,
                 "lip_sync": bool(lip_sync),
                 "max_budget_usd": max_budget_usd,
                 "resume": bool(resume),
@@ -843,6 +847,9 @@ class StudioSession:
 
         def _worker() -> None:
             self._update_render_job(job_id, status="running", stage="starting", progress=5, message="Bắt đầu render...")
+            prev_video_model = os.environ.get("OPENAI_VIDEO_MODEL")
+            if chosen_video_model:
+                os.environ["OPENAI_VIDEO_MODEL"] = chosen_video_model
             try:
                 video_path = self._render_runner(
                     self,
@@ -872,6 +879,12 @@ class StudioSession:
                     error=str(exc),
                     message=f"Lỗi render: {exc}",
                 )
+            finally:
+                if chosen_video_model:
+                    if prev_video_model is None:
+                        os.environ.pop("OPENAI_VIDEO_MODEL", None)
+                    else:
+                        os.environ["OPENAI_VIDEO_MODEL"] = prev_video_model
 
         t = threading.Thread(target=_worker, daemon=True)
         t.start()
@@ -880,6 +893,7 @@ class StudioSession:
             "status": "queued",
             "engine": engine,
             "fallback_engine": norm_fallback,
+            "video_model": chosen_video_model,
             "lip_sync": bool(lip_sync),
             "resume": bool(resume),
             "max_budget_usd": max_budget_usd,
@@ -1269,6 +1283,7 @@ class StudioSession:
         display_name = str(payload.get("display_name") or "").strip()
         lighting_hint = str(payload.get("lighting_hint") or "").strip()
         trigger_word = str(payload.get("trigger_word") or "").strip()
+        model_override = str(payload.get("model") or "").strip() or None
 
         meta = ag_mod.generate_asset(
             asset_id=asset_id,
@@ -1277,6 +1292,7 @@ class StudioSession:
             display_name=display_name,
             lighting_hint=lighting_hint,
             trigger_word=trigger_word,
+            model_override=model_override,
             output_dir=self.assets_dir,
             dotenv_path=env_path,
         )
@@ -1289,6 +1305,7 @@ class StudioSession:
             "asset": saved_res["asset"],
             "locked_in_scene": saved_res["locked_in_scene"],
             "generation": meta,
+            "model_used": meta.get("model_used") or meta.get("model", ""),
         }
 
     def _decode_base64_image(self, image_b64: str, image_filename: str = "") -> tuple[bytes, str]:
@@ -1338,6 +1355,7 @@ class StudioSession:
         asset_type = str(payload.get("asset_type") or "character").strip()
         prompt = str(payload.get("prompt") or "").strip()
         render_mode = str(payload.get("render_mode") or "direct_png").strip()
+        model_override = str(payload.get("model") or "").strip() or None
         if asset_type not in ("character", "prop", "environment"):
             raise ValueError("asset_type must be 'character', 'prop', or 'environment'")
         if render_mode not in ("svg_code", "direct_png"):
@@ -1365,11 +1383,13 @@ class StudioSession:
         svg_fname = ""
         svg_path_str = ""
         svg_url = ""
+        model_used = ""
         if render_mode == "svg_code":
             svg_res = ag_mod.generate_svg_code(
                 prompt=prompt,
                 asset_type=asset_type,
                 transparent_background=transparent_bg,
+                model_override=model_override,
                 dotenv_path=env_path,
             )
             rast = ag_mod.rasterize_svg_to_png(
@@ -1382,19 +1402,23 @@ class StudioSession:
             svg_path_str = rast["svg_path"]
             svg_url = f"/api/assets/draft/file/{svg_fname}"
             has_alpha = bool(rast["has_transparency"])
+            model_used = str(svg_res.get("model_used") or svg_res.get("model") or "")
         else:
             gen = ag_mod.generate_asset_image(
                 asset_type=asset_type,
                 prompt=prompt,
                 output_path=out_path,
                 transparent_background=transparent_bg,
+                model_override=model_override,
                 dotenv_path=env_path,
             )
             has_alpha = bool(gen["has_transparency"])
+            model_used = str(gen.get("model_used") or gen.get("model") or "")
 
         entry = {
             "version": 1,
             "render_mode": render_mode,
+            "model": model_used,
             "filename": fname,
             "path": str(out_path),
             "preview_url": f"/api/assets/draft/file/{fname}",
@@ -1409,6 +1433,7 @@ class StudioSession:
                 "draft_id": draft_id,
                 "asset_type": asset_type,
                 "render_mode": render_mode,
+                "model": model_used,
                 "original_prompt": prompt,
                 "transparent_background": transparent_bg,
                 "suggested_metadata": suggested,
@@ -1417,6 +1442,7 @@ class StudioSession:
         hist_item = {
             "version": 1,
             "render_mode": render_mode,
+            "model_used": model_used,
             "preview_url": entry["preview_url"],
             "has_transparency": has_alpha,
         }
@@ -1426,6 +1452,7 @@ class StudioSession:
             "draft_id": draft_id,
             "asset_type": asset_type,
             "render_mode": render_mode,
+            "model_used": model_used,
             "version": 1,
             "preview_url": entry["preview_url"],
             "has_transparency": has_alpha,
@@ -1542,6 +1569,12 @@ class StudioSession:
             else:
                 raise ValueError("edit_prompt khong duoc de trong")
 
+        req_model = str(payload.get("model") or "").strip() or None
+        if target_mode != base_mode and req_model is None:
+            chosen_model = None
+        else:
+            chosen_model = req_model or str(base_entry.get("model") or draft.get("model") or "").strip() or None
+
         ag_mod = _load("asset_generator", ASSET_GENERATOR_MODULE_PATH)
         fname = f"{draft_id}_v{next_ver}.png"
         out_path = (self.drafts_dir / fname).resolve()
@@ -1549,6 +1582,7 @@ class StudioSession:
         svg_path_str = ""
         svg_url = ""
         mode_label = "edits"
+        model_used = ""
 
         if target_mode == "svg_code":
             base_svg_file = Path(base_entry.get("svg_path") or Path(base_entry["path"]).with_suffix(".svg"))
@@ -1560,6 +1594,7 @@ class StudioSession:
                 edit_instruction=edit_prompt,
                 asset_type=asset_type,
                 transparent_background=trans_bg,
+                model_override=chosen_model,
                 dotenv_path=env_path,
             )
             rast = ag_mod.rasterize_svg_to_png(
@@ -1573,6 +1608,7 @@ class StudioSession:
             svg_url = f"/api/assets/draft/file/{svg_fname}"
             has_alpha = bool(rast["has_transparency"])
             mode_label = "svg_refine"
+            model_used = str(svg_res.get("model_used") or svg_res.get("model") or "")
         else:
             ref_res = ag_mod.refine_asset_image(
                 base_image_path=base_entry["path"],
@@ -1581,14 +1617,17 @@ class StudioSession:
                 output_path=out_path,
                 transparent_background=trans_bg,
                 original_prompt=orig_prompt,
+                model_override=chosen_model,
                 dotenv_path=env_path,
             )
             has_alpha = bool(ref_res["has_transparency"])
             mode_label = ref_res.get("mode", "edits")
+            model_used = str(ref_res.get("model_used") or ref_res.get("model") or "")
 
         new_entry = {
             "version": next_ver,
             "render_mode": target_mode,
+            "model": model_used,
             "filename": fname,
             "path": str(out_path),
             "preview_url": f"/api/assets/draft/file/{fname}",
@@ -1601,6 +1640,7 @@ class StudioSession:
         with self._lock:
             draft = self.asset_drafts[draft_id]
             draft["render_mode"] = target_mode
+            draft["model"] = model_used
             draft["history"].append(new_entry)
             draft["original_prompt"] = f"{draft['original_prompt']}, {edit_prompt}".strip(" ,")
             hist_view = []
@@ -1608,6 +1648,7 @@ class StudioSession:
                 item = {
                     "version": h["version"],
                     "render_mode": h.get("render_mode", target_mode),
+                    "model_used": h.get("model", ""),
                     "preview_url": h["preview_url"],
                     "has_transparency": h["has_transparency"],
                 }
@@ -1619,6 +1660,7 @@ class StudioSession:
             "draft_id": draft_id,
             "asset_type": asset_type,
             "render_mode": target_mode,
+            "model_used": model_used,
             "version": next_ver,
             "preview_url": new_entry["preview_url"],
             "has_transparency": new_entry["has_transparency"],
@@ -1830,6 +1872,14 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
             path = parsed.path
             if path == "/api/settings":
                 self._send_json(HTTPStatus.OK, cfg_mgr.load_settings(env_path=env_path))
+                return
+            if path == "/api/models":
+                qs = parse_qs(parsed.query)
+                prov = str(qs.get("provider", ["openai"])[0] or "openai").strip().lower()
+                if prov not in ("openai", "llm"):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Invalid provider: {prov}"})
+                    return
+                self._send_json(HTTPStatus.OK, cfg_mgr.fetch_available_models(provider=prov))
                 return
             if path == "/api/assets":
                 qs = parse_qs(parsed.query)
@@ -2291,6 +2341,7 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
             if path == "/api/render":
                 engine = body.get("engine", "local_comfyui") if isinstance(body, dict) else "local_comfyui"
                 fallback_engine = body.get("fallback_engine") if isinstance(body, dict) else None
+                video_model = body.get("video_model") if isinstance(body, dict) else None
                 lip_sync = bool(body.get("lip_sync", False)) if isinstance(body, dict) else False
                 resume = bool(body.get("resume", False)) if isinstance(body, dict) else False
                 raw_budget = body.get("max_budget_usd") if isinstance(body, dict) else None
@@ -2308,10 +2359,27 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                         max_budget_usd=max_budget_usd,
                         resume=resume,
                         fallback_engine=fallback_engine,
+                        video_model=video_model,
                     )
                     self._send_json(HTTPStatus.ACCEPTED, res)
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/models/discover":
+                if not isinstance(body, dict):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected JSON object"})
+                    return
+                prov = str(body.get("provider") or "openai").strip().lower()
+                if prov not in ("openai", "llm"):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Invalid provider: {prov}"})
+                    return
+                res = cfg_mgr.fetch_available_models(
+                    provider=prov,
+                    api_key=body.get("api_key"),
+                    base_url=body.get("base_url"),
+                )
+                self._send_json(HTTPStatus.OK, res)
                 return
 
             if path == "/api/settings":

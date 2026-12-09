@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### v4.7.0 — Dynamic Model Discovery & Per-Task Model Selector (2026-12-09, VERSION 4.7.0)
+
+#### Added & Changed
+- **Model Discovery & Categorizer (`studio/config_manager.py`)**:
+  - Bổ sung `fetch_available_models(provider="openai", api_key=None, base_url=None, timeout=8)` gọi `GET {base_url}/models`, loại trùng/sắp xếp `all_models`, tự động phân loại theo nhóm tác vụ (`image`, `svg_chat`, `video`) và xử lý lỗi thiếu key (`missing_key`), 401/403 (`unauthorized`), lỗi mạng (`connection_error`).
+- **Per-Task `model_override` (`generation-adapter/asset_generator.py`)**:
+  - Cập nhật `generate_asset_image`, `refine_asset_image`, `generate_asset`, `generate_svg_code`, `refine_svg_code` nhận `model_override` và trả về `"model_used"`.
+- **Model Discovery & Selection API (`studio/server.py`)**:
+  - Bổ sung `GET /api/models` và `POST /api/models/discover`.
+  - Cập nhật `POST /api/assets/draft/generate`, `POST /api/assets/draft/refine`, `POST /api/assets/generate` nhận `"model"`, kế thừa model trong draft session khi refine, và trả về `"model_used"`.
+  - Cập nhật `POST /api/render` nhận `"video_model"` và áp dụng cho phiên render `cloud_openai`.
+- **Dynamic Model Selector UI (`studio/static/index.html`)**:
+  - Modal `⚙️ Cấu hình`: thêm nút **🔄 Tải danh sách Model** (`#btn-load-openai-models`), `#openai-models-status` ở Tab `API Keys`; nút **🔄 Tải Model từ Key** (`#btn-refresh-models-endpoint`) và 4 `<datalist>` cho các ô model ở Tab `ComfyUI & Endpoint`.
+  - Tab `👤 Tài sản`: thêm `#asset-model-selector-bar` (`#asset-model-select`, `#btn-fetch-asset-models`) tự động ưu tiên model `svg_chat` / `image` và hiển thị badge `#draft-model-badge` (`🤖 Model: <model_used>`).
+  - Thanh Render: thêm `<input id="render-video-model" list="video-models-datalist">` hiển thị khi chọn `cloud_openai`.
+
 ### v4.6.2 — Interactive Style Advisor & Dual-Mode Asset Engine (`svg_code` vs `direct_png`) (2026-12-09, VERSION 4.6.2)
 
 #### Added & Changed

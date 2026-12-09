@@ -188,6 +188,71 @@ class TestConfigManager(unittest.TestCase):
                 self.assertEqual(cm.resolve_api_key("LLM_API_KEY"), "")
                 self.assertFalse(cm.load_settings(env_path=env_empty)["unified_ready"])
 
+    def test_fetch_available_models_categorizes_and_sorts(self) -> None:
+        cm = _load_config_manager()
+        fake_resp = mock.MagicMock()
+        fake_resp.status_code = 200
+        fake_resp.json.return_value = {
+            "data": [
+                {"id": "sora-2"},
+                {"id": "gpt-4o-mini"},
+                {"id": "gpt-image-1"},
+                {"id": "dall-e-3"},
+                {"id": "text-embedding-3-small"},
+                {"id": "gpt-4o-mini"},  # duplicate should be deduplicated
+            ]
+        }
+        with mock.patch.dict(
+            os.environ,
+            {
+                "OPENAI_API_KEY": "sk-test-models-123",
+                "OPENAI_BASE_URL": "https://api.openai.com/v1",
+                "OPENAI_IMAGE_MODEL": "gpt-image-1",
+                "OPENAI_SVG_MODEL": "gpt-4o-mini",
+                "OPENAI_VIDEO_MODEL": "sora-2",
+                "LLM_MODEL": "gpt-4o-mini",
+            },
+            clear=True,
+        ):
+            with mock.patch("requests.get", return_value=fake_resp) as mock_get:
+                res = cm.fetch_available_models(provider="openai")
+
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["provider"], "openai")
+        self.assertEqual(res["total"], 5)
+        self.assertEqual(
+            res["all_models"],
+            ["dall-e-3", "gpt-4o-mini", "gpt-image-1", "sora-2", "text-embedding-3-small"],
+        )
+        self.assertEqual(res["categorized"]["image"], ["dall-e-3", "gpt-image-1"])
+        self.assertEqual(res["categorized"]["svg_chat"], ["gpt-4o-mini"])
+        self.assertEqual(res["categorized"]["video"], ["sora-2"])
+        self.assertEqual(res["selected"]["OPENAI_IMAGE_MODEL"], "gpt-image-1")
+        self.assertEqual(res["selected"]["OPENAI_SVG_MODEL"], "gpt-4o-mini")
+        mock_get.assert_called_once()
+        self.assertEqual(mock_get.call_args[0][0], "https://api.openai.com/v1/models")
+
+    def test_fetch_available_models_missing_key_and_errors(self) -> None:
+        cm = _load_config_manager()
+        with mock.patch.dict(os.environ, {}, clear=True):
+            missing = cm.fetch_available_models(provider="openai", api_key="sk-••••1234")
+            self.assertFalse(missing["ok"])
+            self.assertEqual(missing["error_code"], "missing_key")
+            self.assertEqual(missing["all_models"], [])
+            self.assertEqual(missing["categorized"], {"image": [], "svg_chat": [], "video": []})
+
+        unauth_resp = mock.MagicMock()
+        unauth_resp.status_code = 401
+        unauth_resp.text = "Invalid API key"
+        with mock.patch("requests.get", return_value=unauth_resp):
+            unauth = cm.fetch_available_models(
+                provider="llm",
+                api_key="sk-bad",
+                base_url="https://proxy.example.com/v1/",
+            )
+            self.assertFalse(unauth["ok"])
+            self.assertEqual(unauth["error_code"], "unauthorized")
+
 
 if __name__ == "__main__":
     unittest.main()

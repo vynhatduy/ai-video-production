@@ -1883,6 +1883,171 @@ class TestStudioServerAssetGenAndFrameStaging(unittest.TestCase):
         )
         self.assertEqual(orphan_ids, [], f"Orphan DOM IDs in index.html: {orphan_ids}")
 
+    def test_models_endpoints_and_model_selection_flow(self):
+        import base64
+        import io
+        from PIL import Image
+
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            state_path = self._create_state_file(tmp)
+            env_path = tmp_path / ".env"
+            env_path.write_text("OPENAI_API_KEY=sk-test-models-flow\n", encoding="utf-8")
+            reg_path = tmp_path / "assets.json"
+            reg_path.write_text("{}", encoding="utf-8")
+            assets_dir = tmp_path / "assets"
+
+            server = srv_mod.create_studio_server(
+                state_path,
+                host="127.0.0.1",
+                port=0,
+                env_path=env_path,
+                asset_registry_path=reg_path,
+                assets_dir=assets_dir,
+                render_runner=lambda _s, _jid, _cb: tmp_path / "dummy.mp4",
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                fake_models_resp = mock.MagicMock()
+                fake_models_resp.status_code = 200
+                fake_models_resp.json.return_value = {
+                    "data": [
+                        {"id": "gpt-image-1"},
+                        {"id": "dall-e-3"},
+                        {"id": "gpt-4o"},
+                        {"id": "gpt-4o-mini"},
+                        {"id": "sora-2"},
+                        {"id": "text-embedding-3-small"},
+                    ]
+                }
+                with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test-models-flow"}, clear=False):
+                    with mock.patch("requests.get", return_value=fake_models_resp):
+                        c_m, d_m = _http_json(f"{base}/api/models?provider=openai")
+                        self.assertEqual(c_m, 200, d_m)
+                        self.assertTrue(d_m["ok"])
+                        self.assertIn("dall-e-3", d_m["categorized"]["image"])
+                        self.assertIn("gpt-4o", d_m["categorized"]["svg_chat"])
+                        self.assertIn("sora-2", d_m["categorized"]["video"])
+
+                        c_disc, d_disc = _http_json(
+                            f"{base}/api/models/discover",
+                            method="POST",
+                            payload={
+                                "provider": "openai",
+                                "api_key": "sk-pasted-key",
+                                "base_url": "https://api.openai.com/v1",
+                            },
+                        )
+                        self.assertEqual(c_disc, 200, d_disc)
+                        self.assertTrue(d_disc["ok"])
+
+                c_bad, _ = _http_json(f"{base}/api/models?provider=unknown")
+                self.assertEqual(c_bad, 400)
+
+                # Test draft/generate (direct_png with dall-e-3) + draft/generate (svg_code with gpt-4o) -> draft/refine inherits gpt-4o
+                buf = io.BytesIO()
+                Image.new("RGBA", (64, 64), (10, 20, 30, 255)).save(buf, format="PNG")
+                png_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+                img_resp = mock.MagicMock()
+                img_resp.status_code = 200
+                img_resp.json.return_value = {"data": [{"b64_json": png_b64}]}
+
+                svg_resp = mock.MagicMock()
+                svg_resp.status_code = 200
+                svg_resp.json.return_value = {
+                    "choices": [{"message": {"content": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="120" fill="#2563eb"/></svg>'}}]
+                }
+
+                with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test-models-flow"}, clear=False):
+                    with mock.patch("requests.post", return_value=img_resp) as post_png:
+                        c_png, d_png = _http_json(
+                            f"{base}/api/assets/draft/generate",
+                            method="POST",
+                            payload={
+                                "asset_type": "character",
+                                "prompt": "portrait",
+                                "render_mode": "direct_png",
+                                "model": "dall-e-3",
+                            },
+                        )
+                    self.assertEqual(c_png, 200, d_png)
+                    self.assertEqual(d_png["model_used"], "dall-e-3")
+                    self.assertEqual(post_png.call_args.kwargs["json"]["model"], "dall-e-3")
+
+                    with mock.patch("requests.post", return_value=svg_resp) as post_svg:
+                        c_svg, d_svg = _http_json(
+                            f"{base}/api/assets/draft/generate",
+                            method="POST",
+                            payload={
+                                "asset_type": "character",
+                                "prompt": "2d cartoon",
+                                "render_mode": "svg_code",
+                                "model": "gpt-4o",
+                            },
+                        )
+                        self.assertEqual(c_svg, 200, d_svg)
+                        self.assertEqual(d_svg["model_used"], "gpt-4o")
+
+                        c_ref, d_ref = _http_json(
+                            f"{base}/api/assets/draft/refine",
+                            method="POST",
+                            payload={
+                                "draft_id": d_svg["draft_id"],
+                                "edit_prompt": "change color to green",
+                            },
+                        )
+                        self.assertEqual(c_ref, 200, d_ref)
+                        self.assertEqual(d_ref["model_used"], "gpt-4o")
+                        self.assertEqual(post_svg.call_args_list[0].kwargs["json"]["model"], "gpt-4o")
+                        self.assertEqual(post_svg.call_args_list[1].kwargs["json"]["model"], "gpt-4o")
+
+                    # Test POST /api/render with video_model for cloud_openai
+                    c_ren, d_ren = _http_json(
+                        f"{base}/api/render",
+                        method="POST",
+                        payload={
+                            "engine": "cloud_openai",
+                            "video_model": "sora-2-pro",
+                        },
+                    )
+                    self.assertEqual(c_ren, 202, d_ren)
+                    self.assertEqual(d_ren["video_model"], "sora-2-pro")
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_dynamic_model_selector_ui_markers_and_zero_orphan_ids(self):
+        import re
+        html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            "btn-load-openai-models",
+            "btn-fetch-asset-models",
+            "asset-model-select",
+            "openai-models-status",
+            "render-video-model",
+            "btn-refresh-models-endpoint",
+            "discovered-models-datalist",
+            "video-models-datalist",
+            "draft-model-badge",
+        ):
+            self.assertIn(marker, html_text, f"Missing v4.7.0 UI marker: {marker}")
+
+        html_part, js_part = html_text.split("<script>", 1)
+        html_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', html_part))
+        dynamic_cfg = 'inp.id = "cfg-" + f.key' in js_part
+        js_ids = set(re.findall(r'document\.getElementById\(["\']([^"\']+)["\']\)', js_part))
+        js_ids |= set(re.findall(r'\$\(["\']([^"\']+)["\']\)', js_part))
+        orphan_ids = sorted(
+            i for i in (js_ids - html_ids)
+            if not (dynamic_cfg and i.startswith("cfg-"))
+        )
+        self.assertEqual(orphan_ids, [], f"Orphan DOM IDs in index.html: {orphan_ids}")
+
 
 if __name__ == "__main__":
     unittest.main()

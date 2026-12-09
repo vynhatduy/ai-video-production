@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+import requests
+
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_ENV_PATH = REPO / ".env"
 
@@ -575,3 +577,177 @@ def test_connection(
         return {"ok": False, "target": tgt, "message": "Chưa cấu hình API Key hoặc URL hợp lệ cho Cloud Engine."}
 
     return {"ok": False, "target": tgt, "message": f"Target kiểm tra không được hỗ trợ: {target}"}
+
+
+_IMAGE_INCLUDE_KW = (
+    "gpt-image", "dall-e", "flux", "sdxl", "stable-diffusion",
+    "imagen", "ideogram", "recraft", "image",
+)
+_IMAGE_EXCLUDE_KW = ("embedding", "tts", "whisper")
+_VIDEO_INCLUDE_KW = (
+    "sora", "kling", "wan", "veo", "runway", "luma", "hailuo", "minimax", "video",
+)
+_SVG_CHAT_INCLUDE_KW = (
+    "gpt-4", "gpt-5", "o1", "o3", "o4", "claude", "gemini",
+    "deepseek", "qwen", "llama", "mistral", "sonnet", "opus", "haiku", "flash", "pro",
+)
+_SVG_CHAT_EXCLUDE_KW = (
+    "embedding", "tts", "whisper", "dall-e", "gpt-image",
+    "sora", "moderation", "realtime", "audio",
+)
+
+
+def _categorize_models(model_ids: list[str]) -> dict[str, list[str]]:
+    image_models: list[str] = []
+    svg_chat_models: list[str] = []
+    video_models: list[str] = []
+    for mid in model_ids:
+        low = mid.lower()
+        if any(k in low for k in _IMAGE_INCLUDE_KW) and not any(k in low for k in _IMAGE_EXCLUDE_KW):
+            image_models.append(mid)
+        if any(k in low for k in _VIDEO_INCLUDE_KW):
+            video_models.append(mid)
+        if any(k in low for k in _SVG_CHAT_INCLUDE_KW) and not any(k in low for k in _SVG_CHAT_EXCLUDE_KW):
+            svg_chat_models.append(mid)
+    return {
+        "image": image_models,
+        "svg_chat": svg_chat_models,
+        "video": video_models,
+    }
+
+
+def fetch_available_models(
+    provider: str = "openai",
+    api_key: str | None = None,
+    base_url: str | None = None,
+    timeout: int = 8,
+) -> dict[str, Any]:
+    """Fetch available models from GET {base_url}/models and categorize them by task."""
+    prov = str(provider or "openai").strip().lower()
+    if prov not in ("openai", "llm"):
+        return {
+            "ok": False,
+            "error_code": "invalid_provider",
+            "message": f"Provider không hợp lệ: {provider}",
+            "all_models": [],
+            "categorized": {"image": [], "svg_chat": [], "video": []},
+        }
+
+    raw_key = str(api_key or "").strip()
+    if not raw_key or "••••" in raw_key:
+        raw_key = ""
+
+    if prov == "openai":
+        resolved_key = raw_key or resolve_api_key("OPENAI_API_KEY")
+        resolved_url = (
+            str(base_url or "").strip()
+            or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").strip()
+            or "https://api.openai.com/v1"
+        )
+    else:
+        resolved_key = raw_key or resolve_api_key("LLM_API_KEY", fallback_vars=("OPENAI_API_KEY",))
+        resolved_url = (
+            str(base_url or "").strip()
+            or os.environ.get("LLM_BASE_URL", "").strip()
+            or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").strip()
+            or "https://api.openai.com/v1"
+        )
+
+    resolved_url = resolved_url.rstrip("/")
+    if not resolved_key:
+        return {
+            "ok": False,
+            "error_code": "missing_key",
+            "message": "Chưa cấu hình API Key.",
+            "all_models": [],
+            "categorized": {"image": [], "svg_chat": [], "video": []},
+        }
+
+    if not _is_valid_http_url(resolved_url):
+        return {
+            "ok": False,
+            "error_code": "invalid_url",
+            "message": f"Base URL không hợp lệ: {resolved_url}",
+            "all_models": [],
+            "categorized": {"image": [], "svg_chat": [], "video": []},
+        }
+
+    endpoint = f"{resolved_url}/models"
+    try:
+        resp = requests.get(
+            endpoint,
+            headers={"Authorization": f"Bearer {resolved_key}", "Accept": "application/json"},
+            timeout=timeout,
+        )
+    except requests.RequestException as exc:
+        return {
+            "ok": False,
+            "error_code": "connection_error",
+            "message": f"Không thể kết nối tới {endpoint}: {exc}",
+            "all_models": [],
+            "categorized": {"image": [], "svg_chat": [], "video": []},
+        }
+
+    status = getattr(resp, "status_code", 200)
+    if status in (401, 403):
+        return {
+            "ok": False,
+            "error_code": "unauthorized",
+            "message": f"API Key không hợp lệ hoặc không có quyền truy cập (HTTP {status}).",
+            "all_models": [],
+            "categorized": {"image": [], "svg_chat": [], "video": []},
+        }
+    if status >= 400:
+        detail = str(getattr(resp, "text", "") or "")[:200]
+        return {
+            "ok": False,
+            "error_code": "http_error",
+            "message": f"Endpoint trả về lỗi HTTP {status}: {detail}".strip(),
+            "all_models": [],
+            "categorized": {"image": [], "svg_chat": [], "video": []},
+        }
+
+    try:
+        payload = resp.json()
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "ok": False,
+            "error_code": "invalid_json",
+            "message": f"Phản hồi /models không phải JSON hợp lệ: {exc}",
+            "all_models": [],
+            "categorized": {"image": [], "svg_chat": [], "video": []},
+        }
+
+    raw_items = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(raw_items, list) and isinstance(payload, dict):
+        raw_items = payload.get("models")
+    if not isinstance(raw_items, list):
+        raw_items = []
+
+    seen: set[str] = set()
+    for item in raw_items:
+        if isinstance(item, dict):
+            mid = str(item.get("id") or "").strip()
+        elif isinstance(item, str):
+            mid = item.strip()
+        else:
+            mid = ""
+        if mid:
+            seen.add(mid)
+
+    all_models = sorted(seen)
+    categorized = _categorize_models(all_models)
+    return {
+        "ok": True,
+        "provider": prov,
+        "base_url": resolved_url,
+        "total": len(all_models),
+        "all_models": all_models,
+        "categorized": categorized,
+        "selected": {
+            "OPENAI_IMAGE_MODEL": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1").strip() or "gpt-image-1",
+            "OPENAI_SVG_MODEL": os.environ.get("OPENAI_SVG_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini",
+            "OPENAI_VIDEO_MODEL": os.environ.get("OPENAI_VIDEO_MODEL", "sora-2").strip() or "sora-2",
+            "LLM_MODEL": os.environ.get("LLM_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini",
+        },
+    }

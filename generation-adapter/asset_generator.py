@@ -260,6 +260,7 @@ def generate_asset_image(
     *,
     transparent_background: bool | None = None,
     lighting_hint: str = "",
+    model_override: str | None = None,
     dotenv_path: str | Path | None = None,
     timeout: int = 120,
 ) -> dict[str, Any]:
@@ -275,7 +276,8 @@ def generate_asset_image(
     if transparent_background and "transparent" not in full_prompt.lower():
         full_prompt = f"{full_prompt}, isolated on transparent background"
 
-    api_key, base_url, model = _resolve_openai_settings(dotenv_path=dotenv_path)
+    api_key, base_url, default_model = _resolve_openai_settings(dotenv_path=dotenv_path)
+    chosen_model = (model_override or "").strip() or default_model
     if not api_key:
         raise MissingAPIKeyError(
             "Chua cau hinh OPENAI_API_KEY. Vui long nhap OPENAI_API_KEY trong Cai dat (Settings) de tao anh AI."
@@ -287,7 +289,7 @@ def generate_asset_image(
         "Content-Type": "application/json",
     }
     body: dict[str, Any] = {
-        "model": model,
+        "model": chosen_model,
         "prompt": full_prompt,
         "size": size,
         "n": 1,
@@ -319,7 +321,8 @@ def generate_asset_image(
         "height": height,
         "has_transparency": has_alpha,
         "prompt_used": full_prompt,
-        "model": model,
+        "model": chosen_model,
+        "model_used": chosen_model,
     }
 
 
@@ -331,6 +334,7 @@ def refine_asset_image(
     *,
     transparent_background: bool | None = None,
     original_prompt: str = "",
+    model_override: str | None = None,
     dotenv_path: str | Path | None = None,
     timeout: int = 120,
 ) -> dict[str, Any]:
@@ -348,7 +352,8 @@ def refine_asset_image(
     if transparent_background is None:
         transparent_background = asset_type in ("character", "prop")
 
-    api_key, base_url, model = _resolve_openai_settings(dotenv_path=dotenv_path)
+    api_key, base_url, default_model = _resolve_openai_settings(dotenv_path=dotenv_path)
+    chosen_model = (model_override or "").strip() or default_model
     if not api_key:
         raise MissingAPIKeyError(
             "Chua cau hinh OPENAI_API_KEY. Vui long nhap OPENAI_API_KEY trong Cai dat (Settings) de sua anh AI."
@@ -362,7 +367,7 @@ def refine_asset_image(
     edits_url = f"{base_url}/images/edits"
     headers = {"Authorization": f"Bearer {api_key}"}
     data: dict[str, Any] = {
-        "model": model,
+        "model": chosen_model,
         "prompt": edit_prompt,
         "size": size,
         "n": "1",
@@ -384,7 +389,8 @@ def refine_asset_image(
                 "height": height,
                 "has_transparency": has_alpha,
                 "prompt_used": edit_prompt,
-                "model": model,
+                "model": chosen_model,
+                "model_used": chosen_model,
                 "mode": "edits",
             }
     except requests.RequestException:
@@ -396,6 +402,7 @@ def refine_asset_image(
         prompt=combined_prompt,
         output_path=output_path,
         transparent_background=transparent_background,
+        model_override=chosen_model,
         dotenv_path=dotenv_path,
         timeout=timeout,
     )
@@ -412,6 +419,7 @@ def generate_asset(
     lighting_hint: str = "",
     trigger_word: str = "",
     transparent_background: bool | None = None,
+    model_override: str | None = None,
     output_dir: str | Path | None = None,
     dotenv_path: str | Path | None = None,
     timeout: int = 120,
@@ -429,6 +437,7 @@ def generate_asset(
         output_path=out_path,
         transparent_background=transparent_background,
         lighting_hint=lighting_hint,
+        model_override=model_override,
         dotenv_path=dotenv_path,
         timeout=timeout,
     )
@@ -447,6 +456,7 @@ def generate_asset(
         "reference_image_path": ref_path,
         "prompt_used": gen["prompt_used"],
         "model": gen["model"],
+        "model_used": gen["model_used"],
         "width": gen["width"],
         "height": gen["height"],
         "has_transparency": gen["has_transparency"],
@@ -607,10 +617,12 @@ def sanitize_svg_code(raw_text: str) -> str:
 def _call_svg_chat_completion(
     messages: list[dict[str, str]],
     *,
+    model_override: str | None = None,
     dotenv_path: str | Path | None = None,
     timeout: int = 120,
 ) -> tuple[str, str]:
-    api_key, base_url, model = _resolve_svg_settings(dotenv_path=dotenv_path)
+    api_key, base_url, default_model = _resolve_svg_settings(dotenv_path=dotenv_path)
+    chosen_model = (model_override or "").strip() or default_model
     if not api_key:
         raise MissingAPIKeyError(
             "Chua cau hinh OPENAI_API_KEY. Vui long nhap OPENAI_API_KEY trong Cai dat (Settings) de tao SVG bang AI."
@@ -622,7 +634,7 @@ def _call_svg_chat_completion(
         "Content-Type": "application/json",
     }
     body = {
-        "model": model,
+        "model": chosen_model,
         "messages": messages,
         "temperature": 0.4,
     }
@@ -644,7 +656,7 @@ def _call_svg_chat_completion(
         raise AssetGenerationError(f"Phan hoi Chat Completions khong hop le: {exc}") from exc
 
     svg_code = sanitize_svg_code(str(raw_content))
-    return svg_code, model
+    return svg_code, chosen_model
 
 
 def _svg_dimensions_for_type(asset_type: str) -> tuple[int, int]:
@@ -658,6 +670,7 @@ def generate_svg_code(
     asset_type: str = "character",
     transparent_background: bool | None = None,
     *,
+    model_override: str | None = None,
     dotenv_path: str | Path | None = None,
     timeout: int = 120,
 ) -> dict[str, Any]:
@@ -685,14 +698,16 @@ def generate_svg_code(
         f"{bg_rule} Never include <script>, <foreignObject>, or event attributes."
     )
     user_msg = f"Asset type: {asset_type}\nDescription: {desc}"
-    svg_code, model = _call_svg_chat_completion(
+    svg_code, chosen_model = _call_svg_chat_completion(
         [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
+        model_override=model_override,
         dotenv_path=dotenv_path,
         timeout=timeout,
     )
     return {
         "svg_code": svg_code,
-        "model": model,
+        "model": chosen_model,
+        "model_used": chosen_model,
         "width": w,
         "height": h,
         "view_box": f"0 0 {w} {h}",
@@ -705,6 +720,7 @@ def refine_svg_code(
     asset_type: str = "character",
     transparent_background: bool | None = None,
     *,
+    model_override: str | None = None,
     dotenv_path: str | Path | None = None,
     timeout: int = 120,
 ) -> dict[str, Any]:
@@ -735,14 +751,16 @@ def refine_svg_code(
         f"{bg_rule} Never include <script>, <foreignObject>, or event attributes."
     )
     user_msg = f"Existing SVG:\n{base_svg}\n\nEdit instruction:\n{instr}"
-    svg_code, model = _call_svg_chat_completion(
+    svg_code, chosen_model = _call_svg_chat_completion(
         [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
+        model_override=model_override,
         dotenv_path=dotenv_path,
         timeout=timeout,
     )
     return {
         "svg_code": svg_code,
-        "model": model,
+        "model": chosen_model,
+        "model_used": chosen_model,
         "width": w,
         "height": h,
         "view_box": f"0 0 {w} {h}",

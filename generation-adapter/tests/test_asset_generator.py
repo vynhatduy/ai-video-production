@@ -436,6 +436,57 @@ class TestAssetGenerator(unittest.TestCase):
                 self.assertEqual(im_env.mode, "RGBA")
                 self.assertEqual(im_env.size, (1280, 720))
 
+    def test_model_override_for_image_and_svg(self):
+        mod = _load_module()
+        png_b64 = base64.b64encode(_make_png_bytes(1024, 1024)).decode("ascii")
+        img_resp = mock.MagicMock()
+        img_resp.status_code = 200
+        img_resp.json.return_value = {"data": [{"b64_json": png_b64}]}
+
+        svg_resp = mock.MagicMock()
+        svg_resp.status_code = 200
+        svg_resp.json.return_value = {
+            "choices": [{"message": {"content": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="100" fill="#2563eb"/></svg>'}}]
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_png = Path(tmp) / "char.png"
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "OPENAI_API_KEY": "sk-test-override",
+                    "OPENAI_IMAGE_MODEL": "gpt-image-1",
+                    "OPENAI_SVG_MODEL": "gpt-4o-mini",
+                },
+                clear=True,
+            ):
+                with mock.patch.object(mod.requests, "post", return_value=img_resp) as post_img:
+                    res_img = mod.generate_asset_image(
+                        asset_type="character",
+                        prompt="hero portrait",
+                        output_path=out_png,
+                        model_override="dall-e-3",
+                    )
+                self.assertEqual(post_img.call_args.kwargs["json"]["model"], "dall-e-3")
+                self.assertEqual(res_img["model_used"], "dall-e-3")
+
+                with mock.patch.object(mod.requests, "post", return_value=svg_resp) as post_svg:
+                    res_svg = mod.generate_svg_code(
+                        "2D vector character",
+                        asset_type="character",
+                        model_override="gpt-4o",
+                    )
+                    res_ref = mod.refine_svg_code(
+                        res_svg["svg_code"],
+                        "make it red",
+                        asset_type="character",
+                        model_override="claude-3-5-sonnet",
+                    )
+                self.assertEqual(post_svg.call_args_list[0].kwargs["json"]["model"], "gpt-4o")
+                self.assertEqual(res_svg["model_used"], "gpt-4o")
+                self.assertEqual(post_svg.call_args_list[1].kwargs["json"]["model"], "claude-3-5-sonnet")
+                self.assertEqual(res_ref["model_used"], "claude-3-5-sonnet")
+
 
 if __name__ == "__main__":
     unittest.main()

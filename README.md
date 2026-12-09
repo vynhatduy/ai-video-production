@@ -32,6 +32,10 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   ```
   Truy cập `http://localhost:8080/` trên trình duyệt sau khi container khởi động.
 
+## v4.7.0 — Dynamic Model Discovery & Per-Task Model Selector (2026-12-09)
+- **Dynamic Model Discovery (`studio/config_manager.py`, `GET /api/models`, `POST /api/models/discover`)**: Tải danh sách model thật từ `GET {base_url}/models` theo API Key & Base URL của người dùng và tự động phân loại theo nhóm tác vụ (`image`, `svg_chat`, `video`).
+- **Per-Task Model Selector (`generation-adapter/asset_generator.py`, `studio/server.py`, `studio/static/index.html`)**: Cho phép chọn trực tiếp model trong Modal `⚙️ Cấu hình` (kèm `<datalist>` gợi ý), trong Style Advisor `#asset-style-advisor` (`#asset-model-select` tự lọc `svg_chat` / `image` và kế thừa khi `draft/refine`), và trên thanh Render khi dùng `cloud_openai` (`#render-video-model`).
+
 ## v4.6.2 — Interactive Style Advisor & Dual-Mode Asset Engine (`svg_code` vs `direct_png`) (2026-12-09)
 - **Interactive Style Advisor (`#asset-style-advisor`, `POST /api/assets/draft/recommend-mode`)**: Phân tích mô tả (tiếng Việt & tiếng Anh) để tư vấn chọn **🎨 Code SVG (~$0.002/lượt, tiết kiệm ~95%)** hoặc **📸 PNG Trực tiếp (AI Image)** kèm bảng chi phí, lợi ích và độ phù hợp.
 - **SVG Code Engine & Local RGBA Rasterizer (`generation-adapter/asset_generator.py`, `studio/server.py`)**: Sinh & chỉnh sửa mã `<svg>` sạch qua `/v1/chat/completions` (`OPENAI_SVG_MODEL`, mặc định `gpt-4o-mini`), dựng ra PNG `RGBA` tại local (`cairosvg` → `resvg_py` → `rsvg-convert` → Pillow fallback) + đồng bộ `<canvas>` trình duyệt qua `POST /api/assets/draft/sync-png`, hỗ trợ nâng cấp 1 chạm từ nháp SVG sang `direct_png`.

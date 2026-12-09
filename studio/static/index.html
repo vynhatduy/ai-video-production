@@ -335,6 +335,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
             <option value="cloud_kling">Cloud Kling</option>
             <option value="cloud_wan">Cloud Wan</option>
           </select>
+          <input id="render-video-model" list="video-models-datalist" placeholder="Model video (vd: sora-2)" title="Chọn model video khi dùng OpenAI Sora (Cloud)" style="display:none;width:155px">
           <select id="fallback-engine" title="Chọn Fallback Engine (dự phòng khi shot lỗi)">
             <option value="none">Fallback: None</option>
             <option value="cloud_openai">Fallback: OpenAI Sora (Cloud)</option>
@@ -489,6 +490,16 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
                   <button type="button" id="btn-close-style-advisor" style="font-size:11px;padding:2px 6px">✕</button>
                 </div>
                 <div id="style-advisor-reason" style="font-size:11px;color:#cbd5e1;line-height:1.4"></div>
+                <div id="asset-model-selector-bar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#0f172a;border:1px solid #334155;border-radius:6px;padding:6px 8px">
+                  <label for="asset-model-select" style="font-size:11px;color:#cbd5e1;white-space:nowrap">🤖 Model:</label>
+                  <select id="asset-model-select" style="flex:1;min-width:140px;font-size:11.5px">
+                    <optgroup label="Model được đề xuất">
+                      <option value="gpt-4o-mini">gpt-4o-mini</option>
+                      <option value="gpt-image-1">gpt-image-1</option>
+                    </optgroup>
+                  </select>
+                  <button type="button" id="btn-fetch-asset-models" style="font-size:11px;white-space:nowrap">🔄 Tải model từ Key</button>
+                </div>
                 <div class="style-mode-grid">
                   <div class="style-mode-card" id="style-card-svg">
                     <span class="style-rec-badge" id="style-rec-badge-svg">✨ Khuyên dùng cho mô tả này</span>
@@ -581,6 +592,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
                 <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
                   <span id="draft-svg-badge" class="asset-badge" style="display:none;background:#312e81;color:#c7d2fe">🎨 SVG Vector (Tiết kiệm)</span>
                   <span id="draft-alpha-badge" class="asset-badge" style="display:none;background:#064e3b;color:#6ee7b7">✨ Không nền (PNG Alpha)</span>
+                  <span id="draft-model-badge" class="asset-badge" style="display:none;background:#1e293b;color:#93c5fd">🤖 Model: -</span>
                 </div>
               </div>
               <div class="draft-preview-stage checker-bg">
@@ -726,6 +738,10 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 </div>
 
 <div id="studio-toast" class="toast" role="status" aria-live="polite"></div>
+<datalist id="discovered-models-datalist"></datalist>
+<datalist id="image-models-datalist"></datalist>
+<datalist id="svg-models-datalist"></datalist>
+<datalist id="video-models-datalist"></datalist>
 
 <script>
 (function () {
@@ -1630,7 +1646,18 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       else { info.style.display = "none"; }
     } catch (e) { /* ignore */ }
   }
-  if (renderEngineSelect) renderEngineSelect.addEventListener("change", refreshCostEstimate);
+  function syncVideoModelInputVisibility() {
+    var vidInp = $("render-video-model");
+    if (!vidInp || !renderEngineSelect) return;
+    vidInp.style.display = renderEngineSelect.value === "cloud_openai" ? "inline-block" : "none";
+  }
+  if (renderEngineSelect) {
+    renderEngineSelect.addEventListener("change", function () {
+      refreshCostEstimate();
+      syncVideoModelInputVisibility();
+    });
+    syncVideoModelInputVisibility();
+  }
   if (enableLipSyncCheckbox) enableLipSyncCheckbox.addEventListener("change", refreshCostEstimate);
 
   function renderShotQABadges(shotsProgress) {
@@ -1699,6 +1726,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     renderBar.classList.add("active");
     renderFill.style.width = "5%";
     renderStatusText.textContent = "Đang khởi tạo render...";
+    var vidInp = $("render-video-model");
     var payload = {
       engine: renderEngineSelect.value,
       fallback_engine: fallbackEngineSelect.value === "none" ? null : fallbackEngineSelect.value,
@@ -1706,6 +1734,9 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       resume: Boolean(resumeCheckpointCheckbox && resumeCheckpointCheckbox.checked),
       max_budget_usd: maxBudgetInput && maxBudgetInput.value !== "" ? Number(maxBudgetInput.value) : null
     };
+    if (renderEngineSelect.value === "cloud_openai" && vidInp && vidInp.value.trim()) {
+      payload.video_model = vidInp.value.trim();
+    }
     try {
       var res = await fetch("/api/render", {
         method: "POST",
@@ -1793,6 +1824,10 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     if (renderEngineSelect && flat.DEFAULT_RENDER_ENGINE && flat.DEFAULT_RENDER_ENGINE.value) {
       var mapped = flat.DEFAULT_RENDER_ENGINE.value === "openai_sora" ? "cloud_openai" : flat.DEFAULT_RENDER_ENGINE.value;
       if (renderEngineSelect.querySelector('option[value="' + mapped + '"]')) renderEngineSelect.value = mapped;
+      syncVideoModelInputVisibility();
+    }
+    if ($("render-video-model") && flat.OPENAI_VIDEO_MODEL && flat.OPENAI_VIDEO_MODEL.value && !$("render-video-model").value) {
+      $("render-video-model").placeholder = "Model video (vd: " + flat.OPENAI_VIDEO_MODEL.value + ")";
     }
     if (fallbackEngineSelect && flat.DEFAULT_FALLBACK_ENGINE && flat.DEFAULT_FALLBACK_ENGINE.value) {
       if (fallbackEngineSelect.querySelector('option[value="' + flat.DEFAULT_FALLBACK_ENGINE.value + '"]')) fallbackEngineSelect.value = flat.DEFAULT_FALLBACK_ENGINE.value;
@@ -1910,8 +1945,34 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
               }
             });
             testBar.appendChild(testOaiBtn);
+            var loadModelsBtn = el("button", null, "🔄 Tải danh sách Model");
+            loadModelsBtn.type = "button";
+            loadModelsBtn.id = "btn-load-openai-models";
+            var modelsSt = el("div", "mut", "");
+            modelsSt.id = "openai-models-status";
+            modelsSt.style.cssText = "font-size:11px;margin-top:6px;";
+            loadModelsBtn.addEventListener("click", async function () {
+              loadModelsBtn.disabled = true;
+              modelsSt.textContent = "⏳ Đang tải danh sách model...";
+              try {
+                var baseUrlEl = $("cfg-OPENAI_BASE_URL");
+                var body = {
+                  provider: "openai",
+                  api_key: openaiInputRef ? openaiInputRef.value.trim() : "",
+                  base_url: baseUrlEl ? baseUrlEl.value.trim() : ""
+                };
+                var d = await discoverModelsFromServer(body);
+                modelsSt.textContent = d.ok ? _formatModelsSummary(d) : ("❌ " + (d.message || "Không tải được model"));
+              } catch (err) {
+                modelsSt.textContent = "❌ Lỗi: " + err;
+              } finally {
+                loadModelsBtn.disabled = false;
+              }
+            });
+            testBar.appendChild(loadModelsBtn);
             testBar.appendChild(testOaiRes);
             quickCard.appendChild(testBar);
+            quickCard.appendChild(modelsSt);
           } else {
             advDetails.appendChild(built.row);
           }
@@ -1965,6 +2026,10 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
           txtInp.dataset.cfgKey = f.key;
           txtInp.value = f.value || "";
           txtInp.placeholder = f.placeholder || "";
+          if (f.key === "OPENAI_IMAGE_MODEL") txtInp.setAttribute("list", "image-models-datalist");
+          else if (f.key === "OPENAI_SVG_MODEL") txtInp.setAttribute("list", "svg-models-datalist");
+          else if (f.key === "OPENAI_VIDEO_MODEL") txtInp.setAttribute("list", "video-models-datalist");
+          else if (f.key === "LLM_MODEL") txtInp.setAttribute("list", "discovered-models-datalist");
           wrap.appendChild(txtInp);
           row.appendChild(wrap);
           if (f.key === "COMFYUI_URL") {
@@ -2006,6 +2071,34 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 
     if (hasOpenAIKeyField) tabKeys.appendChild(quickCard);
     tabKeys.appendChild(advDetails);
+
+    var epModelBar = el("div", null);
+    epModelBar.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:8px 10px;background:#121620;border:1px solid #2a3140;border-radius:8px;";
+    var epRefreshBtn = el("button", null, "🔄 Tải Model từ Key");
+    epRefreshBtn.type = "button";
+    epRefreshBtn.id = "btn-refresh-models-endpoint";
+    var epRefreshNote = el("span", "mut", "Tải danh sách model thật từ API Key để gợi ý cho các ô Model bên dưới.");
+    epRefreshNote.style.fontSize = "11px";
+    epRefreshBtn.addEventListener("click", async function () {
+      epRefreshBtn.disabled = true;
+      epRefreshNote.textContent = "⏳ Đang tải model...";
+      try {
+        var baseUrlEl = $("cfg-OPENAI_BASE_URL");
+        var d = await discoverModelsFromServer({
+          provider: "openai",
+          api_key: openaiInputRef ? openaiInputRef.value.trim() : "",
+          base_url: baseUrlEl ? baseUrlEl.value.trim() : ""
+        });
+        epRefreshNote.textContent = d.ok ? _formatModelsSummary(d) : ("❌ " + (d.message || "Không tải được model"));
+      } catch (err) {
+        epRefreshNote.textContent = "❌ Lỗi: " + err;
+      } finally {
+        epRefreshBtn.disabled = false;
+      }
+    });
+    epModelBar.appendChild(epRefreshBtn);
+    epModelBar.appendChild(epRefreshNote);
+    tabEndpoints.insertBefore(epModelBar, tabEndpoints.firstChild);
   }
 
   async function loadSettings(openModal) {
@@ -2074,6 +2167,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
   var draftPreviewImg = $("draft-preview-img");
   var draftAlphaBadge = $("draft-alpha-badge");
   var draftSvgBadge = $("draft-svg-badge");
+  var draftModelBadge = $("draft-model-badge");
   var draftVersionLabel = $("draft-version-label");
   var draftHistoryStrip = $("draft-history-strip");
   var draftRefineInput = $("draft-refine-input");
@@ -2170,6 +2264,15 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     }
     var hasAlpha = cur ? !!cur.has_transparency : !!draftData.has_transparency;
     draftAlphaBadge.style.display = hasAlpha ? "inline-block" : "none";
+    var modelUsed = (cur && cur.model_used) || draftData.model_used || "";
+    if (draftModelBadge) {
+      if (modelUsed) {
+        draftModelBadge.textContent = "🤖 Model: " + modelUsed;
+        draftModelBadge.style.display = "inline-block";
+      } else {
+        draftModelBadge.style.display = "none";
+      }
+    }
 
     var meta = draftData.suggested_metadata || {};
     if (meta.asset_id && !assetIdInput.value.trim()) assetIdInput.value = meta.asset_id;
@@ -2411,13 +2514,128 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     };
   }
 
+  var _discoveredModels = {
+    all_models: [],
+    categorized: {image: [], svg_chat: [], video: []},
+    selected: {OPENAI_IMAGE_MODEL: "gpt-image-1", OPENAI_SVG_MODEL: "gpt-4o-mini", OPENAI_VIDEO_MODEL: "sora-2"}
+  };
+  var _activeAdvisorMode = "svg_code";
+
+  function _formatModelsSummary(d) {
+    var cat = (d && d.categorized) || {};
+    return "✅ Đã tải " + Number(d.total || 0) + " models (" +
+      (cat.image || []).length + " Image, " +
+      (cat.svg_chat || []).length + " SVG/Chat, " +
+      (cat.video || []).length + " Video)";
+  }
+
+  function _fillDatalist(id, items) {
+    var dl = $(id);
+    if (!dl) return;
+    dl.innerHTML = "";
+    (items || []).forEach(function (m) {
+      var o = document.createElement("option");
+      o.value = m;
+      dl.appendChild(o);
+    });
+  }
+
+  function applyDiscoveredModels(d) {
+    if (!d || !d.ok) return;
+    _discoveredModels = {
+      all_models: d.all_models || [],
+      categorized: d.categorized || {image: [], svg_chat: [], video: []},
+      selected: d.selected || _discoveredModels.selected
+    };
+    _fillDatalist("discovered-models-datalist", _discoveredModels.all_models);
+    _fillDatalist("image-models-datalist", _discoveredModels.categorized.image);
+    _fillDatalist("svg-models-datalist", _discoveredModels.categorized.svg_chat);
+    _fillDatalist("video-models-datalist", _discoveredModels.categorized.video);
+    populateAssetModelSelect(_activeAdvisorMode);
+  }
+
+  async function discoverModelsFromServer(postBody) {
+    var res = postBody
+      ? await fetch("/api/models/discover", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(postBody)
+        })
+      : await fetch("/api/models?provider=openai");
+    var d = await res.json().catch(function () { return {ok: false, message: "Invalid JSON"}; });
+    if (d && d.ok) applyDiscoveredModels(d);
+    return d;
+  }
+
+  function populateAssetModelSelect(mode) {
+    _activeAdvisorMode = mode || _activeAdvisorMode || "svg_code";
+    var sel = $("asset-model-select");
+    if (!sel) return;
+    var prev = sel.value;
+    sel.innerHTML = "";
+    var isSvg = _activeAdvisorMode === "svg_code";
+    var cat = _discoveredModels.categorized || {};
+    var recList = isSvg ? (cat.svg_chat || []) : (cat.image || []);
+    var defaultModel = isSvg
+      ? ((_discoveredModels.selected && _discoveredModels.selected.OPENAI_SVG_MODEL) || "gpt-4o-mini")
+      : ((_discoveredModels.selected && _discoveredModels.selected.OPENAI_IMAGE_MODEL) || "gpt-image-1");
+
+    var recGroup = document.createElement("optgroup");
+    recGroup.label = isSvg ? "Model đề xuất (SVG / Chat)" : "Model đề xuất (Ảnh PNG trực tiếp)";
+    var recItems = recList.length ? recList.slice() : [defaultModel];
+    if (recItems.indexOf(defaultModel) === -1) recItems.unshift(defaultModel);
+    recItems.forEach(function (m) {
+      var o = document.createElement("option");
+      o.value = m;
+      o.textContent = m + (m === defaultModel ? " (mặc định)" : "");
+      recGroup.appendChild(o);
+    });
+    sel.appendChild(recGroup);
+
+    var allModels = _discoveredModels.all_models || [];
+    if (allModels.length) {
+      var allGroup = document.createElement("optgroup");
+      allGroup.label = "Tất cả model của Key (" + allModels.length + ")";
+      allModels.forEach(function (m) {
+        var o = document.createElement("option");
+        o.value = m;
+        o.textContent = m;
+        allGroup.appendChild(o);
+      });
+      sel.appendChild(allGroup);
+    }
+
+    if (prev && recItems.indexOf(prev) !== -1) sel.value = prev;
+    else sel.value = defaultModel;
+  }
+
   function showStyleAdvisor(rec) {
     var mode = (rec && rec.recommended_mode) || "svg_code";
     styleAdvisorReasonEl.textContent = (rec && rec.reason) || "";
     styleCardSvg.classList.toggle("recommended", mode === "svg_code");
     styleCardPng.classList.toggle("recommended", mode === "direct_png");
+    populateAssetModelSelect(mode);
     styleAdvisorEl.style.display = "flex";
   }
+
+  styleCardSvg.addEventListener("mouseenter", function () { populateAssetModelSelect("svg_code"); });
+  styleCardPng.addEventListener("mouseenter", function () { populateAssetModelSelect("direct_png"); });
+  $("btn-fetch-asset-models").addEventListener("click", async function () {
+    var btn = $("btn-fetch-asset-models");
+    btn.disabled = true;
+    var old = btn.textContent;
+    btn.textContent = "⏳ Đang tải...";
+    try {
+      var d = await discoverModelsFromServer(null);
+      if (d.ok) showToast(_formatModelsSummary(d), "ok");
+      else showToast(d.message || "Không tải được danh sách model", "err");
+    } catch (err) {
+      showToast("Lỗi tải model: " + err, "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  });
 
   async function executeDraftGenerate(renderMode) {
     var promptTxt = _pendingGenPrompt || assetPromptInput.value.trim() || assetDescInput.value.trim() || assetTriggerInput.value.trim();
@@ -2435,14 +2653,18 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     var oldTxt = btn.textContent;
     btn.textContent = renderMode === "svg_code" ? "⏳ Đang viết SVG..." : "⏳ Đang tạo ảnh PNG...";
     try {
+      var modelSel = $("asset-model-select");
+      var chosenModel = modelSel ? modelSel.value.trim() : "";
+      var genBody = {
+        asset_type: assetTypeSel.value,
+        prompt: promptTxt,
+        render_mode: renderMode
+      };
+      if (chosenModel) genBody.model = chosenModel;
       var res = await fetch("/api/assets/draft/generate", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          asset_type: assetTypeSel.value,
-          prompt: promptTxt,
-          render_mode: renderMode
-        })
+        body: JSON.stringify(genBody)
       });
       var d = await res.json().catch(function () { return {}; });
       if (!res.ok) {
