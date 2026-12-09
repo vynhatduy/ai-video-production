@@ -1,3 +1,9 @@
+# TASK.md — Branch `chore/v4.5.1-hardening-ci-docker`
+
+Task hiện tại (v4.5.1): Production Hardening, 100% Green Test Isolation, Auto-Bootstrap Launcher & Docker/CI: sửa dứt điểm 3 lỗi cách ly test (`studio/tests/test_config_manager.py`, `pipeline/tests` 7 test dùng `_FakeCloudClient`, `tests/test_cli.py` + `tests/test_no_repo_writes.py`); nâng cấp `scripts/launch_studio.py` tự động bootstrap `composer/examples/office-coffee-break.script.json` vào `composer/output/SCENE_002` khi chạy không tham số mà chưa có `sequence-state.json`; bổ sung `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, cập nhật `VERSION` (`4.5.1`), `CHANGELOG.md`, `README.md`, `TASK.md`, chạy full 11/11 test suites và commit sạch.
+
+---
+
 # TASK.md — Branch `feat/asset-studio-ui`
 
 Task hiện tại (v4.5.0): Triển khai Character & Prop Asset Studio (Identity & Product Reference Lock trên Web UI): nâng cấp `generation-adapter/asset_registry.py` (CRUD + `reference_image_path` + atomic write, tương thích ngược); bổ sung `GET/POST/DELETE /api/assets` & `GET /api/assets/file/<filename>` (HTTP 403 traversal guard) vào `studio/server.py`; tự động bơm `reference_image_path` & `trigger_word` trong `pipeline/render_executor.py` (ưu tiên `visual_handoff.init_image_path` cho shot `continuous`); thêm Tab 3 `👤 Tài sản` vào `studio/static/index.html`; viết TDD tests đầy đủ và nâng `VERSION` lên `4.5.0`.

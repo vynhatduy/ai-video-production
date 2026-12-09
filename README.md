@@ -24,7 +24,19 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   start-studio.bat
   start-studio.bat path\to\my.project.json --port 8080
   ```
-- Launcher (`scripts/launch_studio.py`) tự động tìm Python trong `.venv`, chọn file đầu vào mặc định theo thứ tự ưu tiên (`pipeline/examples/office-day-short.project.json` → `composer/output/SCENE_002/sequence-state.json` → `pipeline/output/sequence-state.json`), tự dò cổng trống (`8080..8099`), chờ server trả HTTP 200 rồi tự mở trình duyệt.
+- Launcher (`scripts/launch_studio.py`) tự động tìm Python trong `.venv`, chọn file đầu vào mặc định theo thứ tự ưu tiên (`pipeline/examples/office-day-short.project.json` → `composer/output/SCENE_002/sequence-state.json` → `pipeline/output/sequence-state.json`), tự động bootstrap cảnh mẫu vào `composer/output/SCENE_002` nếu chưa có `sequence-state.json`, tự dò cổng trống (`8080..8099`), chờ server trả HTTP 200 rồi tự mở trình duyệt.
+- **Docker:**
+  ```bash
+  docker build -t ai-video-studio .
+  docker run --rm -p 8080:8080 --env-file .env ai-video-studio
+  ```
+  Truy cập `http://localhost:8080/` trên trình duyệt sau khi container khởi động.
+
+## v4.5.1 — Production Hardening, Test Isolation & Docker/CI (2026-12-09)
+
+- **100% Green Test Isolation:** Cách ly hoàn toàn `.env` thật, `ffmpeg` thật và repo output trong `studio/tests`, `pipeline/tests`, `tests/` để 11/11 test suites đạt 0 fail, 0 error trên mọi môi trường.
+- **Auto-Bootstrap Launcher:** Chạy `./start-studio.sh` không tham số tự động khởi tạo cảnh mẫu `composer/output/SCENE_002/sequence-state.json` khi chưa có trên đĩa.
+- **Docker & CI:** Bổ sung `Dockerfile`, `.dockerignore` và `.github/workflows/ci.yml` chạy toàn bộ 11 test suites tự động.
 
 ## v4.5.0 — Character & Prop Asset Studio (Identity & Product Reference Lock trên Web UI) (2026-12-09)
 

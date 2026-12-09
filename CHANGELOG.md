@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### v4.5.1 — Production Hardening, 100% Green Test Isolation, Auto-Bootstrap Launcher & Docker/CI (2026-12-09, VERSION 4.5.1)
+
+#### Added & Changed
+- **Test Isolation Hardening**:
+  - `studio/tests/test_config_manager.py` (`test_test_connection_comfyui_and_llm`): Cách ly `os.environ` bằng `mock.patch.dict(..., clear=True)` và truyền `env_path` trỏ tới `.env` tạm rỗng để không bị ảnh hưởng bởi `.env` thật ở root workspace.
+  - `pipeline/tests` (`test_budget_guard.py`, `test_cloud_render_executor.py`, `test_lipsync_pipeline.py`, `test_resumable_render.py`): Mock `extract_last_frame` và `load_llm_config` trong các test dùng `_FakeCloudClient` để độc lập 100% với binary `ffmpeg` thật và `.env` thật (giữ nguyên toàn bộ test của `test_visual_bridge.py` và `test_visual_continuity_dag.py`).
+  - `tests/test_cli.py` (`test_render_dry_run_pass`): Chuyển output `--output` sang `tempfile.TemporaryDirectory()` để không ghi đè `pipeline/output/render-report.json`, giúp `tests/test_no_repo_writes.py` luôn PASS.
+- **Auto-Bootstrap Launcher (`scripts/launch_studio.py`, `scripts/tests/test_launch_studio.py`)**: Khi chạy `./start-studio.sh` (hoặc `start-studio.bat`) không tham số mà chưa có `sequence-state.json` trên đĩa (hoặc project mẫu chưa có scene nào đã compose), tự động gọi `compose_scene()` trên `composer/examples/office-coffee-break.script.json` vào `composer/output/SCENE_002` và mở ngay `composer/output/SCENE_002/sequence-state.json`.
+- **Docker & GitHub Actions CI (`Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`)**: Đóng gói image `python:3.11-slim` kèm `ffmpeg`, `libgl1`, `jsonschema`, `Pillow`, `requests` (mở cổng `8080`); thêm workflow CI chạy toàn bộ 11/11 test suites với fail-fast trên `push` và `pull_request` vào `main`.
+
 ### v4.5.0 — Character & Prop Asset Studio (Identity & Product Reference Lock trên Web UI) (2026-12-09, VERSION 4.5.0)
 
 #### Added & Changed

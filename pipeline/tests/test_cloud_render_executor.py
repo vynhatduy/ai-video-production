@@ -90,6 +90,28 @@ class _FakeCloudClient:
         return out
 
 
+def _fake_extract_last_frame(video_path, output_image_path):
+    p = pathlib.Path(output_image_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(b"\x89PNG\r\n\x1a\nFAKE_LAST_FRAME")
+    return {
+        "image_path": str(p),
+        "sha256": "deadbeef" * 8,
+        "source_video": str(video_path),
+    }
+
+
+def _patch_isolated_cloud_deps(mod):
+    vb = mod._load_visual_bridge()
+    qa = mod._load_vision_qa()
+    return (
+        mock.patch.object(vb, "extract_last_frame", side_effect=_fake_extract_last_frame),
+        mock.patch.object(mod, "_load_visual_bridge", return_value=vb),
+        mock.patch.object(qa, "load_llm_config", return_value={}),
+        mock.patch.object(mod, "_load_vision_qa", return_value=qa),
+    )
+
+
 class TestCloudRenderExecutor(unittest.TestCase):
     def setUp(self):
         self.mod = load_render_executor()
@@ -114,7 +136,8 @@ class TestCloudRenderExecutor(unittest.TestCase):
             def on_progress(**kw):
                 progress_events.append(kw)
 
-            with mock.patch.dict(os.environ, {"KLING_API_KEY": "test-kling-key"}):
+            p1, p2, p3, p4 = _patch_isolated_cloud_deps(self.mod)
+            with mock.patch.dict(os.environ, {"KLING_API_KEY": "test-kling-key"}), p1, p2, p3, p4:
                 report = self.mod.execute_cloud_render(
                     mpath,
                     engine="cloud_kling",
@@ -140,7 +163,8 @@ class TestCloudRenderExecutor(unittest.TestCase):
             mpath, _ = stage_manifest(tmp)
             video_dir = pathlib.Path(tmp) / "video"
             fake_client = _FakeCloudClient()
-            with mock.patch.dict(os.environ, {"WAN_API_KEY": "test-wan-key"}):
+            p1, p2, p3, p4 = _patch_isolated_cloud_deps(self.mod)
+            with mock.patch.dict(os.environ, {"WAN_API_KEY": "test-wan-key"}), p1, p2, p3, p4:
                 report = self.mod.execute(
                     mpath,
                     model="wan",

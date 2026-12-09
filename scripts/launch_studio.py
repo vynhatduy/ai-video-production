@@ -6,6 +6,8 @@ provided, finds an available port (8080..8099), starts `cli.py studio`, waits
 for HTTP 200 readiness, opens the browser, and cleans up on Ctrl+C.
 """
 import argparse
+import importlib.util
+import json
 import os
 import pathlib
 import socket
@@ -21,6 +23,9 @@ DEFAULT_TARGETS = (
     "composer/output/SCENE_002/sequence-state.json",
     "pipeline/output/sequence-state.json",
 )
+SAMPLE_SCRIPT_PATH = "composer/examples/office-coffee-break.script.json"
+SAMPLE_OUTPUT_DIR = "composer/output/SCENE_002"
+SAMPLE_STATE_PATH = "composer/output/SCENE_002/sequence-state.json"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8080
 MAX_PORT = 8099
@@ -62,6 +67,55 @@ def resolve_target_path(target: str | None, repo_root: pathlib.Path) -> pathlib.
 
     checked = ", ".join(DEFAULT_TARGETS)
     raise FileNotFoundError(f"No default studio input found. Checked: {checked}")
+
+
+def _project_has_composed_scene(project_path: pathlib.Path, repo_root: pathlib.Path) -> bool:
+    """Return True if a .project.json references at least one scene with sequence-state.json on disk."""
+    try:
+        data = json.loads(project_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    scenes = data.get("scenes") if isinstance(data, dict) else None
+    if not isinstance(scenes, list):
+        return False
+    for scene in scenes:
+        if not isinstance(scene, dict):
+            continue
+        src = scene.get("source_path")
+        if not src:
+            continue
+        src_path = pathlib.Path(src)
+        if not src_path.is_absolute():
+            src_path = repo_root / src_path
+        state_candidate = src_path if src_path.name == "sequence-state.json" else src_path.parent / "sequence-state.json"
+        if state_candidate.is_file():
+            return True
+    return False
+
+
+def bootstrap_sample_scene(repo_root: pathlib.Path) -> pathlib.Path:
+    """Compose the sample office-coffee-break script into composer/output/SCENE_002."""
+    script_path = repo_root / SAMPLE_SCRIPT_PATH
+    if not script_path.is_file():
+        raise FileNotFoundError(f"Sample script not found: {script_path}")
+
+    composer_file = repo_root / "composer" / "scene_composer.py"
+    if not composer_file.is_file():
+        raise FileNotFoundError(f"Scene composer not found: {composer_file}")
+
+    out_dir = repo_root / SAMPLE_OUTPUT_DIR
+    print(f"Auto-bootstrapping sample scene from {SAMPLE_SCRIPT_PATH} into {SAMPLE_OUTPUT_DIR}...")
+    spec = importlib.util.spec_from_file_location("scene_composer_bootstrap", composer_file)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load scene composer module: {composer_file}")
+    composer_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(composer_mod)
+    composer_mod.compose_scene(script_path, output_dir=out_dir)
+
+    state_path = repo_root / SAMPLE_STATE_PATH
+    if not state_path.is_file():
+        raise FileNotFoundError(f"Bootstrapped sequence-state.json not found: {state_path}")
+    return state_path
 
 
 def is_port_available(host: str, port: int) -> bool:
@@ -132,8 +186,26 @@ def launch_studio(
     try:
         target_path = resolve_target_path(target, repo_root)
     except FileNotFoundError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        return 2
+        if target is None:
+            try:
+                target_path = bootstrap_sample_scene(repo_root)
+            except (FileNotFoundError, RuntimeError, Exception) as boot_exc:
+                print(f"ERROR: {boot_exc}", file=sys.stderr)
+                return 2
+        else:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+
+    if (
+        target is None
+        and target_path.name.endswith(".project.json")
+        and not _project_has_composed_scene(target_path, repo_root)
+    ):
+        try:
+            target_path = bootstrap_sample_scene(repo_root)
+        except (FileNotFoundError, RuntimeError, Exception) as boot_exc:
+            print(f"ERROR: {boot_exc}", file=sys.stderr)
+            return 2
 
     python_exe = find_python(repo_root)
     max_scan = max(port + 19, MAX_PORT)

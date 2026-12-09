@@ -200,8 +200,13 @@ class TestResumableRender(unittest.TestCase):
                 extract_calls.append(img_path.name)
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
+            qa = mod._load_vision_qa()
             client1 = _FakeCloudClient()
-            with mock.patch("subprocess.run", side_effect=fake_ffmpeg):
+            with (
+                mock.patch("subprocess.run", side_effect=fake_ffmpeg),
+                mock.patch.object(qa, "load_llm_config", return_value={}),
+                mock.patch.object(mod, "_load_vision_qa", return_value=qa),
+            ):
                 mod.execute_cloud_render(
                     mpath,
                     engine="cloud_kling",
@@ -221,7 +226,11 @@ class TestResumableRender(unittest.TestCase):
             extract_calls.clear()
 
             client2 = _FakeCloudClient()
-            with mock.patch("subprocess.run", side_effect=fake_ffmpeg):
+            with (
+                mock.patch("subprocess.run", side_effect=fake_ffmpeg),
+                mock.patch.object(qa, "load_llm_config", return_value={}),
+                mock.patch.object(mod, "_load_vision_qa", return_value=qa),
+            ):
                 report2 = mod.execute_cloud_render(
                     mpath,
                     engine="cloud_kling",
@@ -245,17 +254,36 @@ class TestResumableRender(unittest.TestCase):
             mpath, _staged_dir, manifest = stage_two_shot_manifest(tmp, continuity_type="jump_cut")
             out_dir = pathlib.Path(tmp) / "render_out"
 
+            vb = mod._load_visual_bridge()
+            qa = mod._load_vision_qa()
+
+            def _fake_extract(video_path, output_image_path):
+                p = pathlib.Path(output_image_path)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"\x89PNG\r\n\x1a\nFAKE_LAST_FRAME")
+                return {
+                    "image_path": str(p),
+                    "sha256": "deadbeef" * 8,
+                    "source_video": str(video_path),
+                }
+
             client1 = _FakeCloudClient()
-            report1 = mod.execute_cloud_render(
-                mpath,
-                engine="cloud_kling",
-                output_dir=out_dir,
-                api_key="test-key",
-                client=client1,
-                poll_interval=0,
-                max_workers=1,
-                resume=False,
-            )
+            with (
+                mock.patch.object(vb, "extract_last_frame", side_effect=_fake_extract),
+                mock.patch.object(mod, "_load_visual_bridge", return_value=vb),
+                mock.patch.object(qa, "load_llm_config", return_value={}),
+                mock.patch.object(mod, "_load_vision_qa", return_value=qa),
+            ):
+                report1 = mod.execute_cloud_render(
+                    mpath,
+                    engine="cloud_kling",
+                    output_dir=out_dir,
+                    api_key="test-key",
+                    client=client1,
+                    poll_interval=0,
+                    max_workers=1,
+                    resume=False,
+                )
             self.assertEqual(report1["overall_status"], "PASS")
             self.assertEqual(len(client1.submitted_shots), 2)
 
@@ -266,16 +294,22 @@ class TestResumableRender(unittest.TestCase):
             shot1_req.write_text(json.dumps(req_data, indent=2), encoding="utf-8")
 
             client2 = _FakeCloudClient()
-            report2 = mod.execute_cloud_render(
-                mpath,
-                engine="cloud_kling",
-                output_dir=out_dir,
-                api_key="test-key",
-                client=client2,
-                poll_interval=0,
-                max_workers=1,
-                resume=True,
-            )
+            with (
+                mock.patch.object(vb, "extract_last_frame", side_effect=_fake_extract),
+                mock.patch.object(mod, "_load_visual_bridge", return_value=vb),
+                mock.patch.object(qa, "load_llm_config", return_value={}),
+                mock.patch.object(mod, "_load_vision_qa", return_value=qa),
+            ):
+                report2 = mod.execute_cloud_render(
+                    mpath,
+                    engine="cloud_kling",
+                    output_dir=out_dir,
+                    api_key="test-key",
+                    client=client2,
+                    poll_interval=0,
+                    max_workers=1,
+                    resume=True,
+                )
             self.assertEqual(report2["overall_status"], "PASS")
             # Shot 01 re-rendered because payload changed; Shot 02 reused
             self.assertEqual(client2.submitted_shots, ["SCENE_001_SHOT_001"])

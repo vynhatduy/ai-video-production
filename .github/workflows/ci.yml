@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies (ffmpeg)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install jsonschema Pillow requests
+
+      - name: Run all 11 test suites (fail-fast)
+        run: |
+          set -e
+          for suite in \
+            composer/tests \
+            continuity-engine/tests \
+            generation-adapter/drivers/tests \
+            generation-adapter/tests \
+            motion-blueprint/validation/tests \
+            motion-library/tests \
+            pipeline/tests \
+            prompt-library/tests \
+            scripts/tests \
+            studio/tests \
+            tests
+          do
+            echo "=== Running $suite ==="
+            python -m unittest discover -s "$suite" -t "$suite" -p "test_*.py"
+          done
