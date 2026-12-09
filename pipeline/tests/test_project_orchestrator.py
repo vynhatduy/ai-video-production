@@ -291,7 +291,7 @@ class TestProjectOrchestratorBudgetAndResume(unittest.TestCase):
                 }
 
             mock_proc = MagicMock(returncode=0, stdout="", stderr="")
-            with patch("subprocess.run", return_value=mock_proc):
+            with patch("subprocess.run", return_value=mock_proc) as run1_mock:
                 r1 = po.run_project(
                     proj_path,
                     out_dir,
@@ -302,6 +302,10 @@ class TestProjectOrchestratorBudgetAndResume(unittest.TestCase):
                     scene_runner=runner_1,
                 )
             self.assertEqual(calls_run1, ["SCENE_001"])
+            # The ffmpeg mock must not hide what run 1 assembles: one concat, completed scene only.
+            run1_mock.assert_called_once()
+            concat_run1 = (out_dir / "master-concat.txt").read_text(encoding="utf-8")
+            self.assertEqual(concat_run1, f"file '{v1.resolve()}'\n")
             self.assertEqual(r1["overall_status"], "BUDGET_EXCEEDED")
             self.assertTrue((out_dir / "project-checkpoint.json").is_file())
 
