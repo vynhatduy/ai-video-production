@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Video Production — Local Web Studio v2.1.0</title>
+<title>AI Video Production — Local Web Studio v4.1.0</title>
 <style>
 :root{
   --bg:#0d1117;--panel:#161b22;--panel2:#1c232d;--line:#30363d;
@@ -46,7 +46,30 @@ canvas{width:100%;height:100%;flex:1;min-height:0;object-fit:contain;background:
 .render-progress-fill{height:100%;width:0%;background:linear-gradient(90deg,#1f6feb,#2ea043);transition:width .25s ease}
 button.render-btn{background:#238636;border-color:#2ea043;color:#fff;font-weight:600}
 button.render-btn:hover:not(:disabled){background:#2ea043}
-.controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;flex-shrink:0}
+.controls{display:flex;flex-direction:column;gap:6px;margin-top:8px;flex-shrink:0}
+.controls-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#max-budget-input{min-width:130px;width:135px;background:#21262d;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
+/* Settings Modal & Toast */
+.modal-backdrop{position:fixed;inset:0;background:rgba(1,4,9,0.75);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal-backdrop.open{display:flex}
+.modal-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;width:min(720px,96vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,0.6)}
+.modal-hdr{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.modal-hdr h2{margin:0;font-size:15px;color:#fff}
+.modal-tabs{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid var(--line);background:var(--panel2)}
+.modal-tab{background:transparent;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;padding:7px 12px;color:var(--mut);font-weight:600}
+.modal-tab.active{background:var(--panel);border-color:var(--line);color:#fff}
+.modal-body{padding:16px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px}
+.tab-pane{display:none;flex-direction:column;gap:10px}
+.tab-pane.active{display:flex}
+.cfg-row{display:grid;grid-template-columns:190px 1fr auto;gap:8px;align-items:center}
+.cfg-row label{font-size:12px;color:var(--txt);font-weight:500}
+.cfg-input-wrap{display:flex;gap:4px;align-items:center}
+.cfg-input-wrap input,.cfg-input-wrap select{flex:1;background:#0d1117;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit;cursor:text}
+.cfg-input-wrap select{cursor:pointer}
+.modal-ftr{padding:10px 16px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel2)}
+.toast{position:fixed;bottom:18px;right:18px;background:#1f6feb;color:#fff;padding:9px 14px;border-radius:8px;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.5);z-index:60;display:none}
+.toast.ok{background:#238636}
+.toast.err{background:#da3633}
 .inspector{background:var(--panel2);padding:10px 12px;overflow-y:auto;font-size:12px}
 .inspector h3{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:10px 0 4px}
 .inspector h3:first-child{margin-top:0}
@@ -103,6 +126,7 @@ dd{margin:0;word-break:break-word}
     <label class="mut" style="font-size:12px"><input id="chk-strict" type="checkbox" checked> Strict Safety Loop</label>
     <button id="btn-undo" type="button" disabled>Undo</button>
     <button id="btn-redo" type="button" disabled>Redo</button>
+    <button id="btn-settings" type="button" title="Cấu hình API Keys &amp; Hệ thống">⚙️ Cấu hình <span id="settings-keys-count" class="badge NA">0 keys</span></button>
   </div>
 </header>
 
@@ -133,32 +157,36 @@ dd{margin:0;word-break:break-word}
       </div>
       <div id="shot-qa-badges" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:12px;"></div>
       <div class="controls">
-        <button id="btn-play" type="button" class="primary">Play</button>
-        <button id="btn-prev" type="button">&lt; 1</button>
-        <button id="btn-next" type="button">1 &gt;</button>
-        <label class="mut">Tốc độ <select id="speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
-        <button id="btn-mute" type="button">Mute</button>
-        <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.85" style="width:70px">
-        <label class="mut"><input type="checkbox" class="track-toggle" value="foley" checked> foley</label>
-        <label class="mut"><input type="checkbox" class="track-toggle" value="sfx" checked> sfx</label>
-        <label class="mut"><input type="checkbox" class="track-toggle" value="tts" checked> tts</label>
-        <label class="mut"><input type="checkbox" class="track-toggle" value="bgm" checked> bgm</label>
-        <select id="render-engine" title="Chọn Render Engine">
-          <option value="local_comfyui">Local ComfyUI</option>
-          <option value="cloud_kling">Cloud Kling</option>
-          <option value="cloud_wan">Cloud Wan</option>
-        </select>
-        <select id="fallback-engine" title="Chọn Fallback Engine (dự phòng khi shot lỗi)">
-          <option value="none">Fallback: None</option>
-          <option value="cloud_wan">Fallback: Cloud Wan</option>
-          <option value="cloud_kling">Fallback: Cloud Kling</option>
-        </select>
-        <label class="mut" style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="enable-lip-sync"> Enable Lip-Sync</label>
-        <span id="cost-estimate-badge" class="badge NA" title="Ước tính chi phí render">Est: $0.00 – $0.00</span>
-        <input id="max-budget-input" type="number" min="0" step="0.05" placeholder="Max Budget ($)" title="Trần ngân sách tối đa (USD)" style="width:115px;background:#21262d;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;">
-        <label class="mut" style="display:inline-flex;align-items:center;gap:4px;" title="Tiếp tục từ checkpoint, bỏ qua shot đã render xong"><input type="checkbox" id="resume-checkpoint-checkbox"> Resume Checkpoint <span id="resume-checkpoint-info" class="badge NA" style="display:none">0 saved</span></label>
-        <button id="btn-render" type="button" class="render-btn">🚀 Render Real Video</button>
-        <button id="btn-toggle-overlay" type="button" style="display:none">Ẩn Video AI</button>
+        <div class="controls-row controls-row-1" aria-label="Playback and Audio Mixer">
+          <button id="btn-play" type="button" class="primary">Play</button>
+          <button id="btn-prev" type="button">&lt; 1</button>
+          <button id="btn-next" type="button">1 &gt;</button>
+          <label class="mut">Tốc độ <select id="speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
+          <button id="btn-mute" type="button">Mute</button>
+          <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.85" style="width:70px">
+          <label class="mut"><input type="checkbox" class="track-toggle" value="foley" checked> foley</label>
+          <label class="mut"><input type="checkbox" class="track-toggle" value="sfx" checked> sfx</label>
+          <label class="mut"><input type="checkbox" class="track-toggle" value="tts" checked> tts</label>
+          <label class="mut"><input type="checkbox" class="track-toggle" value="bgm" checked> bgm</label>
+        </div>
+        <div class="controls-row controls-row-2" aria-label="Render and Budget Controls">
+          <select id="render-engine" title="Chọn Render Engine">
+            <option value="local_comfyui">Local ComfyUI</option>
+            <option value="cloud_kling">Cloud Kling</option>
+            <option value="cloud_wan">Cloud Wan</option>
+          </select>
+          <select id="fallback-engine" title="Chọn Fallback Engine (dự phòng khi shot lỗi)">
+            <option value="none">Fallback: None</option>
+            <option value="cloud_wan">Fallback: Cloud Wan</option>
+            <option value="cloud_kling">Fallback: Cloud Kling</option>
+          </select>
+          <label class="mut" style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="enable-lip-sync"> Enable Lip-Sync</label>
+          <span id="cost-estimate-badge" class="badge NA" title="Ước tính chi phí render">Est: $0.00 – $0.00</span>
+          <input id="max-budget-input" type="number" min="0" step="0.05" placeholder="Max Budget ($)" title="Trần ngân sách tối đa (USD)">
+          <label class="mut" style="display:inline-flex;align-items:center;gap:4px;" title="Tiếp tục từ checkpoint, bỏ qua shot đã render xong"><input type="checkbox" id="resume-checkpoint-checkbox"> Resume Checkpoint <span id="resume-checkpoint-info" class="badge NA" style="display:none">0 saved</span></label>
+          <button id="btn-render" type="button" class="render-btn">🚀 Render Real Video</button>
+          <button id="btn-toggle-overlay" type="button" style="display:none">Ẩn Video AI</button>
+        </div>
       </div>
     </div>
     <div class="inspector">
@@ -231,6 +259,33 @@ dd{margin:0;word-break:break-word}
     </form>
   </div>
 </div>
+
+<div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <h2 id="settings-modal-title">⚙️ Cấu hình Studio &amp; .env</h2>
+      <button id="btn-close-settings" type="button" aria-label="Đóng">✕</button>
+    </div>
+    <div class="modal-tabs" role="tablist">
+      <button type="button" class="modal-tab active" data-tab="keys">API Keys</button>
+      <button type="button" class="modal-tab" data-tab="endpoints">ComfyUI &amp; Endpoint</button>
+      <button type="button" class="modal-tab" data-tab="defaults">Mặc định Render</button>
+    </div>
+    <div class="modal-body">
+      <div id="tab-keys" class="tab-pane active"></div>
+      <div id="tab-endpoints" class="tab-pane"></div>
+      <div id="tab-defaults" class="tab-pane"></div>
+    </div>
+    <div class="modal-ftr">
+      <span id="settings-status-msg" class="mut" style="font-size:12px">Lưu trực tiếp vào .env và nạp nóng vào server.</span>
+      <div style="display:flex;gap:8px">
+        <button id="btn-cancel-settings" type="button">Hủy</button>
+        <button id="btn-save-settings" type="button" class="primary">Lưu cấu hình</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="studio-toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
@@ -317,15 +372,42 @@ dd{margin:0;word-break:break-word}
     });
   }
 
-  // ---- Canvas Drawing (from html_preview_generator.py)
-  function tf() {
-    var B = D.bounds, w = canvas.width, h = canvas.height, pad = 18;
+  // ---- Canvas Drawing (Auto Zoom-to-Fit + Label Anti-Overlap)
+  function computeContentBounds(f, shot) {
+    var xs = [f.x], zs = [f.z];
+    Object.keys(shot.props || {}).forEach(function (id) {
+      var p = shot.props[id];
+      if (p && typeof p.x === "number" && typeof p.z === "number") {
+        xs.push(p.x); zs.push(p.z);
+      }
+    });
+    (f.contacts || []).forEach(function (c) {
+      if (typeof c.x === "number" && typeof c.z === "number") {
+        xs.push(c.x); zs.push(c.z);
+      }
+    });
+    var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+    var minZ = Math.min.apply(null, zs), maxZ = Math.max.apply(null, zs);
+    var spanX = Math.max(1.6, maxX - minX);
+    var spanZ = Math.max(1.6, maxZ - minZ);
+    var padX = spanX * 0.22, padZ = spanZ * 0.22;
+    return {
+      min_x: (minX + maxX) / 2 - spanX / 2 - padX,
+      max_x: (minX + maxX) / 2 + spanX / 2 + padX,
+      min_z: (minZ + maxZ) / 2 - spanZ / 2 - padZ,
+      max_z: (minZ + maxZ) / 2 + spanZ / 2 + padZ
+    };
+  }
+  function tf(f, shot) {
+    var B = (f && shot) ? computeContentBounds(f, shot) : D.bounds;
+    var w = canvas.width, h = canvas.height, pad = 28;
     var sx = (w - 2 * pad) / Math.max(0.1, B.max_x - B.min_x);
     var sz = (h - 2 * pad) / Math.max(0.1, B.max_z - B.min_z);
     var s = Math.min(sx, sz);
     var ox = (w - s * (B.max_x - B.min_x)) / 2, oz = (h - s * (B.max_z - B.min_z)) / 2;
     return {
       s: s,
+      B: B,
       X: function (x) { return ox + (x - B.min_x) * s; },
       Z: function (z) { return h - (oz + (z - B.min_z) * s); }
     };
@@ -341,13 +423,18 @@ dd{margin:0;word-break:break-word}
     ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   }
   function draw(f) {
-    var B = D.bounds, T = tf(), shot = D.shots[f.shot];
+    var B = D.bounds, shot = D.shots[f.shot], T = tf(f, shot);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = "#3b4658"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
     ctx.strokeRect(T.X(B.min_x + 0.3), T.Z(B.max_z - 0.3), (B.max_x - B.min_x - 0.6) * T.s, (B.max_z - B.min_z - 0.6) * T.s);
     ctx.setLineDash([]);
     ctx.fillStyle = "#6e7681"; ctx.font = "12px sans-serif";
-    ctx.fillText(D.environment_id + " (" + (S.active_theme || "default") + ")", T.X(B.min_x) + 6, T.Z(B.max_z) + 16);
+    ctx.fillText(D.environment_id + " (" + (S.active_theme || "default") + ")", 12, canvas.height - 10);
+
+    var labels = [];
+    function queueLabel(text, x, y, color) {
+      labels.push({text: text, x: x, y: y, color: color});
+    }
 
     var ids = Object.keys(shot.props), handleId = ids.filter(isHandle)[0];
     ids.forEach(function (id) {
@@ -362,7 +449,7 @@ dd{margin:0;word-break:break-word}
         var d = rot(cx, cz, ang), end = [T.X(p.x + d[0] * len), T.Z(p.z + d[1] * len)];
         line([T.X(p.x), T.Z(p.z)], end, "#c8a46b", 5);
         ctx.fillStyle = "#c8a46b"; ctx.beginPath(); ctx.arc(T.X(p.x), T.Z(p.z), 4, 0, 6.3); ctx.fill();
-        ctx.fillText(id + " " + ang.toFixed(1) + "°", T.X(p.x), T.Z(p.z) + 16);
+        queueLabel(id + " " + ang.toFixed(1) + "°", T.X(p.x) + 6, T.Z(p.z) + 16, "#c8a46b");
         if (handleId) {
           var ha = f.props[handleId] || 0, tick = rot(0, 1, ha);
           ctx.fillStyle = "#e0b34a"; ctx.beginPath(); ctx.arc(end[0], end[1], 5, 0, 6.3); ctx.fill();
@@ -370,21 +457,47 @@ dd{margin:0;word-break:break-word}
         }
       } else if (!isHandle(id)) {
         ctx.fillStyle = "#7d8590"; ctx.fillRect(T.X(p.x) - 5, T.Z(p.z) - 5, 10, 10);
-        ctx.fillText(id + " " + ang.toFixed(1) + "°", T.X(p.x) + 8, T.Z(p.z) + 4);
+        queueLabel(id + " " + ang.toFixed(1) + "°", T.X(p.x) + 8, T.Z(p.z) + 4, "#9ca3af");
       }
     });
 
     f.contacts.forEach(function (c) {
       ctx.fillStyle = c.active ? "#2ea043" : "#4b5563";
       ctx.beginPath(); ctx.arc(T.X(c.x), T.Z(c.z), c.active ? 6 : 4, 0, 6.3); ctx.fill();
-      ctx.fillStyle = c.active ? "#7ee787" : "#8b949e";
-      ctx.fillText(c.part + (c.active ? " ●" : " ○"), T.X(c.x) + 8, T.Z(c.z) + 4);
+      queueLabel(c.part + (c.active ? " ●" : " ○"), T.X(c.x) + 8, T.Z(c.z) + 4, c.active ? "#7ee787" : "#8b949e");
     });
 
-    var cx0 = T.X(f.x), cz0 = T.Z(f.z), yaw = f.yaw * Math.PI / 180, r = Math.max(8, 0.18 * T.s);
+    var cx0 = T.X(f.x), cz0 = T.Z(f.z), yaw = f.yaw * Math.PI / 180, r = Math.max(8, Math.min(22, 0.16 * T.s));
     ctx.fillStyle = "#58a6ff"; ctx.beginPath(); ctx.arc(cx0, cz0, r, 0, 6.3); ctx.fill();
-    line([cx0, cz0], [cx0 + Math.sin(yaw) * r * 2.4, cz0 - Math.cos(yaw) * r * 2.4], "#ffffff", 3);
-    ctx.fillStyle = "#c9d1d9"; ctx.fillText("yaw " + f.yaw.toFixed(1) + "°", cx0 + r + 6, cz0 - r);
+    line([cx0, cz0], [cx0 + Math.sin(yaw) * r * 2.2, cz0 - Math.cos(yaw) * r * 2.2], "#ffffff", 3);
+    queueLabel("yaw " + f.yaw.toFixed(1) + "°", cx0 + r + 6, cz0 - r, "#c9d1d9");
+
+    // Stagger labels vertically so adjacent prop/contact labels never overlap
+    ctx.font = "11px sans-serif";
+    var placed = [];
+    labels.sort(function (a, b) { return a.y - b.y; });
+    labels.forEach(function (lb) {
+      var w = ctx.measureText(lb.text).width + 6;
+      var h = 14;
+      var lx = Math.max(6, Math.min(canvas.width - w - 6, lb.x));
+      var ly = Math.max(34, Math.min(canvas.height - 22, lb.y));
+      var step = 0;
+      while (step < 10) {
+        var hit = placed.some(function (p) {
+          return !(lx + w < p.x || lx > p.x + p.w || ly + 2 < p.y - p.h || ly - h > p.y + 2);
+        });
+        if (!hit) break;
+        step++;
+        ly += (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2) * 15;
+        ly = Math.max(34, Math.min(canvas.height - 22, ly));
+      }
+      placed.push({x: lx, y: ly, w: w, h: h});
+      ctx.fillStyle = "rgba(8,11,16,0.72)";
+      ctx.fillRect(lx - 2, ly - 11, w, 14);
+      ctx.fillStyle = lb.color;
+      ctx.fillText(lb.text, lx + 1, ly);
+    });
+
     ctx.fillStyle = "#e6edf3"; ctx.font = "13px sans-serif";
     ctx.fillText(shot.shot_id + "  ·  frame " + f.g + "  ·  t " + f.t.toFixed(3) + " s", 12, 20);
   }
@@ -401,7 +514,9 @@ dd{margin:0;word-break:break-word}
     if (laneV2) {
       (D.b_roll_shots || []).forEach(function (br) {
         var vl = (br.start_sec / tot) * 100, vw = ((br.end_sec - br.start_sec) / tot) * 100;
-        var vb = el("div", "tl-block tl-v2", br.shot_id + " (B-Roll)");
+        var brLabel = br.shot_id + " (B-Roll)";
+        var vb = el("div", "tl-block tl-v2", brLabel);
+        vb.title = brLabel;
         vb.style.left = Math.max(0, vl).toFixed(2) + "%";
         vb.style.width = Math.max(2, vw).toFixed(2) + "%";
         vb.dataset.startSec = String(br.start_sec);
@@ -418,24 +533,29 @@ dd{margin:0;word-break:break-word}
         label += " · Dissolve " + sh.transition.duration_sec + "s";
       }
       var b = el("div", "tl-block tl-shot", label);
+      b.title = label;
       b.style.left = left.toFixed(2) + "%";
       b.style.width = Math.max(2, w).toFixed(2) + "%";
       b.dataset.shotIdx = String(si);
-      laneShots.appendChild(b);
 
       var trChain = (D.transitions || []).find(function (t) {
         return t.target_shot_id === sh.shot_id && t.continuity_type === "continuous";
       });
       if (trChain) {
+        b.style.paddingLeft = "64px";
         var linkBadge = el("span", "badge", "🔗 Visual I2V Chain");
-        linkBadge.style.cssText = "position:absolute;top:1px;left:" + left.toFixed(2) + "%;transform:translateX(-50%);z-index:5;background:#122b39;border:1px solid #39c5cf;color:#a5f3fc;font-size:9px;padding:1px 5px;pointer-events:none;";
+        linkBadge.title = "Visual I2V Chain: " + trChain.source_shot_id + " → " + trChain.target_shot_id;
+        linkBadge.style.cssText = "position:absolute;top:1px;left:" + left.toFixed(2) + "%;transform:translateX(-50%);z-index:5;background:#122b39;border:1px solid #39c5cf;color:#a5f3fc;font-size:9px;padding:1px 5px;pointer-events:none;white-space:nowrap;";
         laneShots.appendChild(linkBadge);
       }
+      laneShots.appendChild(b);
 
       sh.phases.forEach(function (ph) {
         var pl = ((curSec + ph.start_time_sec) / tot) * 100;
         var pw = ((ph.end_time_sec - ph.start_time_sec) / tot) * 100;
-        var pb = el("div", "tl-block tl-phase", ph.motion_id + ": " + ph.action_phase);
+        var pLabel = ph.motion_id + ": " + ph.action_phase;
+        var pb = el("div", "tl-block tl-phase", pLabel);
+        pb.title = pLabel + " (" + ph.start_time_sec + "s–" + ph.end_time_sec + "s)";
         pb.style.left = pl.toFixed(2) + "%";
         pb.style.width = Math.max(2, pw).toFixed(2) + "%";
         pb.dataset.startSec = String(curSec + ph.start_time_sec);
@@ -451,6 +571,7 @@ dd{margin:0;word-break:break-word}
       if (c.j_cut_lead_sec > 0) aLabel = "[J-Cut] " + aLabel;
       if (c.l_cut_trail_sec > 0) aLabel += " [L-Cut]";
       var ab = el("div", "tl-block tl-audio " + c.track_type, aLabel);
+      ab.title = aLabel + " (" + c.start_sec.toFixed(2) + "s–" + c.end_sec.toFixed(2) + "s)";
       ab.style.left = Math.max(0, al).toFixed(2) + "%";
       ab.style.width = Math.max(2, aw).toFixed(2) + "%";
       ab.dataset.startSec = String(c.start_sec);
@@ -920,6 +1041,253 @@ dd{margin:0;word-break:break-word}
     });
   }
 
+  // ---- Settings Modal & Live Config
+  var settingsModal = $("settings-modal");
+  var btnSettings = $("btn-settings");
+  var btnCloseSettings = $("btn-close-settings");
+  var btnCancelSettings = $("btn-cancel-settings");
+  var btnSaveSettings = $("btn-save-settings");
+  var settingsKeysCount = $("settings-keys-count");
+  var studioToast = $("studio-toast");
+  var pendingClearKeys = {};
+  var cachedSettings = null;
+
+  function showToast(msg, kind) {
+    if (!studioToast) return;
+    studioToast.textContent = msg;
+    studioToast.className = "toast " + (kind || "ok");
+    studioToast.style.display = "block";
+    setTimeout(function () { studioToast.style.display = "none"; }, 3200);
+  }
+
+  function syncDefaultsToRenderBar(data) {
+    if (!data || !Array.isArray(data.groups)) return;
+    var flat = {};
+    data.groups.forEach(function (g) {
+      g.fields.forEach(function (f) { flat[f.key] = f; });
+    });
+    if (flat.DEFAULT_RENDER_ENGINE && renderEngineSelect && flat.DEFAULT_RENDER_ENGINE.value) {
+      renderEngineSelect.value = flat.DEFAULT_RENDER_ENGINE.value;
+    }
+    if (flat.DEFAULT_FALLBACK_ENGINE && fallbackEngineSelect && flat.DEFAULT_FALLBACK_ENGINE.value) {
+      fallbackEngineSelect.value = flat.DEFAULT_FALLBACK_ENGINE.value;
+    }
+    if (flat.DEFAULT_MAX_BUDGET_USD && maxBudgetInput && !maxBudgetInput.value) {
+      if (flat.DEFAULT_MAX_BUDGET_USD.value) {
+        maxBudgetInput.value = flat.DEFAULT_MAX_BUDGET_USD.value;
+      }
+    }
+    if (settingsKeysCount) {
+      var cnt = Number(data.configured_keys_count || 0);
+      var tot = Number(data.total_keys_count || 0);
+      settingsKeysCount.textContent = cnt + "/" + tot + " keys";
+      settingsKeysCount.className = "badge " + (cnt > 0 ? "PASS" : "NA");
+    }
+  }
+
+  function renderSettingsModal(data) {
+    cachedSettings = data;
+    pendingClearKeys = {};
+    var tabKeys = $("tab-keys"), tabEndpoints = $("tab-endpoints"), tabDefaults = $("tab-defaults");
+    if (!tabKeys || !tabEndpoints || !tabDefaults) return;
+    clear(tabKeys); clear(tabEndpoints); clear(tabDefaults);
+
+    (data.groups || []).forEach(function (group) {
+      group.fields.forEach(function (f) {
+        var row = el("div", "cfg-row");
+        var lbl = el("label", null, f.label);
+        lbl.setAttribute("for", "cfg-" + f.key);
+        row.appendChild(lbl);
+
+        var wrap = el("div", "cfg-input-wrap");
+        if (f.secret) {
+          var inp = document.createElement("input");
+          inp.type = "password";
+          inp.id = "cfg-" + f.key;
+          inp.dataset.cfgKey = f.key;
+          inp.dataset.secret = "1";
+          inp.placeholder = f.is_set ? f.masked_value : (f.placeholder || "");
+          inp.autocomplete = "off";
+          wrap.appendChild(inp);
+
+          var eyeBtn = el("button", null, "👁️");
+          eyeBtn.type = "button";
+          eyeBtn.title = "Ẩn/Hiện";
+          eyeBtn.addEventListener("click", function () {
+            inp.type = inp.type === "password" ? "text" : "password";
+          });
+          wrap.appendChild(eyeBtn);
+          row.appendChild(wrap);
+
+          var right = el("div", null);
+          right.style.cssText = "display:flex;align-items:center;gap:6px";
+          var statusBadge = el("span", "badge " + (f.is_set ? "PASS" : "NA"), f.is_set ? "Đã cấu hình" : "Chưa gán");
+          right.appendChild(statusBadge);
+          var clrBtn = el("button", null, "Xóa");
+          clrBtn.type = "button";
+          clrBtn.disabled = !f.is_set;
+          clrBtn.addEventListener("click", function () {
+            pendingClearKeys[f.key] = true;
+            inp.value = "";
+            inp.placeholder = f.placeholder || "";
+            statusBadge.textContent = "Sẽ xóa";
+            statusBadge.className = "badge FAIL";
+          });
+          right.appendChild(clrBtn);
+          row.appendChild(right);
+          tabKeys.appendChild(row);
+        } else if (group.id === "local_render" && f.key !== "COMFYUI_URL") {
+          if (f.type === "select") {
+            var sel = document.createElement("select");
+            sel.id = "cfg-" + f.key;
+            sel.dataset.cfgKey = f.key;
+            (f.options || []).forEach(function (opt) {
+              var o = document.createElement("option");
+              o.value = opt; o.textContent = opt;
+              if (opt === f.value) o.selected = true;
+              sel.appendChild(o);
+            });
+            wrap.appendChild(sel);
+          } else if (f.type === "boolean") {
+            var chk = document.createElement("input");
+            chk.type = "checkbox";
+            chk.id = "cfg-" + f.key;
+            chk.dataset.cfgKey = f.key;
+            chk.dataset.bool = "1";
+            chk.checked = String(f.value).toLowerCase() === "true";
+            wrap.appendChild(chk);
+          } else {
+            var numInp = document.createElement("input");
+            numInp.type = "number";
+            numInp.step = "0.05";
+            numInp.min = "0";
+            numInp.id = "cfg-" + f.key;
+            numInp.dataset.cfgKey = f.key;
+            numInp.value = f.value || "";
+            numInp.placeholder = f.placeholder || "";
+            wrap.appendChild(numInp);
+          }
+          row.appendChild(wrap);
+          row.appendChild(el("span", "mut", f.key));
+          tabDefaults.appendChild(row);
+        } else {
+          var txtInp = document.createElement("input");
+          txtInp.type = "text";
+          txtInp.id = "cfg-" + f.key;
+          txtInp.dataset.cfgKey = f.key;
+          txtInp.value = f.value || "";
+          txtInp.placeholder = f.placeholder || "";
+          wrap.appendChild(txtInp);
+          row.appendChild(wrap);
+          if (f.key === "COMFYUI_URL") {
+            var testWrap = el("div", null);
+            testWrap.style.cssText = "display:flex;align-items:center;gap:6px";
+            var testBtn = el("button", null, "Kiểm tra kết nối ComfyUI");
+            testBtn.type = "button";
+            testBtn.id = "btn-test-comfyui";
+            var testRes = el("span", "mut", "");
+            testRes.id = "comfyui-test-result";
+            testRes.style.fontSize = "11px";
+            testBtn.addEventListener("click", async function () {
+              testBtn.disabled = true;
+              testRes.textContent = "Đang kiểm tra...";
+              try {
+                var r = await fetch("/api/settings/test", {
+                  method: "POST",
+                  headers: {"Content-Type": "application/json"},
+                  body: JSON.stringify({target: "comfyui", config: {COMFYUI_URL: txtInp.value}})
+                });
+                var d = await r.json();
+                testRes.textContent = (d.ok ? "✅ " : "❌ ") + (d.message || "");
+              } catch (err) {
+                testRes.textContent = "❌ Lỗi: " + err;
+              } finally {
+                testBtn.disabled = false;
+              }
+            });
+            testWrap.appendChild(testBtn);
+            testWrap.appendChild(testRes);
+            row.appendChild(testWrap);
+          } else {
+            row.appendChild(el("span", "mut", f.key));
+          }
+          tabEndpoints.appendChild(row);
+        }
+      });
+    });
+  }
+
+  async function loadSettings(openModal) {
+    try {
+      var res = await fetch("/api/settings");
+      if (!res.ok) return;
+      var data = await res.json();
+      syncDefaultsToRenderBar(data);
+      if (openModal) {
+        renderSettingsModal(data);
+        settingsModal.classList.add("open");
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  document.querySelectorAll(".modal-tab").forEach(function (tabBtn) {
+    tabBtn.addEventListener("click", function () {
+      document.querySelectorAll(".modal-tab").forEach(function (b) { b.classList.remove("active"); });
+      document.querySelectorAll(".tab-pane").forEach(function (p) { p.classList.remove("active"); });
+      tabBtn.classList.add("active");
+      var pane = $("tab-" + tabBtn.dataset.tab);
+      if (pane) pane.classList.add("active");
+    });
+  });
+
+  if (btnSettings) {
+    btnSettings.addEventListener("click", function () { loadSettings(true); });
+  }
+  if (btnCloseSettings) {
+    btnCloseSettings.addEventListener("click", function () { settingsModal.classList.remove("open"); });
+  }
+  if (btnCancelSettings) {
+    btnCancelSettings.addEventListener("click", function () { settingsModal.classList.remove("open"); });
+  }
+  if (btnSaveSettings) {
+    btnSaveSettings.addEventListener("click", async function () {
+      var values = {};
+      settingsModal.querySelectorAll("[data-cfg-key]").forEach(function (inp) {
+        var key = inp.dataset.cfgKey;
+        if (inp.dataset.bool === "1") {
+          values[key] = inp.checked ? "true" : "false";
+        } else if (inp.dataset.secret === "1") {
+          if (inp.value.trim()) values[key] = inp.value.trim();
+        } else {
+          values[key] = inp.value.trim();
+        }
+      });
+      var clearKeys = Object.keys(pendingClearKeys);
+      btnSaveSettings.disabled = true;
+      try {
+        var res = await fetch("/api/settings", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({values: values, clear_keys: clearKeys})
+        });
+        var data = await res.json();
+        if (!res.ok) {
+          showToast("Lỗi lưu cấu hình: " + (data.error || res.status), "err");
+          return;
+        }
+        if (data.settings) syncDefaultsToRenderBar(data.settings);
+        settingsModal.classList.remove("open");
+        showToast("Đã lưu cấu hình vào .env và nạp nóng!", "ok");
+        await refreshCostEstimate();
+      } catch (err) {
+        showToast("Lỗi kết nối: " + err, "err");
+      } finally {
+        btnSaveSettings.disabled = false;
+      }
+    });
+  }
+
+  loadSettings(false);
   refreshAll(false, false);
   refreshCostEstimate();
   refreshCheckpointStatus();

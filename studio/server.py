@@ -37,6 +37,7 @@ PATCH_ENGINE_PATH = REPO / "pipeline" / "patch_engine.py"
 PREVIEW_GEN_PATH = REPO / "generation-adapter" / "html_preview_generator.py"
 AUDIO_ENGINE_PATH = REPO / "pipeline" / "audio_engine.py"
 CHAT_AGENT_PATH = REPO / "studio" / "chat_agent.py"
+CONFIG_MANAGER_PATH = REPO / "studio" / "config_manager.py"
 COMFYUI_EXPORTER_PATH = REPO / "generation-adapter" / "drivers" / "comfyui_exporter.py"
 FFMPEG_RENDERER_PATH = REPO / "pipeline" / "ffmpeg_local_renderer.py"
 RENDER_EXECUTOR_PATH = REPO / "pipeline" / "render_executor.py"
@@ -747,7 +748,9 @@ class StudioSession:
         return None
 
 
-def _make_handler(session: StudioSession, static_root: Path):
+def _make_handler(session: StudioSession, static_root: Path, env_path: Path | None = None):
+    cfg_mgr = _load("config_manager", CONFIG_MANAGER_PATH)
+
     class StudioHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args) -> None:  # noqa: A002
             return
@@ -781,6 +784,9 @@ def _make_handler(session: StudioSession, static_root: Path):
         def do_GET(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
             path = parsed.path
+            if path == "/api/settings":
+                self._send_json(HTTPStatus.OK, cfg_mgr.load_settings(env_path=env_path))
+                return
             if path == "/api/state":
                 self._send_json(HTTPStatus.OK, session.get_state())
                 return
@@ -873,6 +879,31 @@ def _make_handler(session: StudioSession, static_root: Path):
                     return
                 self._serve_file(target)
                 return
+            if path == "/api/settings":
+                if not isinstance(body, dict):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected JSON object"})
+                    return
+                values = body.get("values") if isinstance(body.get("values"), dict) else {}
+                clear_keys = body.get("clear_keys") if isinstance(body.get("clear_keys"), list) else []
+                try:
+                    updated = cfg_mgr.save_settings(values, env_path=env_path, clear_keys=clear_keys)
+                    self._send_json(HTTPStatus.OK, {"status": "saved", "settings": updated})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/settings/test":
+                if not isinstance(body, dict) or not isinstance(body.get("target"), str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {target: 'comfyui'|'llm'}"})
+                    return
+                res = cfg_mgr.test_connection(
+                    body["target"],
+                    config=body.get("config") if isinstance(body.get("config"), dict) else None,
+                    env_path=env_path,
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
             if path == "/api/project/select-scene":
                 if not isinstance(body, dict) or not isinstance(body.get("scene_id"), str):
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {scene_id: '...'}"})
@@ -982,6 +1013,31 @@ def _make_handler(session: StudioSession, static_root: Path):
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
+            if path == "/api/settings":
+                if not isinstance(body, dict):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected JSON object"})
+                    return
+                values = body.get("values") if isinstance(body.get("values"), dict) else {}
+                clear_keys = body.get("clear_keys") if isinstance(body.get("clear_keys"), list) else []
+                try:
+                    updated = cfg_mgr.save_settings(values, env_path=env_path, clear_keys=clear_keys)
+                    self._send_json(HTTPStatus.OK, {"status": "saved", "settings": updated})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/settings/test":
+                if not isinstance(body, dict) or not isinstance(body.get("target"), str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {target: 'comfyui'|'llm'}"})
+                    return
+                res = cfg_mgr.test_connection(
+                    body["target"],
+                    config=body.get("config") if isinstance(body.get("config"), dict) else None,
+                    env_path=env_path,
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
             if path == "/api/project/select-scene":
                 if not isinstance(body, dict) or not isinstance(body.get("scene_id"), str):
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected {scene_id: '...'}"})
@@ -1026,11 +1082,15 @@ def create_studio_server(
     port: int = 8080,
     static_dir: str | Path | None = None,
     render_runner=None,
+    env_path: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     """Create and bind a ThreadingHTTPServer for the Local Web Studio."""
+    resolved_env_path = Path(env_path) if env_path is not None else (REPO / ".env")
+    cfg_mgr = _load("config_manager", CONFIG_MANAGER_PATH)
+    cfg_mgr.load_dotenv_into_environ(env_path=resolved_env_path, override=False)
     session = StudioSession(state_path, render_runner=render_runner)
     static_root = Path(static_dir) if static_dir else STATIC_DIR
-    handler = _make_handler(session, static_root)
+    handler = _make_handler(session, static_root, env_path=resolved_env_path)
     return _ReusableThreadingHTTPServer((host, int(port)), handler)
 
 
