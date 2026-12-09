@@ -1,3 +1,9 @@
+# TASK.md — Branch `feat/image-to-3d-studio`
+
+Task hiện tại (v4.8.0): Triển khai 2D-to-3D Asset Reconstruction & Interactive GLB Studio: `generation-adapter/mesh_generator.py` (`build_glb_from_2d_image` watertight glTF 2.0 `.glb` + `generate_3d_from_image` cho `local_relief`, `comfyui_3d`, `cloud_tripo`, `cloud_meshy`); mở rộng `AssetRegistry` (`model_3d_path`, `model_3d_provider`, `model_3d_stats`, `get_3d_model`) và `studio/config_manager.py` (`DEFAULT_3D_PROVIDER`, `TRIPO_API_KEY`, `MESHY_API_KEY`); bổ sung `POST /api/assets/<asset_id>/generate-3d` & `GET /api/assets/3d/<filename>` (`model/gltf-binary`, HTTP 403 traversal guard) vào `studio/server.py`; bổ sung `#asset-3d-studio-panel` & trình xem 3D HTML5 Canvas thuần (`#asset-3d-canvas`, 0 CDN) vào `studio/static/index.html`; viết TDD tests (`test_mesh_generator.py`, `test_server.py`), cập nhật `VERSION` (`4.8.0`), `CHANGELOG.md`, `README.md`, `SKILL.md`, `TASK.md`, chạy đầy đủ test suites và commit sạch trên `feat/image-to-3d-studio` (không push).
+
+---
+
 # TASK.md — Branch `feat/dynamic-model-selector`
 
 Task hiện tại (v4.7.0): Triển khai Dynamic Model Discovery & Per-Task Model Selector: `fetch_available_models` trong `studio/config_manager.py` (`GET {base_url}/models` + phân loại `image`/`svg_chat`/`video`); `model_override` & `model_used` trong `generation-adapter/asset_generator.py`; `GET /api/models`, `POST /api/models/discover`, `model` trên `draft/generate`/`draft/refine`/`assets/generate` và `video_model` trên `POST /api/render` trong `studio/server.py`; nâng cấp UI chọn model trong `studio/static/index.html` (Cấu hình, Style Advisor, Render bar); cập nhật `VERSION` (`4.7.0`), `CHANGELOG.md`, `README.md`, `SKILL.md`, `TASK.md`, chạy đầy đủ test suites và commit sạch (không push).

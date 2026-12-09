@@ -2049,5 +2049,139 @@ class TestStudioServerAssetGenAndFrameStaging(unittest.TestCase):
         self.assertEqual(orphan_ids, [], f"Orphan DOM IDs in index.html: {orphan_ids}")
 
 
+class TestStudioServer3DReconstruction(unittest.TestCase):
+    def test_generate_3d_endpoint_serves_glb_and_blocks_traversal(self):
+        import base64
+        import io
+        import json
+        from PIL import Image, ImageDraw
+
+        srv_mod = _load("studio_server", SERVER_PATH)
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            state_path = td_path / "sequence-state.json"
+            state_path.write_text(
+                json.dumps({"sequence_id": "SEQ_3D_TEST", "fps": 24, "tracks": {"shots": []}}),
+                encoding="utf-8",
+            )
+            reg_path = td_path / "asset_registry.json"
+            reg_path.write_text("{}", encoding="utf-8")
+            assets_dir = td_path / "assets"
+            assets_dir.mkdir(parents=True, exist_ok=True)
+            env_path = td_path / ".env"
+            env_path.write_text("", encoding="utf-8")
+
+            # Create a 64x64 RGBA PNG with transparent border and colored subject
+            img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+            ImageDraw.Draw(img).ellipse((14, 14, 50, 50), fill=(90, 180, 240, 255))
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            b64_png = base64.b64encode(buf.getvalue()).decode("ascii")
+
+            server = srv_mod.create_studio_server(
+                state_path,
+                port=0,
+                asset_registry_path=reg_path,
+                assets_dir=assets_dir,
+                env_path=env_path,
+            )
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                # 1. Create asset with 2D RGBA image
+                c_up, d_up = _http_json(
+                    f"{base}/api/assets",
+                    method="POST",
+                    payload={
+                        "asset_id": "PROP_ORB_3D",
+                        "asset_type": "prop",
+                        "display_name": "Crystal Orb",
+                        "image_base64": b64_png,
+                        "image_filename": "orb.png",
+                    },
+                )
+                self.assertEqual(c_up, 200, d_up)
+
+                # 2. Generate 3D via local_relief
+                c_3d, d_3d = _http_json(
+                    f"{base}/api/assets/PROP_ORB_3D/generate-3d",
+                    method="POST",
+                    payload={
+                        "provider": "local_relief",
+                        "depth_scale": 0.18,
+                        "thickness": 0.08,
+                        "grid_size": 24,
+                    },
+                )
+                self.assertEqual(c_3d, 200, d_3d)
+                self.assertEqual(d_3d["status"], "ok")
+                self.assertEqual(d_3d["asset_id"], "PROP_ORB_3D")
+                self.assertEqual(d_3d["provider"], "local_relief")
+                self.assertEqual(d_3d["model_3d_url"], "/api/assets/3d/PROP_ORB_3D.glb")
+                self.assertGreater(d_3d["stats"]["vertex_count"], 0)
+                self.assertGreater(d_3d["stats"]["triangle_count"], 0)
+                self.assertGreater(d_3d["stats"]["file_size_bytes"], 28)
+
+                # 3. GET /api/assets includes model_3d_url & model_3d_provider
+                c_list, d_list = _http_json(f"{base}/api/assets")
+                self.assertEqual(c_list, 200)
+                orb = next(a for a in d_list["assets"] if a["asset_id"] == "PROP_ORB_3D")
+                self.assertEqual(orb["model_3d_url"], "/api/assets/3d/PROP_ORB_3D.glb")
+                self.assertEqual(orb["model_3d_provider"], "local_relief")
+
+                # 4. GET /api/assets/3d/PROP_ORB_3D.glb returns model/gltf-binary
+                with urllib.request.urlopen(f"{base}/api/assets/3d/PROP_ORB_3D.glb", timeout=10) as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertEqual(resp.headers.get("Content-Type"), "model/gltf-binary")
+                    glb_bytes = resp.read()
+                    self.assertEqual(glb_bytes[:4], b"glTF")
+
+                # 5. Path traversal is blocked with 403
+                req_trav = urllib.request.Request(f"{base}/api/assets/3d/..%2Fsecret.glb")
+                try:
+                    urllib.request.urlopen(req_trav, timeout=5)
+                    self.fail("Expected HTTP 403 for path traversal")
+                except urllib.error.HTTPError as err:
+                    self.assertEqual(err.code, 403)
+
+                # 6. Missing TRIPO_API_KEY returns HTTP 400
+                with mock.patch.dict(os.environ, {"TRIPO_API_KEY": ""}, clear=False):
+                    c_err, d_err = _http_json(
+                        f"{base}/api/assets/PROP_ORB_3D/generate-3d",
+                        method="POST",
+                        payload={"provider": "cloud_tripo"},
+                    )
+                    self.assertEqual(c_err, 400, d_err)
+                    self.assertIn("TRIPO_API_KEY", d_err["error"])
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_3d_studio_ui_markers_and_zero_orphan_ids(self):
+        import re
+        html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            "asset-3d-studio-panel",
+            "asset-3d-canvas",
+            "asset-3d-provider-select",
+            "btn-generate-3d",
+            "btn-download-3d",
+        ):
+            self.assertIn(marker, html_text, f"Missing v4.8.0 3D UI marker: {marker}")
+
+        html_part, js_part = html_text.split("<script>", 1)
+        html_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', html_part))
+        dynamic_cfg = 'inp.id = "cfg-" + f.key' in js_part
+        js_ids = set(re.findall(r'document\.getElementById\(["\']([^"\']+)["\']\)', js_part))
+        js_ids |= set(re.findall(r'\$\(["\']([^"\']+)["\']\)', js_part))
+        orphan_ids = sorted(
+            i for i in (js_ids - html_ids)
+            if not (dynamic_cfg and i.startswith("cfg-"))
+        )
+        self.assertEqual(orphan_ids, [], f"Orphan DOM IDs in index.html: {orphan_ids}")
+
+
 if __name__ == "__main__":
     unittest.main()

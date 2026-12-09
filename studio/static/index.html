@@ -609,6 +609,47 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
                 <button type="button" id="btn-draft-discard" style="font-size:12px">🗑️ Hủy nháp</button>
               </div>
             </div>
+
+            <!-- Khung Xem & Dựng Model 3D (2D-to-3D GLB Studio) -->
+            <div class="asset-form-box" id="asset-3d-studio-panel" style="display:none;border-color:#0284c7;background:#0b1324">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <strong style="font-size:12px;color:#38bdf8" id="asset-3d-title">🧊 3D Studio (.glb)</strong>
+                <button type="button" id="btn-close-3d-panel" style="font-size:11px;padding:2px 6px">✕</button>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <div>
+                  <label for="asset-3d-provider-select" style="font-size:11px;color:var(--mut)">Engine dựng 3D</label>
+                  <select id="asset-3d-provider-select" style="font-size:11.5px;width:100%">
+                    <option value="local_relief">Local Relief 3D — 0đ Offline</option>
+                    <option value="comfyui_3d">ComfyUI 3D Local (Hunyuan3D / TripoSR)</option>
+                    <option value="cloud_tripo">Cloud Tripo3D (REST API)</option>
+                    <option value="cloud_meshy">Cloud Meshy (REST API)</option>
+                  </select>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                  <div>
+                    <label for="asset-3d-depth-range" style="font-size:11px;color:var(--mut)">Độ nổi khối: <span id="asset-3d-depth-val">0.18</span></label>
+                    <input type="range" id="asset-3d-depth-range" min="0.02" max="0.50" step="0.02" value="0.18">
+                  </div>
+                  <div>
+                    <label for="asset-3d-thickness-range" style="font-size:11px;color:var(--mut)">Độ dày: <span id="asset-3d-thickness-val">0.08</span></label>
+                    <input type="range" id="asset-3d-thickness-range" min="0.02" max="0.40" step="0.02" value="0.08">
+                  </div>
+                </div>
+                <button type="button" class="primary" id="btn-generate-3d" style="font-size:12px">🧊 Tạo Model 3D ngay</button>
+              </div>
+              <div style="position:relative;border:1px solid #1e293b;border-radius:8px;overflow:hidden;background:#020617">
+                <canvas id="asset-3d-canvas" width="320" height="240" style="width:100%;height:220px;display:block;cursor:grab"></canvas>
+                <div style="position:absolute;bottom:6px;left:8px;font-size:10.5px;color:#94a3b8;pointer-events:none">Kéo chuột xoay 360° • Cuộn để Zoom</div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                <span id="asset-3d-stats" style="font-size:11px;color:#94a3b8">Chưa có dữ liệu 3D</span>
+                <div style="display:flex;gap:5px">
+                  <button type="button" id="btn-toggle-3d-wireframe" style="font-size:11px">🕸️ Lưới (Wireframe)</button>
+                  <a id="btn-download-3d" href="#" download style="display:none;text-decoration:none;background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:600">⬇️ Tải file .GLB</a>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -2411,6 +2452,9 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       if (item.has_transparency) {
         titleRow.appendChild(el("span", "asset-badge", "✨ Alpha"));
       }
+      if (item.model_3d_url) {
+        titleRow.appendChild(el("span", "asset-badge", "🧊 3D Ready"));
+      }
       if (item.locked) {
         titleRow.appendChild(el("span", "asset-badge locked", "🔒 Đã khóa"));
       }
@@ -2423,6 +2467,9 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
         meta.appendChild(el("div", "asset-sub", "LoRA: " + (item.lora_filename || item.filename)));
       }
       var acts = el("div", "asset-actions");
+      var btn3d = el("button", null, item.model_3d_url ? "🧊 Xem 3D (.glb)" : "🧊 Dựng 3D");
+      btn3d.type = "button";
+      btn3d.addEventListener("click", function () { open3DStudioPanel(item); });
       var editBtn = el("button", null, "Sửa");
       editBtn.type = "button";
       editBtn.addEventListener("click", function () { populateAssetForm(item); });
@@ -2438,6 +2485,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
           showToast("Lỗi xóa tài sản: " + (d.error || res.status), "err");
         }
       });
+      acts.appendChild(btn3d);
       acts.appendChild(editBtn);
       acts.appendChild(delBtn);
       meta.appendChild(acts);
@@ -3007,6 +3055,253 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     _origRenderAssets(data);
     refreshStagingAssetDropdowns();
   };
+
+  // --- v4.8.0: Interactive 3D GLB Studio (Pure HTML5 Canvas, 0 CDN) ---
+  var studio3dPanel = $("asset-3d-studio-panel");
+  var studio3dTitle = $("asset-3d-title");
+  var studio3dProviderSel = $("asset-3d-provider-select");
+  var studio3dDepthRange = $("asset-3d-depth-range");
+  var studio3dDepthVal = $("asset-3d-depth-val");
+  var studio3dThickRange = $("asset-3d-thickness-range");
+  var studio3dThickVal = $("asset-3d-thickness-val");
+  var studio3dGenBtn = $("btn-generate-3d");
+  var studio3dCanvas = $("asset-3d-canvas");
+  var studio3dStatsEl = $("asset-3d-stats");
+  var studio3dWireBtn = $("btn-toggle-3d-wireframe");
+  var studio3dDownloadBtn = $("btn-download-3d");
+  var studio3dCloseBtn = $("btn-close-3d-panel");
+
+  var active3dAsset = null;
+  var active3dMesh = null;
+  var viewer3dYaw = 0.45;
+  var viewer3dPitch = 0.25;
+  var viewer3dZoom = 1.65;
+  var viewer3dWireframe = false;
+  var viewer3dDragging = false;
+  var viewer3dLastX = 0;
+  var viewer3dLastY = 0;
+
+  studio3dDepthRange.addEventListener("input", function () {
+    studio3dDepthVal.textContent = Number(studio3dDepthRange.value).toFixed(2);
+  });
+  studio3dThickRange.addEventListener("input", function () {
+    studio3dThickVal.textContent = Number(studio3dThickRange.value).toFixed(2);
+  });
+  studio3dCloseBtn.addEventListener("click", function () {
+    studio3dPanel.style.display = "none";
+  });
+  studio3dWireBtn.addEventListener("click", function () {
+    viewer3dWireframe = !viewer3dWireframe;
+    studio3dWireBtn.textContent = viewer3dWireframe ? "🧊 Đổ bóng (Shaded)" : "🕸️ Lưới (Wireframe)";
+    render3dMeshCanvas();
+  });
+
+  function parseGlbMesh(arrayBuffer) {
+    var view = new DataView(arrayBuffer);
+    if (arrayBuffer.byteLength < 20) throw new Error("GLB quá ngắn");
+    var magic = view.getUint32(0, true);
+    if (magic !== 0x46546C67) throw new Error("Không đúng định dạng glTF 2.0 (.glb)");
+    var jsonLen = view.getUint32(12, true);
+    var jsonBytes = new Uint8Array(arrayBuffer, 20, jsonLen);
+    var gltf = JSON.parse(new TextDecoder("utf-8").decode(jsonBytes));
+    var binHeaderOff = 20 + jsonLen;
+    var binLen = view.getUint32(binHeaderOff, true);
+    var binOffset = binHeaderOff + 8;
+    var binBuf = new DataView(arrayBuffer, binOffset, binLen);
+
+    var prim = gltf.meshes[0].primitives[0];
+    var accPos = gltf.accessors[prim.attributes.POSITION];
+    var bvPos = gltf.bufferViews[accPos.bufferView];
+    var posOff = bvPos.byteOffset || 0;
+    var verts = new Float32Array(accPos.count * 3);
+    for (var i = 0; i < accPos.count * 3; i++) {
+      verts[i] = binBuf.getFloat32(posOff + i * 4, true);
+    }
+
+    var accIdx = gltf.accessors[prim.indices];
+    var bvIdx = gltf.bufferViews[accIdx.bufferView];
+    var idxOff = bvIdx.byteOffset || 0;
+    var indices = new Uint32Array(accIdx.count);
+    var comp = accIdx.componentType;
+    for (var j = 0; j < accIdx.count; j++) {
+      if (comp === 5125) indices[j] = binBuf.getUint32(idxOff + j * 4, true);
+      else if (comp === 5123) indices[j] = binBuf.getUint16(idxOff + j * 2, true);
+      else indices[j] = binBuf.getUint8(idxOff + j);
+    }
+    return { verts: verts, indices: indices, vertexCount: accPos.count, triCount: Math.floor(accIdx.count / 3) };
+  }
+
+  function render3dMeshCanvas() {
+    var ctx = studio3dCanvas.getContext("2d");
+    var w = studio3dCanvas.width;
+    var h = studio3dCanvas.height;
+    ctx.fillStyle = "#020617";
+    ctx.fillRect(0, 0, w, h);
+
+    if (!active3dMesh) {
+      ctx.fillStyle = "#64748b";
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Chưa có model 3D — nhấn 'Tạo Model 3D ngay'", w / 2, h / 2);
+      return;
+    }
+
+    var verts = active3dMesh.verts;
+    var indices = active3dMesh.indices;
+    var vCount = active3dMesh.vertexCount;
+    var cy = Math.cos(viewer3dYaw), sy = Math.sin(viewer3dYaw);
+    var cp = Math.cos(viewer3dPitch), sp = Math.sin(viewer3dPitch);
+    var scale = Math.min(w, h) * 0.72 * viewer3dZoom;
+    var camDist = 2.6;
+
+    var px = new Float32Array(vCount);
+    var py = new Float32Array(vCount);
+    var pz = new Float32Array(vCount);
+    var rx = new Float32Array(vCount);
+    var ry = new Float32Array(vCount);
+    var rz = new Float32Array(vCount);
+
+    for (var i = 0; i < vCount; i++) {
+      var x = verts[i * 3];
+      var y = verts[i * 3 + 1];
+      var z = verts[i * 3 + 2];
+      var x1 = x * cy - z * sy;
+      var z1 = x * sy + z * cy;
+      var y2 = y * cp - z1 * sp;
+      var z2 = y * sp + z1 * cp;
+      rx[i] = x1; ry[i] = y2; rz[i] = z2;
+      var denom = Math.max(0.25, camDist - z2);
+      px[i] = w * 0.5 + (x1 / denom) * scale;
+      py[i] = h * 0.5 - (y2 / denom) * scale;
+      pz[i] = z2;
+    }
+
+    var tris = [];
+    for (var t = 0; t < indices.length; t += 3) {
+      var i0 = indices[t], i1 = indices[t + 1], i2 = indices[t + 2];
+      var zAvg = (pz[i0] + pz[i1] + pz[i2]) / 3;
+      var ux = rx[i1] - rx[i0], uy = ry[i1] - ry[i0], uz = rz[i1] - rz[i0];
+      var vx = rx[i2] - rx[i0], vy = ry[i2] - ry[i0], vz = rz[i2] - rz[i0];
+      var nx = uy * vz - uz * vy;
+      var ny = uz * vx - ux * vz;
+      var nz = ux * vy - uy * vx;
+      if (!viewer3dWireframe && nz < -0.0001) continue;
+      tris.push({ i0: i0, i1: i1, i2: i2, z: zAvg, nx: nx, ny: ny, nz: nz });
+    }
+    tris.sort(function (a, b) { return a.z - b.z; });
+
+    for (var k = 0; k < tris.length; k++) {
+      var tr = tris[k];
+      ctx.beginPath();
+      ctx.moveTo(px[tr.i0], py[tr.i0]);
+      ctx.lineTo(px[tr.i1], py[tr.i1]);
+      ctx.lineTo(px[tr.i2], py[tr.i2]);
+      ctx.closePath();
+      if (viewer3dWireframe) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      } else {
+        var nLen = Math.hypot(tr.nx, tr.ny, tr.nz) || 1;
+        var light = Math.max(0.18, (tr.nx * 0.35 + tr.ny * 0.45 + tr.nz * 0.82) / nLen);
+        var r = Math.min(255, Math.round(56 + light * 150));
+        var g = Math.min(255, Math.round(130 + light * 110));
+        var b = Math.min(255, Math.round(190 + light * 65));
+        ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
+        ctx.lineWidth = 0.4;
+        ctx.stroke();
+      }
+    }
+  }
+
+  studio3dCanvas.addEventListener("mousedown", function (e) {
+    viewer3dDragging = true;
+    viewer3dLastX = e.clientX;
+    viewer3dLastY = e.clientY;
+    studio3dCanvas.style.cursor = "grabbing";
+  });
+  window.addEventListener("mousemove", function (e) {
+    if (!viewer3dDragging) return;
+    var dx = e.clientX - viewer3dLastX;
+    var dy = e.clientY - viewer3dLastY;
+    viewer3dLastX = e.clientX;
+    viewer3dLastY = e.clientY;
+    viewer3dYaw += dx * 0.012;
+    viewer3dPitch = Math.max(-1.4, Math.min(1.4, viewer3dPitch + dy * 0.012));
+    render3dMeshCanvas();
+  });
+  window.addEventListener("mouseup", function () {
+    viewer3dDragging = false;
+    studio3dCanvas.style.cursor = "grab";
+  });
+  studio3dCanvas.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    viewer3dZoom = Math.max(0.5, Math.min(4.5, viewer3dZoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+    render3dMeshCanvas();
+  }, { passive: false });
+
+  async function loadGlbIntoViewer(url, assetId) {
+    studio3dStatsEl.textContent = "Đang tải .glb...";
+    try {
+      var res = await fetch(url + "?t=" + Date.now());
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var buf = await res.arrayBuffer();
+      active3dMesh = parseGlbMesh(buf);
+      studio3dStatsEl.textContent = active3dMesh.vertexCount + " đỉnh • " + active3dMesh.triCount + " tam giác";
+      studio3dDownloadBtn.href = url;
+      studio3dDownloadBtn.download = assetId + ".glb";
+      studio3dDownloadBtn.style.display = "inline-block";
+      render3dMeshCanvas();
+    } catch (err) {
+      studio3dStatsEl.textContent = "Lỗi đọc GLB: " + (err.message || err);
+    }
+  }
+
+  async function open3DStudioPanel(item) {
+    active3dAsset = item;
+    studio3dPanel.style.display = "flex";
+    studio3dTitle.textContent = "🧊 3D Studio: " + (item.display_name || item.asset_id);
+    if (item.model_3d_provider) studio3dProviderSel.value = item.model_3d_provider;
+    if (item.model_3d_url) {
+      await loadGlbIntoViewer(item.model_3d_url, item.asset_id);
+    } else {
+      active3dMesh = null;
+      studio3dDownloadBtn.style.display = "none";
+      studio3dStatsEl.textContent = "Chưa có model 3D cho " + item.asset_id;
+      render3dMeshCanvas();
+    }
+  }
+
+  studio3dGenBtn.addEventListener("click", async function () {
+    if (!active3dAsset) return;
+    studio3dGenBtn.disabled = true;
+    studio3dGenBtn.textContent = "⏳ Đang dựng 3D...";
+    try {
+      var res = await fetch("/api/assets/" + encodeURIComponent(active3dAsset.asset_id) + "/generate-3d", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: studio3dProviderSel.value,
+          depth_scale: Number(studio3dDepthRange.value),
+          thickness: Number(studio3dThickRange.value),
+          grid_size: 48,
+        }),
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        showToast("Lỗi dựng 3D: " + (data.error || res.status), "err");
+        return;
+      }
+      showToast("Đã dựng model 3D: " + active3dAsset.asset_id + ".glb", "ok");
+      await loadGlbIntoViewer(data.model_3d_url, active3dAsset.asset_id);
+      await loadAssets();
+    } finally {
+      studio3dGenBtn.disabled = false;
+      studio3dGenBtn.textContent = "🧊 Tạo Model 3D ngay";
+    }
+  });
 
   // Boot
   loadSettings(false);

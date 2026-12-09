@@ -32,6 +32,10 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   ```
   Truy cập `http://localhost:8080/` trên trình duyệt sau khi container khởi động.
 
+## v4.8.0 — 2D-to-3D Asset Reconstruction & Interactive GLB Studio (2026-12-09)
+- **2D-to-3D Mesh Reconstruction (`generation-adapter/mesh_generator.py`)**: Chuyển đổi ảnh 2D `RGBA` của nhân vật/đạo cụ/nền thành file **glTF 2.0 binary (`.glb`)** lưu tại `studio/assets/3d/<asset_id>.glb` với 3 engine: `local_relief` (tích hợp sẵn Pillow + stdlib, 0đ offline), `comfyui_3d` (`COMFYUI_URL`), và `cloud_tripo` / `cloud_meshy` (`TRIPO_API_KEY` / `MESHY_API_KEY`).
+- **Interactive GLB Studio (`studio/server.py`, `studio/static/index.html`, `studio/config_manager.py`)**: Bổ sung `POST /api/assets/<asset_id>/generate-3d`, `GET /api/assets/3d/<filename>` (`model/gltf-binary`, HTTP 403 traversal guard) và trình xem 3D HTML5 Canvas thuần (`#asset-3d-canvas`, 0 CDN) hỗ trợ xoay 360°, zoom, wireframe/shaded và tải file `.glb`.
+
 ## v4.7.0 — Dynamic Model Discovery & Per-Task Model Selector (2026-12-09)
 - **Dynamic Model Discovery (`studio/config_manager.py`, `GET /api/models`, `POST /api/models/discover`)**: Tải danh sách model thật từ `GET {base_url}/models` theo API Key & Base URL của người dùng và tự động phân loại theo nhóm tác vụ (`image`, `svg_chat`, `video`).
 - **Per-Task Model Selector (`generation-adapter/asset_generator.py`, `studio/server.py`, `studio/static/index.html`)**: Cho phép chọn trực tiếp model trong Modal `⚙️ Cấu hình` (kèm `<datalist>` gợi ý), trong Style Advisor `#asset-style-advisor` (`#asset-model-select` tự lọc `svg_chat` / `image` và kế thừa khi `draft/refine`), và trên thanh Render khi dùng `cloud_openai` (`#render-video-model`).

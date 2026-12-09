@@ -52,6 +52,7 @@ SCRIPT_GENERATOR_PATH = REPO / "prompt-library" / "script_generator.py"
 SCENE_COMPOSER_PATH = REPO / "composer" / "scene_composer.py"
 ASSET_REGISTRY_MODULE_PATH = REPO / "generation-adapter" / "asset_registry.py"
 ASSET_GENERATOR_MODULE_PATH = REPO / "generation-adapter" / "asset_generator.py"
+MESH_GENERATOR_MODULE_PATH = REPO / "generation-adapter" / "mesh_generator.py"
 FRAME_COMPOSITOR_MODULE_PATH = REPO / "generation-adapter" / "frame_compositor.py"
 DEFAULT_ASSET_REGISTRY_PATH = REPO / "generation-adapter" / "examples" / "asset_registry.json"
 DEFAULT_ASSETS_DIR = REPO / "studio" / "assets"
@@ -148,6 +149,7 @@ class StudioSession:
         )
         self.staging_dir = (self.assets_dir.parent / "staging").resolve()
         self.drafts_dir = (self.assets_dir / "_drafts").resolve()
+        self.assets_3d_dir = (self.assets_dir / "3d").resolve()
         self.asset_drafts: dict[str, dict] = {}
 
     def _resolve_scene_state_path(self, scene: dict) -> Path | None:
@@ -1064,11 +1066,19 @@ class StudioSession:
                 fallback_f = self.assets_dir / Path(ref_path).name
                 image_url = f"/api/assets/file/{fallback_f.name}"
                 has_trans = ag_mod.detect_transparency(fallback_f)
+            resolved_3d = registry.get_3d_model(aid)
+            model_3d_url = None
+            if resolved_3d:
+                model_3d_url = f"/api/assets/3d/{Path(resolved_3d).name}"
+            elif (self.assets_3d_dir / f"{aid}.glb").is_file():
+                model_3d_url = f"/api/assets/3d/{aid}.glb"
             assets_out.append({
                 **entry,
                 "locked": aid in locked_ids,
                 "image_url": image_url,
                 "has_transparency": has_trans,
+                "model_3d_url": model_3d_url,
+                "model_3d_provider": entry.get("model_3d_provider") if model_3d_url else None,
             })
         return {
             "assets": assets_out,
@@ -1833,6 +1843,84 @@ class StudioSession:
             "skipped_assets": comp_res["skipped_assets"],
         }
 
+    def generate_asset_3d(
+        self,
+        asset_id: str,
+        payload: dict,
+        env_path: Path | None = None,
+    ) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+        aid = (asset_id or "").strip()
+        if not aid or not ASSET_ID_RE.match(aid):
+            raise ValueError("Invalid asset_id: must match [A-Za-z0-9_-]+")
+
+        registry = self._load_asset_registry()
+        entry = registry.get_asset(aid)
+        if entry is None:
+            raise KeyError(f"Asset not found: {aid}")
+
+        ref_img = registry.get_reference_image(aid)
+        if not ref_img:
+            raw_ref = entry.get("reference_image_path")
+            if raw_ref and (self.assets_dir / Path(raw_ref).name).is_file():
+                ref_img = str(self.assets_dir / Path(raw_ref).name)
+        if not ref_img:
+            raise ValueError(f"Asset {aid} chua co anh 2D (reference_image_path) de dung 3D")
+
+        cfg_mgr = _load("config_manager", CONFIG_MANAGER_PATH)
+        dotenv = cfg_mgr.parse_dotenv(env_path) if env_path is not None else cfg_mgr.parse_dotenv()
+        default_provider = (
+            os.environ.get("DEFAULT_3D_PROVIDER", "").strip()
+            or str(dotenv.get("DEFAULT_3D_PROVIDER", "")).strip()
+            or "local_relief"
+        )
+        provider = str(payload.get("provider") or default_provider).strip()
+
+        mg_mod = _load("mesh_generator", MESH_GENERATOR_MODULE_PATH)
+        self.assets_3d_dir.mkdir(parents=True, exist_ok=True)
+        out_glb = self.assets_3d_dir / f"{aid}.glb"
+
+        options = {
+            "depth_scale": float(payload.get("depth_scale", 0.18)),
+            "thickness": float(payload.get("thickness", 0.08)),
+            "grid_size": int(payload.get("grid_size", 48)),
+            "dotenv_path": env_path,
+        }
+        res = mg_mod.generate_3d_from_image(
+            ref_img,
+            out_glb,
+            provider=provider,
+            options=options,
+        )
+
+        stats = {
+            "vertex_count": int(res.get("vertex_count", 0)),
+            "triangle_count": int(res.get("triangle_count", 0)),
+            "file_size_bytes": int(res.get("file_size_bytes", out_glb.stat().st_size)),
+        }
+        try:
+            rel_glb = str(out_glb.relative_to(REPO))
+        except ValueError:
+            rel_glb = str(out_glb)
+
+        registry.upsert_asset(
+            aid,
+            {
+                "model_3d_path": rel_glb,
+                "model_3d_provider": res.get("provider", provider),
+                "model_3d_stats": stats,
+            },
+        )
+
+        return {
+            "status": "ok",
+            "asset_id": aid,
+            "provider": res.get("provider", provider),
+            "model_3d_url": f"/api/assets/3d/{out_glb.name}",
+            "stats": stats,
+        }
+
 
 def _make_handler(session: StudioSession, static_root: Path, env_path: Path | None = None):
     cfg_mgr = _load("config_manager", CONFIG_MANAGER_PATH)
@@ -1944,6 +2032,34 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                 ctype = "image/svg+xml; charset=utf-8" if target.suffix.lower() == ".svg" else "image/png"
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if path.startswith("/api/assets/3d/"):
+                raw_name = path[len("/api/assets/3d/"):]
+                decoded_name = unquote(raw_name)
+                if (
+                    not decoded_name
+                    or ".." in raw_name
+                    or ".." in decoded_name
+                    or "/" in decoded_name
+                    or "\\" in decoded_name
+                ):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+                    return
+                assets_3d_root = session.assets_3d_dir.resolve()
+                target = (assets_3d_root / decoded_name).resolve()
+                if target.parent != assets_3d_root:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+                    return
+                if not target.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "3D model file not found"})
+                    return
+                data = target.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "model/gltf-binary")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
@@ -2251,6 +2367,21 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
                 return
 
+            if path.startswith("/api/assets/") and path.endswith("/generate-3d"):
+                asset_id = unquote(path[len("/api/assets/"):-len("/generate-3d")]).strip("/")
+                try:
+                    res = session.generate_asset_3d(asset_id, body, env_path=env_path)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
             if path.startswith("/api/shots/") and path.endswith("/staging"):
                 shot_id = unquote(path[len("/api/shots/"):-len("/staging")]).strip("/")
                 try:
@@ -2550,6 +2681,21 @@ def _make_handler(session: StudioSession, static_root: Path, env_path: Path | No
                 try:
                     res = session.generate_asset_with_ai(body, env_path=env_path)
                     self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
+
+            if path.startswith("/api/assets/") and path.endswith("/generate-3d"):
+                asset_id = unquote(path[len("/api/assets/"):-len("/generate-3d")]).strip("/")
+                try:
+                    res = session.generate_asset_3d(asset_id, body, env_path=env_path)
+                    self._send_json(HTTPStatus.OK, res)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 except RuntimeError as exc:

@@ -250,6 +250,36 @@ SETTINGS_GROUPS: list[dict[str, Any]] = [
             },
         ],
     },
+    {
+        "id": "studio_3d",
+        "label": "2D-to-3D Reconstruction (GLB Studio)",
+        "fields": [
+            {
+                "key": "DEFAULT_3D_PROVIDER",
+                "label": "Default 3D Engine",
+                "secret": False,
+                "type": "select",
+                "default": "local_relief",
+                "options": ["local_relief", "comfyui_3d", "cloud_tripo", "cloud_meshy"],
+            },
+            {
+                "key": "TRIPO_API_KEY",
+                "label": "Tripo3D API Key",
+                "secret": True,
+                "type": "secret",
+                "default": "",
+                "placeholder": "tsk_...",
+            },
+            {
+                "key": "MESHY_API_KEY",
+                "label": "Meshy API Key",
+                "secret": True,
+                "type": "secret",
+                "default": "",
+                "placeholder": "msy_...",
+            },
+        ],
+    },
 ]
 
 _FIELD_BY_KEY: dict[str, dict[str, Any]] = {

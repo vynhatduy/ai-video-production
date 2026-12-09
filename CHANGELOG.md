@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### v4.8.0 — 2D-to-3D Asset Reconstruction & Interactive GLB Studio (2026-12-09, VERSION 4.8.0)
+
+#### Added & Changed
+- **2D-to-3D Mesh Generator (`generation-adapter/mesh_generator.py`)**:
+  - Bổ sung `build_glb_from_2d_image()` sử dụng `Pillow` + thư viện chuẩn (`struct`, `json`, `math`, `io`) chuyển đổi ảnh `RGBA` thành file **glTF 2.0 binary (`.glb`)** khép kín (watertight relief mesh cắt theo alpha > 32, độ nổi `depth_scale`, độ dày `thickness`, tọa độ UV và nhúng thẳng PNG texture vào `BIN` chunk).
+  - Bổ sung `generate_3d_from_image()` hỗ trợ 3 engine: `local_relief` (0đ offline), `comfyui_3d` (`LoadImage` → `TripoSR` → `SaveGLB` qua `COMFYUI_URL`), và `cloud_tripo` / `cloud_meshy` (`TRIPO_API_KEY` / `MESHY_API_KEY`, ném `Missing3DProviderKeyError` khi thiếu key).
+- **Asset Registry & Settings (`generation-adapter/asset_registry.py`, `studio/config_manager.py`)**:
+  - Mở rộng `AssetRegistry` với `model_3d_path`, `model_3d_provider`, `model_3d_stats` và hàm `get_3d_model(asset_id)` (tương thích ngược 100%).
+  - Bổ sung nhóm `studio_3d` (`DEFAULT_3D_PROVIDER`, `TRIPO_API_KEY`, `MESHY_API_KEY`) vào `SETTINGS_GROUPS`.
+- **3D Studio API (`studio/server.py`)**:
+  - Bổ sung `POST /api/assets/<asset_id>/generate-3d`, `GET /api/assets/3d/<filename>` (`Content-Type: model/gltf-binary`, chặn path traversal bằng HTTP 403), và trả kèm `model_3d_url`, `model_3d_provider` trong `GET /api/assets`.
+- **Interactive 3D GLB Studio UI (`studio/static/index.html`)**:
+  - Thêm nút `🧊 Dựng 3D` / `🧊 Xem 3D (.glb)` + badge `🧊 3D Ready` trên thẻ tài sản.
+  - Thêm `#asset-3d-studio-panel` với trình xem 3D tương tác thuần HTML5 Canvas (`#asset-3d-canvas`, 0 CDN): xoay 360° (Yaw/Pitch), cuộn chuột Zoom, bật/tắt Wireframe/Shaded, hiển thị số đỉnh/tam giác và nút tải `.GLB` (`#btn-download-3d`).
+
 ### v4.7.0 — Dynamic Model Discovery & Per-Task Model Selector (2026-12-09, VERSION 4.7.0)
 
 #### Added & Changed

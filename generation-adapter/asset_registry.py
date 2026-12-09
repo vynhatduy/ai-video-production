@@ -144,6 +144,36 @@ def _normalize_entry(asset_id: str, entry: dict) -> dict:
     render_mode = entry.get("render_mode")
     if isinstance(render_mode, str) and render_mode.strip():
         norm_out["render_mode"] = render_mode.strip()
+
+    model_3d_path = entry.get("model_3d_path")
+    if model_3d_path is not None:
+        if not isinstance(model_3d_path, str):
+            raise ValueError(
+                f"asset_registry[{asset_id!r}].model_3d_path phai la chuoi hoac null"
+            )
+        if model_3d_path.strip():
+            norm_out["model_3d_path"] = model_3d_path.strip()
+
+    model_3d_provider = entry.get("model_3d_provider")
+    if model_3d_provider is not None:
+        if not isinstance(model_3d_provider, str):
+            raise ValueError(
+                f"asset_registry[{asset_id!r}].model_3d_provider phai la chuoi hoac null"
+            )
+        if model_3d_provider.strip():
+            norm_out["model_3d_provider"] = model_3d_provider.strip()
+
+    model_3d_stats = entry.get("model_3d_stats")
+    if model_3d_stats is not None:
+        if not isinstance(model_3d_stats, dict):
+            raise ValueError(
+                f"asset_registry[{asset_id!r}].model_3d_stats phai la dict hoac null"
+            )
+        norm_out["model_3d_stats"] = {
+            "vertex_count": int(model_3d_stats.get("vertex_count", 0)),
+            "triangle_count": int(model_3d_stats.get("triangle_count", 0)),
+            "file_size_bytes": int(model_3d_stats.get("file_size_bytes", 0)),
+        }
     return norm_out
 
 
@@ -344,6 +374,30 @@ class AssetRegistry:
             if self._path is not None:
                 candidates.append(self._path.parent / ref_path)
             candidates.append(ref_path)
+        for cand in candidates:
+            if cand.is_file():
+                return str(cand)
+        return None
+
+    def get_3d_model(self, asset_id: str | None) -> str | None:
+        """Return existing 3D .glb model path on disk for asset_id, or None."""
+        if not isinstance(asset_id, str) or not asset_id.strip():
+            return None
+        entry = self._entries.get(asset_id.strip())
+        if not entry:
+            return None
+        m3d = entry.get("model_3d_path")
+        if not m3d:
+            return None
+        m3d_path = Path(m3d)
+        candidates = []
+        if m3d_path.is_absolute():
+            candidates.append(m3d_path)
+        else:
+            candidates.append(REPO_ROOT / m3d_path)
+            if self._path is not None:
+                candidates.append(self._path.parent / m3d_path)
+            candidates.append(m3d_path)
         for cand in candidates:
             if cand.is_file():
                 return str(cand)
