@@ -407,6 +407,16 @@ def _derive_params(template: str, params: dict, handoff: dict,
         params["start_z"] = pos["z"]
         params["yaw_deg"] = yaw
         return params, True
+    if template == "turn_and_look":
+        params["start_x"] = pos["x"]
+        params["start_z"] = pos["z"]
+        params["start_yaw_deg"] = yaw
+        return params, True
+    if template == "dialogue_exchange":
+        params["start_x"] = pos["x"]
+        params["start_z"] = pos["z"]
+        params["yaw_deg"] = yaw
+        return params, True
     if template == "sit_to_stand":
         chair = params["chair_position"]
         if (abs(float(pos["x"]) - float(chair["x"])) > MAX_DELTA_M

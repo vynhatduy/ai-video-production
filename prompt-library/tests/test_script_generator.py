@@ -90,6 +90,24 @@ class TestScriptGenerator(unittest.TestCase):
             manifest = self.composer.compose_scene(script_path, out_dir, "both")
             self.assertEqual(manifest["overall_status"], "PASS")
 
+    def test_generate_script_all_new_templates_and_tts_cue_compose_pass(self):
+        prompt = 'Quay lại nhìn cửa, đi tới mở cửa, nói "Mời vào phòng", đặt cốc xuống bàn rồi ngồi xuống ghế'
+        with tempfile.TemporaryDirectory() as tmp:
+            script_path = Path(tmp) / "expanded.script.json"
+            out_dir = Path(tmp) / "composed"
+            script = self.gen.generate_script_from_prompt(
+                prompt, script_path, scene_id="SCENE_088", use_llm=False
+            )
+            self.assertEqual(script["parser_mode"], "rule_based")
+            tmpls = [s["template"] for s in script["shots"]]
+            for t in ("turn_and_look", "open_door", "dialogue_exchange", "carry_and_place", "stand_to_sit"):
+                self.assertIn(t, tmpls)
+            cues = script.get("audio_cues") or []
+            self.assertTrue(any(c.get("track_type") == "tts" and "Mời vào phòng" in c.get("tts_text", "") for c in cues))
+
+            manifest = self.composer.compose_scene(script_path, out_dir, "both")
+            self.assertEqual(manifest["overall_status"], "PASS")
+
 
 if __name__ == "__main__":
     unittest.main()

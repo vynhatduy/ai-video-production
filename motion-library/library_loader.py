@@ -88,7 +88,16 @@ CHARACTER_ID_RE = re.compile(r"^CHAR_[A-Z0-9_]+$")
 ENVIRONMENT_ID_RE = re.compile(r"^ENV_[A-Z0-9_]+$")
 BLUEPRINT_ID_RE = re.compile(r"^MB_[A-Z0-9_]+$")
 
-TEMPLATE_NAMES = ("walk_segment", "sit_to_stand", "reach_and_grasp")
+TEMPLATE_NAMES = (
+    "walk_segment",
+    "sit_to_stand",
+    "reach_and_grasp",
+    "stand_to_sit",
+    "turn_and_look",
+    "open_door",
+    "carry_and_place",
+    "dialogue_exchange",
+)
 
 # Tham so nguoi dung duoc phep truyen vao build_blueprint cho tung template.
 # (character_id / asset_version / environment_id / fps / scene_id /
@@ -102,6 +111,15 @@ TEMPLATE_USER_PARAMS = {
                         "target_state_before", "target_state_after", "hand",
                         "duration_approach_sec", "duration_contact_sec",
                         "duration_grip_sec", "grip_strength"},
+    "stand_to_sit": {"chair_position", "chair_id", "duration_sec"},
+    "turn_and_look": {"target_yaw_deg", "gaze_target", "start_x", "start_z",
+                      "start_yaw_deg", "duration_sec"},
+    "open_door": {"door_position", "door_id", "handle_id", "open_angle_deg",
+                  "duration_sec"},
+    "carry_and_place": {"target_object_id", "place_position", "hand",
+                        "duration_sec"},
+    "dialogue_exchange": {"posture", "gaze_target", "dialogue_text",
+                          "start_x", "start_z", "yaw_deg", "duration_sec"},
 }
 
 # Hang so mac dinh (phong khi template thieu khoa constants); gia tri that
@@ -1324,10 +1342,509 @@ def _compute_reach(params: dict, tag: str, character_id: str,
             "physics_constraints": physics, "duration_sec": _r4(duration)}
 
 
+def _rot_y_xz(x: float, z: float, phi_deg: float) -> tuple[float, float]:
+    phi = math.radians(float(phi_deg))
+    c, s = math.cos(phi), math.sin(phi)
+    return (x * c + z * s, -x * s + z * c)
+
+
+def _make_motion(motion_id: str, actor_id: str, action_name: str,
+                 action_phase: str, seq_idx: int, start_t: float, end_t: float,
+                 start_pose_id: str, end_pose_id: str, semantic: str,
+                 speed_mps: float = 0.4, peak_mps: float = 0.65,
+                 direction: dict | None = None, depends_on: list | None = None,
+                 curve_type: str = "ease_in_out") -> dict:
+    """Build a schema-valid motion_timeline entry."""
+    return {
+        "motion_id": motion_id,
+        "actor_id": actor_id,
+        "action_name": action_name,
+        "action_phase": action_phase,
+        "sequence_index": seq_idx,
+        "start_time_sec": _r4(start_t),
+        "end_time_sec": _r4(end_t),
+        "start_pose_id": start_pose_id,
+        "end_pose_id": end_pose_id,
+        "movement_direction": {
+            "vector": direction or {"x": 0.0, "y": 0.0, "z": 1.0},
+            "semantic": semantic,
+        },
+        "curve": {"type": curve_type},
+        "speed": {"profile": "bell_curve",
+                  "magnitude_mps": _r4(speed_mps),
+                  "peak_mps": _r4(peak_mps)},
+        "depends_on": list(depends_on or []),
+        "transition_condition": {"type": "pose_reached", "target_ref": end_pose_id},
+    }
+
+
+def _resting_joints(root_x: float, root_z: float, yaw_deg: float = 0.0,
+                    sh_y: float = 1.42, el_y: float = 1.12, hand_y: float = 0.86,
+                    sh_pitch: float = 5, el_pitch: float = 12,
+                    r_hand_pos: dict | None = None,
+                    knee_rot: float = 0.0) -> dict:
+    """Build standard symmetric standing/resting joints rotated by yaw_deg."""
+    def _pt(dx: float, y: float, dz: float) -> dict:
+        rx, rz = _rot_y_xz(dx, dz, yaw_deg)
+        return {"x": _r4(root_x + rx), "y": _r4(y), "z": _r4(root_z + rz)}
+
+    lf = _pt(-0.14, 0.0, 0.0)
+    rf = _pt(0.14, 0.0, 0.0)
+    return {
+        "right_shoulder": {"position": _pt(0.21, sh_y, 0.0),
+                           "rotation": _euler(sh_pitch, 0, 0),
+                           "state": "relaxed"},
+        "right_elbow": {"position": _pt(0.25, el_y, 0.03),
+                        "rotation": _euler(el_pitch, 0, 0),
+                        "state": "relaxed"},
+        "right_hand": {"position": r_hand_pos or _pt(0.28, hand_y, 0.04),
+                       "rotation": _euler(0, 0, 0),
+                       "state": "relaxed" if r_hand_pos is None else "extended"},
+        "left_shoulder": {"position": _pt(-0.21, sh_y, 0.0),
+                          "rotation": _euler(sh_pitch, 0, 0),
+                          "state": "relaxed"},
+        "left_elbow": {"position": _pt(-0.25, el_y, 0.03),
+                       "rotation": _euler(el_pitch, 0, 0),
+                       "state": "relaxed"},
+        "left_hand": {"position": _pt(-0.28, hand_y, 0.04),
+                      "rotation": _euler(0, 0, 0),
+                      "state": "relaxed"},
+        "left_knee": {"position": _pt(-0.14, 0.48, 0.04),
+                      "rotation": _euler(knee_rot, 0, 0),
+                      "state": "flexed" if knee_rot > 20 else "neutral"},
+        "right_knee": {"position": _pt(0.14, 0.48, 0.04),
+                       "rotation": _euler(knee_rot, 0, 0),
+                       "state": "flexed" if knee_rot > 20 else "neutral"},
+        "left_foot": _foot_joint(lf, True, yaw_deg),
+        "right_foot": _foot_joint(rf, True, yaw_deg),
+    }
+
+
+def _compute_stand_to_sit(params: dict, tag: str, character_id: str,
+                          environment_id: str, template: dict) -> dict:
+    """Stand to sit: STANDING -> APPROACH_CHAIR -> LOWERING -> SITTING."""
+    const = _constants(template)
+    if "chair_position" not in params:
+        raise TemplateError("stand_to_sit: thieu 'chair_position' (bat buoc)")
+    chair_pos = _require_vec3(params["chair_position"], "chair_position")
+    chair_id = params.get("chair_id", "PROP_CHAIR_01")
+    duration = _require_number(params.get("duration_sec", float(const.get("duration_sec", 1.2))), "duration_sec")
+    if duration <= 0:
+        raise TemplateError(f"stand_to_sit: duration_sec phai > 0, nhan {duration}")
+    cx, cz = chair_pos["x"], chair_pos["z"]
+    stand_z = cz + float(const.get("stand_forward_m", 0.35))
+    third = duration / 3.0
+    third_z = (cz - stand_z) / 3.0
+    seg_speed = abs(stand_z - cz) / duration
+    floor_id = f"{environment_id}_FLOOR"
+    lf = {"x": _r4(cx - 0.14), "y": 0.0, "z": _r4(stand_z)}
+    rf = {"x": _r4(cx + 0.14), "y": 0.0, "z": _r4(stand_z + 0.02)}
+    stages = [
+        (stand_z, 0.0, 1.42, 1.12, 0.86, 5.0, "standing", False, 0.0,
+         "Standing in front of chair before sitting."),
+        (stand_z + third_z, 14.0, 1.32, 1.02, 0.80, 45.0, "leaning_forward", False, -seg_speed,
+         "Stepping back slightly and bending knees toward chair."),
+        (stand_z + 2 * third_z, 18.0, 1.22, 0.92, 0.74, 75.0, "leaning_forward", True, -seg_speed,
+         "Lowering hips onto chair seat; contact established."),
+        (cz, 10.0, 1.15, 0.85, 0.70, 90.0, "sitting", True, 0.0,
+         "Seated upright on chair; weight settled."),
+    ]
+    suffixes = ("00_STANDING", "01_APPROACH", "02_LOWERING", "03_SITTING")
+    poses: list[dict] = []
+    for idx, (rz, tp, sy, ey, hy, krot, post, c_active, vz, summ) in enumerate(stages):
+        joints = _resting_joints(cx, rz, 0.0, sy, ey, hy, knee_rot=krot)
+        joints["left_foot"] = _foot_joint(lf, True, 0.0)
+        joints["right_foot"] = _foot_joint(rf, True, 0.0)
+        contacts = [
+            _foot_contact(f"CNT_{tag}_{idx:02d}_LFOOT", "left_foot", floor_id, lf, True),
+            _foot_contact(f"CNT_{tag}_{idx:02d}_RFOOT", "right_foot", floor_id, rf, True),
+            {"contact_id": f"CNT_{tag}_{idx:02d}_CHAIR", "body_part": "torso",
+             "target_object_id": chair_id, "target_surface": "chair_seat",
+             "contact_type": "lean", "contact_point": dict(chair_pos), "active": c_active},
+        ]
+        poses.append(_make_pose(
+            f"POSE_{tag}_{suffixes[idx]}", character_id, idx * third,
+            {"x": _r4(cx), "y": 0.0, "z": _r4(rz)}, 0.0,
+            {"x": 0.0, "y": 0.0, "z": _r4(vz)},
+            post, tp, 0, 0, 0, 0.5, 0.5, joints, contacts, None, "neutral", summ,
+        ))
+    motions = [
+        _make_motion(f"MOT_{tag}_01_APPROACH", character_id, "stand_to_sit", "preparation", 0,
+                     0.0, third, poses[0]["pose_id"], poses[1]["pose_id"],
+                     "prepare_to_sit", seg_speed, seg_speed * 1.4, {"x": 0.0, "y": 0.0, "z": -1.0}),
+        _make_motion(f"MOT_{tag}_02_LOWERING", character_id, "stand_to_sit", "weight_transfer", 1,
+                     third, 2 * third, poses[1]["pose_id"], poses[2]["pose_id"],
+                     "lower_onto_chair", seg_speed, seg_speed * 1.4, {"x": 0.0, "y": -0.5, "z": -0.866},
+                     [f"MOT_{tag}_01_APPROACH"]),
+        _make_motion(f"MOT_{tag}_03_SETTLE", character_id, "stand_to_sit", "recovery", 2,
+                     2 * third, duration, poses[2]["pose_id"], poses[3]["pose_id"],
+                     "settle_seated", seg_speed * 0.5, seg_speed, {"x": 0.0, "y": -0.5, "z": -0.866},
+                     [f"MOT_{tag}_02_LOWERING"], curve_type="ease_out"),
+    ]
+    physics = {
+        "physics_level": const.get("physics_level", "M2"),
+        "gravity": _gravity(float(const.get("max_torso_lean_deg", 25))),
+        "collisions": {"prevent_interpenetration": True, "body_self_collision": True,
+                       "pairs": [{"actor_a": f"{character_id}:torso", "actor_b": chair_id,
+                                  "mode": "contact_allowed", "min_clearance_m": 0.0,
+                                  "friction_coefficient": 0.65}]},
+        "contact_constraints": [
+            {"constraint_id": f"PHY_CNT_{tag}_CHAIR_SEAT", "body_part": "torso",
+             "target_object_id": chair_id, "start_time_sec": _r4(2 * third),
+             "end_time_sec": _r4(duration), "lock_type": "no_slip", "max_slip_m": 0.02},
+        ],
+        "momentum_conservation": _momentum(const),
+        "secondary_motion": _secondary_motion(),
+        "object_kinematics": [_static_kinematics(chair_id, chair_pos)],
+    }
+    props = [{"object_id": chair_id, "initial_state": "vacant", "final_state": "occupied",
+              "initial_angle_deg": 0, "final_angle_deg": 0, "position": dict(chair_pos)}]
+    return {"props": props, "pose_timeline": poses, "motion_timeline": motions,
+            "physics_constraints": physics, "duration_sec": _r4(duration)}
+
+
+def _compute_turn_and_look(params: dict, tag: str, character_id: str,
+                           environment_id: str, template: dict) -> dict:
+    """Turn body and head toward target_yaw_deg and gaze_target."""
+    const = _constants(template)
+    if "target_yaw_deg" not in params:
+        raise TemplateError("turn_and_look: thieu 'target_yaw_deg' (bat buoc)")
+    target_yaw = _require_number(params["target_yaw_deg"], "target_yaw_deg")
+    start_yaw = _require_number(params.get("start_yaw_deg", 0.0), "start_yaw_deg")
+    sx = _require_number(params.get("start_x", 0.0), "start_x")
+    sz = _require_number(params.get("start_z", 0.0), "start_z")
+    gaze_target = str(params.get("gaze_target", "PROP_TARGET_01") or "PROP_TARGET_01")
+    duration = _require_number(params.get("duration_sec", float(const.get("duration_sec", 0.9))), "duration_sec")
+    if duration <= 0:
+        raise TemplateError(f"turn_and_look: duration_sec phai > 0, nhan {duration}")
+    mid_yaw = _r4((start_yaw + target_yaw) * 0.5)
+    half = duration * 0.5
+    floor_id = f"{environment_id}_FLOOR"
+    gx, gz = _rot_y_xz(0.0, 1.5, target_yaw)
+    gaze_pos = {"x": _r4(sx + gx), "y": 1.4, "z": _r4(sz + gz)}
+    stages = [
+        (0.0, start_yaw, 0.0, "Standing at initial orientation."),
+        (half, mid_yaw, _r4((target_yaw - mid_yaw) * 0.4), "Turning torso and leading head toward gaze target."),
+        (duration, target_yaw, 0.0, f"Facing {target_yaw:.1f} deg toward {gaze_target}."),
+    ]
+    suffixes = ("00_START", "01_TURNING", "02_FACING")
+    poses: list[dict] = []
+    for idx, (ts, yw, hyw, summ) in enumerate(stages):
+        joints = _resting_joints(sx, sz, yw)
+        contacts = [
+            _foot_contact(f"CNT_{tag}_{idx:02d}_LFOOT", "left_foot", floor_id, joints["left_foot"]["position"], True),
+            _foot_contact(f"CNT_{tag}_{idx:02d}_RFOOT", "right_foot", floor_id, joints["right_foot"]["position"], True),
+        ]
+        poses.append(_make_pose(
+            f"POSE_{tag}_{suffixes[idx]}", character_id, ts,
+            {"x": _r4(sx), "y": 0.0, "z": _r4(sz)}, _r4(yw),
+            {"x": 0.0, "y": 0.0, "z": 0.0},
+            "standing", 0, 0, 0, hyw, 0.5, 0.5, joints, contacts, gaze_target, "attentive", summ,
+        ))
+    motions = [
+        _make_motion(f"MOT_{tag}_01_TURN", character_id, "turn_and_look", "preparation", 0,
+                     0.0, half, poses[0]["pose_id"], poses[1]["pose_id"],
+                     "rotate_torso_and_head", 0.1, 0.2),
+        _make_motion(f"MOT_{tag}_02_SETTLE", character_id, "turn_and_look", "recovery", 1,
+                     half, duration, poses[1]["pose_id"], poses[2]["pose_id"],
+                     "align_gaze_on_target", 0.05, 0.1, depends_on=[f"MOT_{tag}_01_TURN"],
+                     curve_type="ease_out"),
+    ]
+    anchor_id = "PROP_GAZE_ANCHOR_01"
+    physics = {
+        "physics_level": const.get("physics_level", "M2"),
+        "gravity": _gravity(float(const.get("max_torso_lean_deg", 18))),
+        "collisions": {"prevent_interpenetration": True, "body_self_collision": True, "pairs": []},
+        "contact_constraints": [
+            {"constraint_id": f"PHY_CNT_{tag}_FEET", "body_part": "left_foot",
+             "target_object_id": floor_id, "start_time_sec": 0.0,
+             "end_time_sec": _r4(duration), "lock_type": "no_slip", "max_slip_m": 0.02},
+        ],
+        "momentum_conservation": _momentum(const),
+        "secondary_motion": _secondary_motion(),
+        "object_kinematics": [_static_kinematics(anchor_id, gaze_pos)],
+    }
+    props = [{"object_id": anchor_id, "initial_state": "unchanged", "final_state": "unchanged",
+              "initial_angle_deg": 0, "final_angle_deg": 0, "position": gaze_pos}]
+    return {"props": props, "pose_timeline": poses, "motion_timeline": motions,
+            "physics_constraints": physics, "duration_sec": _r4(duration)}
+
+
+def _compute_open_door(params: dict, tag: str, character_id: str,
+                       environment_id: str, template: dict) -> dict:
+    """Open door: approach -> contact -> turn handle -> swing door open."""
+    const = _constants(template)
+    if "door_position" not in params:
+        raise TemplateError("open_door: thieu 'door_position' (bat buoc)")
+    door_pos = _require_vec3(params["door_position"], "door_position")
+    door_id = str(params.get("door_id", "PROP_DOOR_01"))
+    handle_id = str(params.get("handle_id", "PROP_DOOR_HANDLE_01"))
+    open_angle = _require_number(params.get("open_angle_deg", 85.0), "open_angle_deg")
+    duration = _require_number(params.get("duration_sec", float(const.get("duration_sec", 2.0))), "duration_sec")
+    if duration <= 0:
+        raise TemplateError(f"open_door: duration_sec phai > 0, nhan {duration}")
+    handle_rest = {
+        "x": _r4(door_pos["x"] + float(const.get("handle_offset_x", 0.8))),
+        "y": _r4(door_pos["y"] + float(const.get("handle_offset_y", 1.02))),
+        "z": _r4(door_pos["z"] + float(const.get("handle_offset_z", -0.04))),
+    }
+    off = const.get("root_to_handle_offset", {"x": 0.35, "y": 0.0, "z": 0.56})
+    root_x = _r4(handle_rest["x"] - float(off["x"]))
+    root_z = _r4(handle_rest["z"] - float(off["z"]))
+    floor_id = f"{environment_id}_FLOOR"
+
+    def _rotated_handle(angle_deg: float) -> dict:
+        ox = handle_rest["x"] - door_pos["x"]
+        oz = handle_rest["z"] - door_pos["z"]
+        rx, rz = _rot_y_xz(ox, oz, -angle_deg)
+        return {"x": _r4(door_pos["x"] + rx), "y": handle_rest["y"], "z": _r4(door_pos["z"] + rz)}
+
+    times = [0.0, _r4(0.25 * duration), _r4(0.45 * duration), _r4(0.65 * duration), _r4(duration)]
+    h_start = {"x": _r4(root_x + 0.28), "y": 0.86, "z": _r4(root_z + 0.04)}
+    h_appr = {"x": _r4(handle_rest["x"] - 0.02), "y": _r4(handle_rest["y"]), "z": _r4(handle_rest["z"] - 0.08)}
+    h_contact = _rotated_handle(open_angle * (times[2] / duration))
+    h_unlatch = _rotated_handle(open_angle * (times[3] / duration))
+    h_open = _rotated_handle(open_angle)
+    stages = [
+        (times[0], h_start, False, 5, 12, "Facing closed door; hand at rest."),
+        (times[1], h_appr, False, 35, 25, "Reaching toward door handle."),
+        (times[2], h_contact, True, 44, 22, "Hand contacts door handle."),
+        (times[3], h_unlatch, True, 42, 26, "Rotating handle downward to unlatch."),
+        (times[4], h_open, True, 48, 18, f"Swinging door open to {open_angle:.1f} deg."),
+    ]
+    suffixes = ("00_START", "01_APPROACH", "02_CONTACT", "03_UNLATCH", "04_OPEN")
+    poses: list[dict] = []
+    for idx, (ts, hpos, active, sp, ep, summ) in enumerate(stages):
+        joints = _resting_joints(root_x, root_z, 0.0, sh_pitch=sp, el_pitch=ep, r_hand_pos=hpos)
+        contacts = [
+            _foot_contact(f"CNT_{tag}_{idx:02d}_LFOOT", "left_foot", floor_id, joints["left_foot"]["position"], True),
+            _foot_contact(f"CNT_{tag}_{idx:02d}_RFOOT", "right_foot", floor_id, joints["right_foot"]["position"], True),
+            {"contact_id": f"CNT_{tag}_{idx:02d}_HANDLE", "body_part": "right_hand",
+             "target_object_id": handle_id, "target_surface": "handle_grip",
+             "contact_type": "grip", "contact_point": dict(hpos), "active": active},
+        ]
+        poses.append(_make_pose(
+            f"POSE_{tag}_{suffixes[idx]}", character_id, ts,
+            {"x": root_x, "y": 0.0, "z": root_z}, 0.0, {"x": 0.0, "y": 0.0, "z": 0.0},
+            "standing", 3, 4, 0, 0, 0.5, 0.5, joints, contacts, handle_id, "focused", summ,
+        ))
+    motions = [
+        _make_motion(f"MOT_{tag}_01_REACH", character_id, "open_door", "hand_approach", 0,
+                     times[0], times[1], poses[0]["pose_id"], poses[1]["pose_id"],
+                     "reach_door_handle", 0.7, 1.1),
+        _make_motion(f"MOT_{tag}_02_GRIP", character_id, "open_door", "hand_contact", 1,
+                     times[1], times[2], poses[1]["pose_id"], poses[2]["pose_id"],
+                     "grip_door_handle", 0.3, 0.5, depends_on=[f"MOT_{tag}_01_REACH"], curve_type="ease_out"),
+        _make_motion(f"MOT_{tag}_03_UNLATCH", character_id, "open_door", "handle_rotation", 2,
+                     times[2], times[3], poses[2]["pose_id"], poses[3]["pose_id"],
+                     "depress_handle_unlatch", 0.25, 0.4, {"x": 0.0, "y": -1.0, "z": 0.0},
+                     [f"MOT_{tag}_02_GRIP"]),
+        _make_motion(f"MOT_{tag}_04_SWING", character_id, "open_door", "door_movement", 3,
+                     times[3], times[4], poses[3]["pose_id"], poses[4]["pose_id"],
+                     "swing_door_open", 0.65, 1.0, depends_on=[f"MOT_{tag}_03_UNLATCH"],
+                     curve_type="ease_out"),
+    ]
+    props = [
+        {"object_id": handle_id, "initial_state": "neutral_horizontal",
+         "final_state": "released", "initial_angle_deg": 0, "final_angle_deg": 0,
+         "position": dict(handle_rest)},
+        {"object_id": door_id, "initial_state": "closed_latched",
+         "final_state": "open", "initial_angle_deg": 0, "final_angle_deg": _r4(open_angle),
+         "position": dict(door_pos)},
+    ]
+    physics = {
+        "physics_level": const.get("physics_level", "M3"),
+        "gravity": _gravity(float(const.get("max_torso_lean_deg", 18))),
+        "collisions": {
+            "prevent_interpenetration": True, "body_self_collision": True,
+            "pairs": [
+                {"actor_a": f"{character_id}:right_hand", "actor_b": handle_id,
+                 "mode": "contact_allowed", "min_clearance_m": 0.0, "friction_coefficient": 0.75},
+                {"actor_a": door_id, "actor_b": "ENV_DOOR_FRAME_01",
+                 "mode": "hinge_constrained", "min_clearance_m": 0.002},
+            ],
+        },
+        "contact_constraints": [
+            {"constraint_id": f"PHY_CNT_{tag}_HANDLE", "body_part": "right_hand",
+             "target_object_id": handle_id, "start_time_sec": times[2],
+             "end_time_sec": times[4], "lock_type": "hinge_follow", "max_slip_m": 0.005},
+        ],
+        "momentum_conservation": _momentum(const),
+        "secondary_motion": _secondary_motion(),
+        "object_kinematics": [
+            {"object_id": handle_id, "joint_type": "revolute",
+             "axis": {"x": 0.0, "y": 0.0, "z": 1.0}, "pivot_point": dict(handle_rest),
+             "min_limit": -45, "max_limit": 0, "mass_kg": 0.4, "latch_release_angle_deg": -35},
+            {"object_id": door_id, "joint_type": "revolute",
+             "axis": {"x": 0.0, "y": 1.0, "z": 0.0}, "pivot_point": dict(door_pos),
+             "min_limit": 0, "max_limit": 105, "mass_kg": 22.0},
+        ],
+    }
+    return {"props": props, "pose_timeline": poses, "motion_timeline": motions,
+            "physics_constraints": physics, "duration_sec": _r4(duration)}
+
+
+def _compute_carry_and_place(params: dict, tag: str, character_id: str,
+                             environment_id: str, template: dict) -> dict:
+    """Carry held object down to place_position and release contact cleanly."""
+    const = _constants(template)
+    if "target_object_id" not in params or "place_position" not in params:
+        raise TemplateError("carry_and_place: thieu 'target_object_id' hoac 'place_position'")
+    target_id = str(params["target_object_id"])
+    place_pos = _require_vec3(params["place_position"], "place_position")
+    hand = str(params.get("hand", "right_hand"))
+    duration = _require_number(params.get("duration_sec", float(const.get("duration_sec", 1.4))), "duration_sec")
+    if duration <= 0:
+        raise TemplateError(f"carry_and_place: duration_sec phai > 0, nhan {duration}")
+    off = const.get("root_to_target_offset", {"x": 0.35, "y": 0.0, "z": 0.56})
+    root_x = _r4(place_pos["x"] - float(off["x"]))
+    root_z = _r4(place_pos["z"] - float(off["z"]))
+    floor_id = f"{environment_id}_FLOOR"
+    times = [0.0, _r4(0.45 * duration), _r4(0.75 * duration), _r4(duration)]
+    p_above = {"x": place_pos["x"], "y": _r4(place_pos["y"] + 0.16), "z": place_pos["z"]}
+    p_near = {"x": place_pos["x"], "y": _r4(place_pos["y"] + 0.04), "z": place_pos["z"]}
+    p_rest = {"x": _r4(root_x + 0.28), "y": 0.86, "z": _r4(root_z + 0.04)}
+    stages = [
+        (times[0], p_above, False, 40, 24, "Holding object above placement surface."),
+        (times[1], p_near, True, 36, 26, "Lowering object toward placement surface."),
+        (times[2], dict(place_pos), True, 34, 24, "Object rests securely on surface."),
+        (times[3], p_rest, False, 5, 12, "Hand retracts cleanly; contact released."),
+    ]
+    suffixes = ("00_START", "01_LOWERING", "02_PLACED", "03_RELEASE")
+    poses: list[dict] = []
+    for idx, (ts, hpos, active, sp, ep, summ) in enumerate(stages):
+        joints = _resting_joints(root_x, root_z, 0.0, sh_pitch=sp, el_pitch=ep, r_hand_pos=hpos)
+        contacts = [
+            _foot_contact(f"CNT_{tag}_{idx:02d}_LFOOT", "left_foot", floor_id, joints["left_foot"]["position"], True),
+            _foot_contact(f"CNT_{tag}_{idx:02d}_RFOOT", "right_foot", floor_id, joints["right_foot"]["position"], True),
+            {"contact_id": f"CNT_{tag}_{idx:02d}_PLACE", "body_part": hand,
+             "target_object_id": target_id, "target_surface": "surface_top",
+             "contact_type": "grip", "contact_point": dict(hpos), "active": active},
+        ]
+        poses.append(_make_pose(
+            f"POSE_{tag}_{suffixes[idx]}", character_id, ts,
+            {"x": root_x, "y": 0.0, "z": root_z}, 0.0, {"x": 0.0, "y": 0.0, "z": 0.0},
+            "standing", 4, 4, 0, 0, 0.5, 0.5, joints, contacts, target_id, "focused", summ,
+        ))
+    motions = [
+        _make_motion(f"MOT_{tag}_01_LOWER", character_id, "carry_and_place", "hand_approach", 0,
+                     times[0], times[1], poses[0]["pose_id"], poses[1]["pose_id"],
+                     "lower_held_object", 0.35, 0.55, {"x": 0.0, "y": -1.0, "z": 0.0}),
+        _make_motion(f"MOT_{tag}_02_SETTLE", character_id, "carry_and_place", "hand_contact", 1,
+                     times[1], times[2], poses[1]["pose_id"], poses[2]["pose_id"],
+                     "place_object_on_surface", 0.15, 0.25, {"x": 0.0, "y": -1.0, "z": 0.0},
+                     [f"MOT_{tag}_01_LOWER"], curve_type="ease_out"),
+        _make_motion(f"MOT_{tag}_03_RELEASE", character_id, "carry_and_place", "release", 2,
+                     times[2], times[3], poses[2]["pose_id"], poses[3]["pose_id"],
+                     "release_grip_and_retract", 0.45, 0.75, {"x": 0.0, "y": 0.0, "z": -1.0},
+                     [f"MOT_{tag}_02_SETTLE"], curve_type="ease_out"),
+    ]
+    props = [{"object_id": target_id, "initial_state": "held_in_hand", "final_state": "placed",
+              "initial_angle_deg": 0, "final_angle_deg": 0, "position": dict(place_pos)}]
+    physics = {
+        "physics_level": const.get("physics_level", "M3"),
+        "gravity": _gravity(float(const.get("max_torso_lean_deg", 18))),
+        "collisions": {"prevent_interpenetration": True, "body_self_collision": True,
+                       "pairs": [{"actor_a": f"{character_id}:{hand}", "actor_b": target_id,
+                                  "mode": "contact_allowed", "min_clearance_m": 0.0,
+                                  "friction_coefficient": 0.75}]},
+        "contact_constraints": [
+            {"constraint_id": f"PHY_CNT_{tag}_PLACE", "body_part": hand,
+             "target_object_id": target_id, "start_time_sec": times[1],
+             "end_time_sec": times[2], "lock_type": "magnetic_grip", "max_slip_m": 0.005},
+        ],
+        "momentum_conservation": _momentum(const),
+        "secondary_motion": _secondary_motion(),
+        "object_kinematics": [_static_kinematics(target_id, place_pos)],
+    }
+    return {"props": props, "pose_timeline": poses, "motion_timeline": motions,
+            "physics_constraints": physics, "duration_sec": _r4(duration)}
+
+
+def _compute_dialogue_exchange(params: dict, tag: str, character_id: str,
+                               environment_id: str, template: dict) -> dict:
+    """Dialogue posture (standing/sitting) with subtle conversational hand gestures."""
+    const = _constants(template)
+    posture = str(params.get("posture", "standing")).lower()
+    if posture not in ("standing", "sitting"):
+        posture = "standing"
+    gaze_target = str(params.get("gaze_target", "CHAR_LISTENER_01") or "CHAR_LISTENER_01")
+    sx = _require_number(params.get("start_x", 0.0), "start_x")
+    sz = _require_number(params.get("start_z", 0.0), "start_z")
+    yaw_deg = _require_number(params.get("yaw_deg", 0.0), "yaw_deg")
+    duration = _require_number(params.get("duration_sec", float(const.get("duration_sec", 2.4))), "duration_sec")
+    if duration <= 0:
+        raise TemplateError(f"dialogue_exchange: duration_sec phai > 0, nhan {duration}")
+    third = duration / 3.0
+    floor_id = f"{environment_id}_FLOOR"
+    gx, gz = _rot_y_xz(0.0, 1.2, yaw_deg)
+    anchor_id = "PROP_DIALOGUE_ANCHOR_01"
+    anchor_pos = {"x": _r4(sx + gx), "y": 0.0, "z": _r4(sz + gz)}
+    stages = [
+        (0.0, 5, 12, "Listening attentively; hands relaxed."),
+        (_r4(third), 22, 48, "Raising right hand in open conversational gesture."),
+        (_r4(2 * third), 28, 55, "Emphasizing key point while speaking."),
+        (_r4(duration), 8, 16, "Completing utterance; hands settling."),
+    ]
+    suffixes = ("00_READY", "01_GESTURE", "02_EMPHASIS", "03_SETTLE")
+    poses: list[dict] = []
+    for idx, (ts, sp, ep, summ) in enumerate(stages):
+        joints = _resting_joints(sx, sz, yaw_deg, sh_pitch=sp, el_pitch=ep,
+                                 sh_y=1.15 if posture == "sitting" else 1.42,
+                                 el_y=0.90 if posture == "sitting" else 1.12,
+                                 hand_y=0.78 if posture == "sitting" else 0.92)
+        contacts = [
+            _foot_contact(f"CNT_{tag}_{idx:02d}_LFOOT", "left_foot", floor_id, joints["left_foot"]["position"], True),
+            _foot_contact(f"CNT_{tag}_{idx:02d}_RFOOT", "right_foot", floor_id, joints["right_foot"]["position"], True),
+        ]
+        poses.append(_make_pose(
+            f"POSE_{tag}_{suffixes[idx]}", character_id, ts,
+            {"x": _r4(sx), "y": 0.0, "z": _r4(sz)}, _r4(yaw_deg),
+            {"x": 0.0, "y": 0.0, "z": 0.0},
+            posture, 2 if posture == "standing" else 8, 0, 0, 0, 0.5, 0.5,
+            joints, contacts, gaze_target, "conversational", summ,
+        ))
+    motions = [
+        _make_motion(f"MOT_{tag}_01_GESTURE", character_id, "dialogue_exchange", "preparation", 0,
+                     0.0, third, poses[0]["pose_id"], poses[1]["pose_id"],
+                     "begin_speaking_gesture", 0.25, 0.4, {"x": 0.0, "y": 1.0, "z": 0.0}),
+        _make_motion(f"MOT_{tag}_02_EMPHASIS", character_id, "dialogue_exchange", "custom", 1,
+                     third, 2 * third, poses[1]["pose_id"], poses[2]["pose_id"],
+                     "conversational_emphasis", 0.2, 0.35, {"x": 0.0, "y": 0.0, "z": 1.0},
+                     [f"MOT_{tag}_01_GESTURE"]),
+        _make_motion(f"MOT_{tag}_03_SETTLE", character_id, "dialogue_exchange", "recovery", 2,
+                     2 * third, duration, poses[2]["pose_id"], poses[3]["pose_id"],
+                     "settle_hands_after_speaking", 0.2, 0.35, {"x": 0.0, "y": -1.0, "z": 0.0},
+                     [f"MOT_{tag}_02_EMPHASIS"], curve_type="ease_out"),
+    ]
+    props = [{"object_id": anchor_id, "initial_state": "unchanged", "final_state": "unchanged",
+              "initial_angle_deg": 0, "final_angle_deg": 0, "position": anchor_pos}]
+    physics = {
+        "physics_level": const.get("physics_level", "M2"),
+        "gravity": _gravity(float(const.get("max_torso_lean_deg", 18))),
+        "collisions": {"prevent_interpenetration": True, "body_self_collision": True, "pairs": []},
+        "contact_constraints": [
+            {"constraint_id": f"PHY_CNT_{tag}_FEET", "body_part": "left_foot",
+             "target_object_id": floor_id, "start_time_sec": 0.0,
+             "end_time_sec": _r4(duration), "lock_type": "no_slip", "max_slip_m": 0.02},
+        ],
+        "momentum_conservation": _momentum(const),
+        "secondary_motion": _secondary_motion(),
+        "object_kinematics": [_static_kinematics(anchor_id, anchor_pos)],
+    }
+    return {"props": props, "pose_timeline": poses, "motion_timeline": motions,
+            "physics_constraints": physics, "duration_sec": _r4(duration)}
+
+
 _COMPUTE = {
     "walk_segment": _compute_walk,
     "sit_to_stand": _compute_sit,
     "reach_and_grasp": _compute_reach,
+    "stand_to_sit": _compute_stand_to_sit,
+    "turn_and_look": _compute_turn_and_look,
+    "open_door": _compute_open_door,
+    "carry_and_place": _compute_carry_and_place,
+    "dialogue_exchange": _compute_dialogue_exchange,
 }
 
 
@@ -1511,3 +2028,103 @@ def build_reach_and_grasp(*, shot_id: str,
         "reach_and_grasp", params, shot_id, scene_id=scene_id, fps=fps,
         character_id=character_id, asset_version=asset_version,
         environment_id=environment_id, template_dir=template_dir)
+
+
+def build_stand_to_sit(*, shot_id: str, chair_position: dict,
+                       chair_id: str = "PROP_CHAIR_01",
+                       duration_sec: float = 1.2,
+                       scene_id: str | None = None, fps: int = 24,
+                       character_id: str = "CHAR_PROTAGONIST_01",
+                       asset_version: str = "v1.0.0",
+                       environment_id: str = "ENV_OFFICE_HALLWAY_01",
+                       template_dir=None) -> dict:
+    """Blueprint ngoi xuong ghe (stand_to_sit)."""
+    return build_blueprint(
+        "stand_to_sit",
+        {"chair_position": chair_position, "chair_id": chair_id, "duration_sec": duration_sec},
+        shot_id, scene_id=scene_id, fps=fps, character_id=character_id,
+        asset_version=asset_version, environment_id=environment_id,
+        template_dir=template_dir)
+
+
+def build_turn_and_look(*, shot_id: str, target_yaw_deg: float,
+                        gaze_target: str = "PROP_TARGET_01",
+                        start_x: float = 0.0, start_z: float = 0.0,
+                        start_yaw_deg: float = 0.0,
+                        duration_sec: float = 0.9,
+                        scene_id: str | None = None, fps: int = 24,
+                        character_id: str = "CHAR_PROTAGONIST_01",
+                        asset_version: str = "v1.0.0",
+                        environment_id: str = "ENV_OFFICE_HALLWAY_01",
+                        template_dir=None) -> dict:
+    """Blueprint xoay than va nhin ve muc tieu (turn_and_look)."""
+    return build_blueprint(
+        "turn_and_look",
+        {"target_yaw_deg": target_yaw_deg, "gaze_target": gaze_target,
+         "start_x": start_x, "start_z": start_z, "start_yaw_deg": start_yaw_deg,
+         "duration_sec": duration_sec},
+        shot_id, scene_id=scene_id, fps=fps, character_id=character_id,
+        asset_version=asset_version, environment_id=environment_id,
+        template_dir=template_dir)
+
+
+def build_open_door(*, shot_id: str, door_position: dict,
+                    door_id: str = "PROP_DOOR_01",
+                    handle_id: str = "PROP_DOOR_HANDLE_01",
+                    open_angle_deg: float = 85.0,
+                    duration_sec: float = 2.0,
+                    scene_id: str | None = None, fps: int = 24,
+                    character_id: str = "CHAR_PROTAGONIST_01",
+                    asset_version: str = "v1.0.0",
+                    environment_id: str = "ENV_OFFICE_HALLWAY_01",
+                    template_dir=None) -> dict:
+    """Blueprint mo cua (open_door)."""
+    return build_blueprint(
+        "open_door",
+        {"door_position": door_position, "door_id": door_id,
+         "handle_id": handle_id, "open_angle_deg": open_angle_deg,
+         "duration_sec": duration_sec},
+        shot_id, scene_id=scene_id, fps=fps, character_id=character_id,
+        asset_version=asset_version, environment_id=environment_id,
+        template_dir=template_dir)
+
+
+def build_carry_and_place(*, shot_id: str, target_object_id: str,
+                          place_position: dict,
+                          hand: str = "right_hand",
+                          duration_sec: float = 1.4,
+                          scene_id: str | None = None, fps: int = 24,
+                          character_id: str = "CHAR_PROTAGONIST_01",
+                          asset_version: str = "v1.0.0",
+                          environment_id: str = "ENV_OFFICE_HALLWAY_01",
+                          template_dir=None) -> dict:
+    """Blueprint dat vat xuong be mat dich (carry_and_place)."""
+    return build_blueprint(
+        "carry_and_place",
+        {"target_object_id": target_object_id, "place_position": place_position,
+         "hand": hand, "duration_sec": duration_sec},
+        shot_id, scene_id=scene_id, fps=fps, character_id=character_id,
+        asset_version=asset_version, environment_id=environment_id,
+        template_dir=template_dir)
+
+
+def build_dialogue_exchange(*, shot_id: str, posture: str = "standing",
+                            gaze_target: str = "CHAR_LISTENER_01",
+                            dialogue_text: str = "",
+                            start_x: float = 0.0, start_z: float = 0.0,
+                            yaw_deg: float = 0.0,
+                            duration_sec: float = 2.4,
+                            scene_id: str | None = None, fps: int = 24,
+                            character_id: str = "CHAR_PROTAGONIST_01",
+                            asset_version: str = "v1.0.0",
+                            environment_id: str = "ENV_OFFICE_HALLWAY_01",
+                            template_dir=None) -> dict:
+    """Blueprint giao tiep co cu chi tay va huong nhin (dialogue_exchange)."""
+    return build_blueprint(
+        "dialogue_exchange",
+        {"posture": posture, "gaze_target": gaze_target,
+         "dialogue_text": dialogue_text, "start_x": start_x, "start_z": start_z,
+         "yaw_deg": yaw_deg, "duration_sec": duration_sec},
+        shot_id, scene_id=scene_id, fps=fps, character_id=character_id,
+        asset_version=asset_version, environment_id=environment_id,
+        template_dir=template_dir)

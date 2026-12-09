@@ -26,6 +26,11 @@ Nguồn đặc tả đầy đủ: `SKILL.md` (ai-video-production v1.0.0).
   ```
 - Launcher (`scripts/launch_studio.py`) tự động tìm Python trong `.venv`, chọn file đầu vào mặc định theo thứ tự ưu tiên (`pipeline/examples/office-day-short.project.json` → `composer/output/SCENE_002/sequence-state.json` → `pipeline/output/sequence-state.json`), tự dò cổng trống (`8080..8099`), chờ server trả HTTP 200 rồi tự mở trình duyệt.
 
+## v4.4.0 — Expanded Motion Library (8 Templates) & LLM-Powered Natural Script Compiler (2026-12-09)
+
+- **8 Motion Templates chuẩn hóa (`motion-library/`):** Bổ sung `stand_to_sit`, `turn_and_look`, `open_door`, `carry_and_place`, `dialogue_exchange` đạt `0 error, 0 warning` trên `physics_auditor` và nối chuỗi `strict_match=true` trong `scene_composer.py`.
+- **LLM Natural Script Compiler (`prompt-library/`):** `natural_parser.py` & `script_generator.py` dùng `OPENAI_API_KEY` (tự fallback rule-based khi offline/lỗi, hỗ trợ `--no-llm` trên `cli.py generate`) để biên dịch mọi mô tả kịch bản tự do sang 8 template + tự gắn `tts` cues khi có lời thoại.
+
 ## v4.3.0 — Web Studio Pro UI/UX Overhaul & In-App Scene Creator (2026-12-09)
 
 - **Tạo cảnh mới 100% trên Web (`+ Tạo cảnh mới`):** Nhập prompt tự nhiên + chọn nhanh 1 trong 4 Theme (`Cinematic`, `Commercial`, `Dynamic Action`, `Indoor Lifestyle`) để sinh `scene-script.json` → `compose_scene()` → `synthesize_sequence_audio()` và mở ngay trong Web Studio qua `POST /api/scene/create`; chuyển nhanh giữa các cảnh đã tạo qua `GET /api/scenes` & `POST /api/scene/load`.

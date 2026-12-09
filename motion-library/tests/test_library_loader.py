@@ -76,10 +76,20 @@ def _assert_clean(testcase, blueprint):
 
 
 class ListLoadTests(unittest.TestCase):
-    def test_list_templates_returns_three_names(self):
+    def test_list_templates_returns_eight_names(self):
         self.assertEqual(
             sorted(loader.list_templates()),
-            ["reach_and_grasp", "sit_to_stand", "walk_segment"])
+            [
+                "carry_and_place",
+                "dialogue_exchange",
+                "open_door",
+                "reach_and_grasp",
+                "sit_to_stand",
+                "stand_to_sit",
+                "turn_and_look",
+                "walk_segment",
+            ],
+        )
 
     def test_list_templates_empty_dir_returns_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -611,6 +621,63 @@ class StaticKinematicsTests(unittest.TestCase):
         self.assertEqual(handle["latch_release_angle_deg"], -35)
         self.assertEqual(by_id["PROP_DOOR_01"]["mass_kg"], 22.0)
         self._assert_audit_zero_warnings(bp)
+
+
+class ExpandedTemplatesTests(unittest.TestCase):
+    def _assert_valid_and_zero_warnings(self, bp):
+        errors = validate_mod.validate_instance(bp, SCHEMA_DIR)
+        self.assertEqual(errors, [], f"Schema validation failed: {errors}")
+        res = auditor_mod.audit_blueprint(bp)
+        self.assertTrue(res["passed"], f"Auditor failed: {res}")
+        self.assertEqual(res["errors"], 0, f"Auditor errors: {res['violations']}")
+        self.assertEqual(res["warnings"], 0, f"Auditor warnings: {res['violations']}")
+
+    def test_stand_to_sit_validates_and_audits_clean(self):
+        bp = loader.build_stand_to_sit(
+            shot_id="SCENE_010_SHOT_001",
+            chair_position={"x": 0.0, "y": 0.45, "z": 1.2},
+            chair_id="PROP_CHAIR_01",
+        )
+        self._assert_valid_and_zero_warnings(bp)
+        self.assertTrue(bp["pose_timeline"][-1]["contacts"][-1]["active"])
+
+    def test_turn_and_look_validates_and_audits_clean(self):
+        bp = loader.build_turn_and_look(
+            shot_id="SCENE_010_SHOT_002",
+            target_yaw_deg=90.0,
+            gaze_target="PROP_DOOR_01",
+        )
+        self._assert_valid_and_zero_warnings(bp)
+        self.assertEqual(bp["pose_timeline"][-1]["root"]["orientation"]["yaw"], 90.0)
+
+    def test_open_door_validates_and_audits_clean(self):
+        bp = loader.build_open_door(
+            shot_id="SCENE_010_SHOT_003",
+            door_position={"x": -0.45, "y": 0.0, "z": 1.6},
+            open_angle_deg=85.0,
+        )
+        self._assert_valid_and_zero_warnings(bp)
+        props = {p["object_id"]: p for p in bp["metadata"]["environment_state"]["props"]}
+        self.assertEqual(props["PROP_DOOR_01"]["final_angle_deg"], 85.0)
+
+    def test_carry_and_place_validates_and_audits_clean(self):
+        bp = loader.build_carry_and_place(
+            shot_id="SCENE_010_SHOT_004",
+            target_object_id="PROP_COFFEE_CUP_01",
+            place_position={"x": 0.35, "y": 0.98, "z": 2.0},
+        )
+        self._assert_valid_and_zero_warnings(bp)
+        end_contacts = [c for c in bp["pose_timeline"][-1]["contacts"] if c["target_object_id"] == "PROP_COFFEE_CUP_01"]
+        self.assertTrue(end_contacts and not end_contacts[0]["active"])
+
+    def test_dialogue_exchange_validates_and_audits_clean(self):
+        bp = loader.build_dialogue_exchange(
+            shot_id="SCENE_010_SHOT_005",
+            posture="standing",
+            gaze_target="CHAR_LISTENER_01",
+            dialogue_text="Xin chao, moi ban vao phong hop.",
+        )
+        self._assert_valid_and_zero_warnings(bp)
 
 
 if __name__ == "__main__":

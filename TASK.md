@@ -1,3 +1,9 @@
+# TASK.md — Branch `feat/motion-library-and-llm-parser`
+
+Task hiện tại (v4.4.0): Triển khai Expanded Motion Library (8 Templates) & LLM-Powered Natural Script Compiler: mở rộng `motion-library/templates/` & `library_loader.py` thêm 5 template (`stand_to_sit`, `turn_and_look`, `open_door`, `carry_and_place`, `dialogue_exchange`) đạt `0 error, 0 warning` trên `physics_auditor` và nối chuỗi `strict_match=true` trong `composer/scene_composer.py`; nâng cấp `prompt-library/natural_parser.py` & `script_generator.py` hỗ trợ LLM thật (`OPENAI_API_KEY` / `LLM_API_KEY` qua `resolve_api_key`, fallback rule-based + trích xuất lời thoại `tts` cues); thêm `--no-llm` vào `cli.py generate`, trả `parser_mode` + `templates_used` ở `POST /api/scene/create` và hiển thị trên toast Web Studio; viết TDD tests đầy đủ.
+
+---
+
 # TASK.md — Branch `feat/studio-pro-ui-overhaul`
 
 Task hiện tại (v4.3.0): Triển khai Web Studio Pro UI/UX Overhaul & In-App Scene Creator: bổ sung `POST /api/scene/create`, `GET /api/scenes`, `POST /api/scene/load` (kiểm tra an toàn path trong workspace) vào `studio/server.py`; đại tu toàn diện `studio/static/index.html` theo chuẩn Pro NLE Dark Theme (Header 52px, bố cục 2 vùng Stage 65% + Tabbed Sidebar 35%, Modal `+ Tạo cảnh mới` 4 theme, 2D Canvas CAD grid + FOV cone, `2D Blueprint`/`AI Video`/`Split Compare`, Chat Action Card, Interactive Timeline Pro với Playhead xuyên track + Zoom `1x`–`4x` + kéo-thả đổi thời lượng Motion Phase, phím tắt NLE, Toast Notification); viết TDD tests trong `studio/tests/test_server.py`.
