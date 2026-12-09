@@ -964,6 +964,51 @@ class TestStudioServerSettings(unittest.TestCase):
                     server.shutdown()
                     server.server_close()
 
+    def test_settings_modal_dom_ids_and_groups_schema(self):
+        import re
+        cfg_mgr = _load("config_manager", REPO / "studio" / "config_manager.py")
+        html = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+
+        # 1. Every static ID referenced by $("...") or getElementById("...") must exist in HTML
+        # (including dynamic cfg-<KEY> inputs created by renderSettingsModal)
+        settings_payload = cfg_mgr.load_settings(env_path=REPO / ".nonexistent.env")
+        ids_in_dom = set(re.findall(r"""\bid=["']([^"']+)["']""", html))
+        for g in settings_payload["groups"]:
+            for f in g["fields"]:
+                ids_in_dom.add(f"cfg-{f['key']}")
+        refs = set(re.findall(r"""\$\(\s*["']([^"']+)["']\s*\)""", html))
+        refs |= set(re.findall(r"""getElementById\(\s*["']([^"']+)["']\s*\)""", html))
+        missing_ids = sorted(refs - ids_in_dom)
+        self.assertEqual(missing_ids, [], f"Missing DOM IDs referenced in JS: {missing_ids}")
+
+        # 2. Settings JS must consume data.groups & unified_ready (matching config_manager.load_settings)
+        group_ids = [g["id"] for g in settings_payload["groups"]]
+        self.assertIn("unified_openai", group_ids)
+        self.assertIn("ai_brain", group_ids)
+        self.assertIn("cloud_video", group_ids)
+        self.assertIn("audio_lipsync", group_ids)
+        self.assertIn("local_render", group_ids)
+
+        self.assertIn("data.groups", html)
+        self.assertIn("unified_ready", html)
+        self.assertNotIn("data.fields", html)
+        self.assertNotIn("unified_openai_ready", html)
+
+        # 3. Required Settings Modal controls across all 3 tabs
+        for required_token in (
+            "unified-openai-card",
+            "btn-test-openai",
+            "advanced-keys-details",
+            "btn-test-comfyui",
+            "cfg-input-wrap",
+            "masked_value",
+            "local_render",
+            "COMFYUI_URL",
+            "DEFAULT_RENDER_ENGINE",
+        ):
+            self.assertIn(required_token, html, f"Missing expected Settings UI token: {required_token}")
+        self.assertNotIn("advDetails.open = true", html)
+
 
 class TestStudioServerSceneCreationAndProUI(unittest.TestCase):
     composer = _load("composer_for_scene_ui_tests", COMPOSER_PATH)

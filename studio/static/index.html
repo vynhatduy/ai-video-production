@@ -189,10 +189,11 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 .theme-card span{color:var(--mut);font-size:11px}
 
 /* Settings rows */
-.cfg-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:7px}
-.cfg-row label{display:block;font-size:12px;font-weight:600;margin-bottom:3px}
-.cfg-row input[type="text"],.cfg-row input[type="password"]{width:100%}
-.quick-card{padding:10px 12px;border-radius:8px;border:1px solid rgba(46,160,67,.45);background:rgba(46,160,67,.1);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cfg-row{display:grid;grid-template-columns:190px 1fr auto;gap:8px;align-items:center;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;margin-bottom:6px}
+.cfg-row label{display:block;font-size:12px;font-weight:600;color:var(--txt)}
+.cfg-input-wrap{display:flex;align-items:center;gap:6px;min-width:0}
+.cfg-input-wrap input[type="text"],.cfg-input-wrap input[type="password"],.cfg-input-wrap input[type="number"],.cfg-input-wrap select{width:100%;min-width:0;flex:1}
+.quick-card{padding:12px;border-radius:8px;border:1px solid #2e4c3b;background:#101f18;margin-bottom:10px}
 
 /* Toast Notification */
 .toast{position:fixed;right:18px;bottom:18px;z-index:80;min-width:240px;max-width:420px;padding:10px 14px;border-radius:8px;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--panel2);color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s,transform .2s}
@@ -1437,82 +1438,238 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 
   // ---- Settings Modal (with unified-openai-card & advanced-keys-details)
   function syncDefaultsToRenderBar(settings) {
-    if (!settings) return;
+    if (!settings || !Array.isArray(settings.groups)) return;
     var badge = $("settings-keys-count");
     if (badge) {
-      if (settings.unified_openai_ready) {
+      if (settings.unified_ready) {
         badge.textContent = "OpenAI Ready";
         badge.className = "badge PASS";
       } else {
         var cnt = Number(settings.configured_keys_count || 0);
-        badge.textContent = cnt + " keys";
+        var tot = Number(settings.total_keys_count || 0);
+        badge.textContent = tot > 0 ? (cnt + "/" + tot + " keys") : (cnt + " keys");
         badge.className = "badge " + (cnt > 0 ? "PASS" : "NA");
       }
     }
-    var defs = settings.defaults || {};
-    if (renderEngineSelect && defs.DEFAULT_RENDER_ENGINE) {
-      var mapped = defs.DEFAULT_RENDER_ENGINE === "openai_sora" ? "cloud_openai" : defs.DEFAULT_RENDER_ENGINE;
+    var flat = {};
+    settings.groups.forEach(function (g) {
+      (g.fields || []).forEach(function (f) { flat[f.key] = f; });
+    });
+    if (renderEngineSelect && flat.DEFAULT_RENDER_ENGINE && flat.DEFAULT_RENDER_ENGINE.value) {
+      var mapped = flat.DEFAULT_RENDER_ENGINE.value === "openai_sora" ? "cloud_openai" : flat.DEFAULT_RENDER_ENGINE.value;
       if (renderEngineSelect.querySelector('option[value="' + mapped + '"]')) renderEngineSelect.value = mapped;
     }
-    if (fallbackEngineSelect && defs.DEFAULT_FALLBACK_ENGINE) {
-      if (fallbackEngineSelect.querySelector('option[value="' + defs.DEFAULT_FALLBACK_ENGINE + '"]')) fallbackEngineSelect.value = defs.DEFAULT_FALLBACK_ENGINE;
+    if (fallbackEngineSelect && flat.DEFAULT_FALLBACK_ENGINE && flat.DEFAULT_FALLBACK_ENGINE.value) {
+      if (fallbackEngineSelect.querySelector('option[value="' + flat.DEFAULT_FALLBACK_ENGINE.value + '"]')) fallbackEngineSelect.value = flat.DEFAULT_FALLBACK_ENGINE.value;
     }
-    if (maxBudgetInput && defs.DEFAULT_MAX_BUDGET_USD && !maxBudgetInput.value) maxBudgetInput.value = defs.DEFAULT_MAX_BUDGET_USD;
-    if (enableLipSyncCheckbox && defs.DEFAULT_LIP_SYNC) enableLipSyncCheckbox.checked = defs.DEFAULT_LIP_SYNC === "true";
+    if (maxBudgetInput && flat.DEFAULT_MAX_BUDGET_USD && flat.DEFAULT_MAX_BUDGET_USD.value && !maxBudgetInput.value) {
+      maxBudgetInput.value = flat.DEFAULT_MAX_BUDGET_USD.value;
+    }
+  }
+
+  function _buildSecretRow(f) {
+    var row = el("div", "cfg-row");
+    var lbl = el("label", null, f.label || f.key);
+    lbl.setAttribute("for", "cfg-" + f.key);
+    row.appendChild(lbl);
+
+    var wrap = el("div", "cfg-input-wrap");
+    var inp = document.createElement("input");
+    inp.type = "password";
+    inp.id = "cfg-" + f.key;
+    inp.dataset.cfgKey = f.key;
+    inp.dataset.secret = "1";
+    inp.placeholder = f.is_set ? (f.masked_value || "Đã lưu") : (f.placeholder || "");
+    inp.autocomplete = "off";
+    wrap.appendChild(inp);
+
+    var eyeBtn = el("button", null, "👁️");
+    eyeBtn.type = "button";
+    eyeBtn.title = "Ẩn/Hiện";
+    eyeBtn.addEventListener("click", function () {
+      inp.type = inp.type === "password" ? "text" : "password";
+    });
+    wrap.appendChild(eyeBtn);
+    row.appendChild(wrap);
+
+    var right = el("div", null);
+    right.style.cssText = "display:flex;align-items:center;gap:6px";
+    var statusBadge = el("span", "badge " + (f.is_set ? "PASS" : "NA"), f.is_set ? "Đã cấu hình" : "Chưa gán");
+    right.appendChild(statusBadge);
+    var clrBtn = el("button", null, "Xóa");
+    clrBtn.type = "button";
+    clrBtn.disabled = !f.is_set;
+    clrBtn.addEventListener("click", function () {
+      pendingClearKeys[f.key] = true;
+      inp.value = "";
+      inp.placeholder = f.placeholder || "";
+      statusBadge.textContent = "Sẽ xóa";
+      statusBadge.className = "badge FAIL";
+    });
+    right.appendChild(clrBtn);
+    row.appendChild(right);
+    return { row: row, inp: inp };
   }
 
   function renderSettingsModal(data) {
     pendingClearKeys = {};
     var tabKeys = $("tab-keys"), tabEndpoints = $("tab-endpoints"), tabDefaults = $("tab-defaults");
+    if (!tabKeys || !tabEndpoints || !tabDefaults) return;
     [tabKeys, tabEndpoints, tabDefaults].forEach(clear);
-    var fields = data.fields || [];
-    var hasOpenAIKey = Boolean(data.unified_openai_ready);
 
     var quickCard = el("div", "quick-card");
     quickCard.id = "unified-openai-card";
-    quickCard.appendChild(el("span", null, "✅ OpenAI Ready — 1 Key dùng cho cả AI Đạo diễn, Sora Video & TTS"));
-    tabKeys.appendChild(quickCard);
+    var quickTitle = el("div", null, "⚡ Cấu hình nhanh — 1 Key duy nhất (OpenAI All-in-One)");
+    quickTitle.style.cssText = "font-weight:700;font-size:13px;color:#8ef0b5;margin-bottom:6px;";
+    quickCard.appendChild(quickTitle);
+    var quickDesc = el("p", "mut", "Chỉ cần nhập 1 key này để chạy đủ: AI Chat, Vision QA, Video (OpenAI Sora) và TTS. SFX/BGM tự chạy local miễn phí.");
+    quickDesc.style.cssText = "margin:0 0 8px 0;font-size:12px;line-height:1.4;";
+    quickCard.appendChild(quickDesc);
 
     var advDetails = document.createElement("details");
     advDetails.id = "advanced-keys-details";
-    advDetails.open = true;
-    advDetails.appendChild(el("summary", null, "Cấu hình API Keys (OpenAI, Kling, Wan, ElevenLabs...)"));
+    advDetails.style.cssText = "border:1px solid #2a3140;border-radius:8px;padding:8px 10px;background:#121620;";
+    var advSummary = document.createElement("summary");
+    advSummary.textContent = "Cấu hình nâng cao (Tùy chỉnh từng nhà cung cấp riêng lẻ)";
+    advSummary.style.cssText = "cursor:pointer;font-weight:600;font-size:12px;color:#a9b4c8;padding:4px 0;";
+    advDetails.appendChild(advSummary);
 
-    fields.forEach(function (f) {
-      var row = el("div", "cfg-row");
-      var wrap = el("div", null);
-      wrap.appendChild(el("label", null, f.label || f.key));
-      if (f.type === "bool") {
-        var cb = document.createElement("input");
-        cb.type = "checkbox"; cb.dataset.cfgKey = f.key; cb.dataset.bool = "1";
-        cb.checked = f.value === "true";
-        wrap.appendChild(cb);
-        row.appendChild(wrap);
-        tabDefaults.appendChild(row);
-      } else if (f.secret) {
-        var inp = document.createElement("input");
-        inp.type = "password"; inp.dataset.cfgKey = f.key; inp.dataset.secret = "1";
-        inp.placeholder = f.is_set ? ("Đã lưu (" + f.masked + ")") : (f.placeholder || "Nhập key...");
-        wrap.appendChild(inp);
-        row.appendChild(wrap);
-        if (f.is_set) {
-          var clr = el("button", null, "Xóa");
-          clr.type = "button";
-          clr.addEventListener("click", function () { pendingClearKeys[f.key] = true; inp.placeholder = "Sẽ xóa khi lưu"; });
-          row.appendChild(clr);
+    var hasOpenAIKeyField = false;
+    var openaiInputRef = null;
+
+    (data.groups || []).forEach(function (group) {
+      (group.fields || []).forEach(function (f) {
+        if (f.secret) {
+          var built = _buildSecretRow(f);
+          if (f.key === "OPENAI_API_KEY") {
+            hasOpenAIKeyField = true;
+            openaiInputRef = built.inp;
+            quickCard.appendChild(built.row);
+            var testBar = el("div", null);
+            testBar.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:8px;";
+            var testOaiBtn = el("button", null, "Kiểm tra OpenAI Key");
+            testOaiBtn.type = "button";
+            testOaiBtn.id = "btn-test-openai";
+            var testOaiRes = el("span", "mut", "");
+            testOaiRes.id = "openai-test-result";
+            testOaiRes.style.fontSize = "11px";
+            testOaiBtn.addEventListener("click", async function () {
+              testOaiBtn.disabled = true;
+              testOaiRes.textContent = "Đang kiểm tra...";
+              try {
+                var baseUrlEl = $("cfg-OPENAI_BASE_URL");
+                var cfgPayload = {};
+                if (openaiInputRef && openaiInputRef.value.trim()) cfgPayload.OPENAI_API_KEY = openaiInputRef.value.trim();
+                if (baseUrlEl && baseUrlEl.value.trim()) cfgPayload.OPENAI_BASE_URL = baseUrlEl.value.trim();
+                var r = await fetch("/api/settings/test", {
+                  method: "POST",
+                  headers: {"Content-Type": "application/json"},
+                  body: JSON.stringify({target: "openai", config: cfgPayload})
+                });
+                var d = await r.json();
+                testOaiRes.textContent = (d.ok ? "✅ " : "❌ ") + (d.message || "");
+              } catch (err) {
+                testOaiRes.textContent = "❌ Lỗi: " + err;
+              } finally {
+                testOaiBtn.disabled = false;
+              }
+            });
+            testBar.appendChild(testOaiBtn);
+            testBar.appendChild(testOaiRes);
+            quickCard.appendChild(testBar);
+          } else {
+            advDetails.appendChild(built.row);
+          }
+          return;
         }
-        advDetails.appendChild(row);
-      } else {
-        var txt = document.createElement("input");
-        txt.type = "text"; txt.dataset.cfgKey = f.key;
-        txt.value = f.value || ""; txt.placeholder = f.placeholder || "";
-        wrap.appendChild(txt);
-        row.appendChild(wrap);
-        if (f.section === "defaults") tabDefaults.appendChild(row);
-        else tabEndpoints.appendChild(row);
-      }
+
+        var row = el("div", "cfg-row");
+        var lbl = el("label", null, f.label || f.key);
+        lbl.setAttribute("for", "cfg-" + f.key);
+        row.appendChild(lbl);
+
+        var wrap = el("div", "cfg-input-wrap");
+        if (group.id === "local_render" && f.key !== "COMFYUI_URL") {
+          if (f.type === "select") {
+            var sel = document.createElement("select");
+            sel.id = "cfg-" + f.key;
+            sel.dataset.cfgKey = f.key;
+            (f.options || []).forEach(function (opt) {
+              var o = document.createElement("option");
+              o.value = opt; o.textContent = opt;
+              if (opt === f.value) o.selected = true;
+              sel.appendChild(o);
+            });
+            wrap.appendChild(sel);
+          } else if (f.type === "boolean") {
+            var chk = document.createElement("input");
+            chk.type = "checkbox";
+            chk.id = "cfg-" + f.key;
+            chk.dataset.cfgKey = f.key;
+            chk.dataset.bool = "1";
+            chk.checked = String(f.value).toLowerCase() === "true";
+            wrap.appendChild(chk);
+          } else {
+            var numInp = document.createElement("input");
+            numInp.type = "number";
+            numInp.step = "0.05";
+            numInp.min = "0";
+            numInp.id = "cfg-" + f.key;
+            numInp.dataset.cfgKey = f.key;
+            numInp.value = f.value || "";
+            numInp.placeholder = f.placeholder || "";
+            wrap.appendChild(numInp);
+          }
+          row.appendChild(wrap);
+          row.appendChild(el("span", "mut", f.key));
+          tabDefaults.appendChild(row);
+        } else {
+          var txtInp = document.createElement("input");
+          txtInp.type = "text";
+          txtInp.id = "cfg-" + f.key;
+          txtInp.dataset.cfgKey = f.key;
+          txtInp.value = f.value || "";
+          txtInp.placeholder = f.placeholder || "";
+          wrap.appendChild(txtInp);
+          row.appendChild(wrap);
+          if (f.key === "COMFYUI_URL") {
+            var testWrap = el("div", null);
+            testWrap.style.cssText = "display:flex;align-items:center;gap:6px";
+            var testBtn = el("button", null, "Kiểm tra kết nối ComfyUI");
+            testBtn.type = "button";
+            testBtn.id = "btn-test-comfyui";
+            var testRes = el("span", "mut", "");
+            testRes.id = "comfyui-test-result";
+            testRes.style.fontSize = "11px";
+            testBtn.addEventListener("click", async function () {
+              testBtn.disabled = true;
+              testRes.textContent = "Đang kiểm tra...";
+              try {
+                var r = await fetch("/api/settings/test", {
+                  method: "POST",
+                  headers: {"Content-Type": "application/json"},
+                  body: JSON.stringify({target: "comfyui", config: {COMFYUI_URL: txtInp.value}})
+                });
+                var d = await r.json();
+                testRes.textContent = (d.ok ? "✅ " : "❌ ") + (d.message || "");
+              } catch (err) {
+                testRes.textContent = "❌ Lỗi: " + err;
+              } finally {
+                testBtn.disabled = false;
+              }
+            });
+            testWrap.appendChild(testBtn);
+            testWrap.appendChild(testRes);
+            row.appendChild(testWrap);
+          } else {
+            row.appendChild(el("span", "mut", f.key));
+          }
+          tabEndpoints.appendChild(row);
+        }
+      });
     });
-    if (!hasOpenAIKey) quickCard.style.display = "none";
+
+    if (hasOpenAIKeyField) tabKeys.appendChild(quickCard);
     tabKeys.appendChild(advDetails);
   }
 
