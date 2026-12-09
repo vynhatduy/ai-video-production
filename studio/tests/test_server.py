@@ -1054,6 +1054,9 @@ class TestStudioServerSceneCreationAndProUI(unittest.TestCase):
                 self.assertTrue(cr["scene_id"].startswith("SCENE_"))
                 self.assertGreaterEqual(cr["shot_count"], 1)
                 self.assertGreater(cr["duration_sec"], 0.0)
+                self.assertIn(cr.get("parser_mode"), ("llm", "rule_based"))
+                self.assertIsInstance(cr.get("templates_used"), list)
+                self.assertGreaterEqual(len(cr["templates_used"]), 1)
                 created_state = Path(cr["state_path"])
                 if not created_state.is_absolute():
                     created_state = (REPO / created_state).resolve()

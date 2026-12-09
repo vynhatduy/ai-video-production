@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### v4.4.0 — Expanded Motion Library (8 Templates) & LLM-Powered Natural Script Compiler (2026-12-09, VERSION 4.4.0)
+
+#### Added & Changed
+- **Expanded Motion Library (`motion-library/templates/`, `motion-library/library_loader.py`, `composer/scene_composer.py`)**: Bổ sung 5 template chuyển động chuẩn hóa mới (`stand_to_sit`, `turn_and_look`, `open_door`, `carry_and_place`, `dialogue_exchange`) nâng tổng số lên **8 templates**, đạt `0 error, 0 warning` trên `physics_auditor` và nối chuỗi liên tục (`strict_match=true`) trong `scene_composer.py`.
+- **LLM-Powered Natural Script Compiler (`prompt-library/natural_parser.py`, `prompt-library/script_generator.py`)**: Tích hợp LLM parser (`POST {base_url}/chat/completions`, timeout 15s, dùng chung `OPENAI_API_KEY` / `LLM_API_KEY` qua `resolve_api_key`), kiểm định chặt schema & kẹp biên tham số an toàn, tự động fallback về rule-based parser (hỗ trợ cả 8 template tiếng Việt/Anh + trích xuất lời thoại `"..."`) khi offline/lỗi, trả về `parser_mode` (`"llm"` | `"rule_based"`) và tự động gắn `tts` cues vào `audio_cues`.
+- **CLI & Web Studio (`cli.py`, `studio/server.py`, `studio/static/index.html`)**: Thêm cờ `--no-llm` cho `cli.py generate`; `POST /api/scene/create` trả thêm `parser_mode` và `templates_used`; toast trên Web Studio hiển thị rõ chế độ đã dùng (`AI LLM` hoặc `rule-based`).
+- Unit tests mới (TDD đỏ → xanh) trong `motion-library/tests/test_library_loader.py`, `composer/tests/test_scene_composer.py`, `prompt-library/tests/test_natural_parser.py`, `prompt-library/tests/test_script_generator.py`, và `studio/tests/test_server.py`.
+
 ### v4.3.0 — Web Studio Pro UI/UX Overhaul & In-App Scene Creator (2026-12-09, VERSION 4.3.0)
 
 #### Added & Changed

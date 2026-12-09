@@ -1,0 +1,60 @@
+{
+  "template_name": "carry_and_place",
+  "template_version": "1.0.0",
+  "provisional": false,
+  "description": "Dua vat dang cam dat xuong be mat dich va nha contact gon gang (carry and place).",
+  "constants": {
+    "duration_sec": 1.4,
+    "physics_level": "M3",
+    "max_torso_lean_deg": 18,
+    "max_linear_accel_mps2": 4.5,
+    "max_angular_accel_dps2": 360.0,
+    "damping_ratio": 0.35,
+    "hand_friction": 0.75,
+    "hand_max_slip_m": 0.005,
+    "root_to_target_offset": {
+      "x": 0.35,
+      "y": 0.0,
+      "z": 0.56
+    }
+  },
+  "parameters": {
+    "target_object_id": {
+      "type": "string",
+      "required": true,
+      "description": "ID vat duoc dat xuong."
+    },
+    "place_position": {
+      "type": "object",
+      "required": true,
+      "description": "Vi tri dat vat {x, y, z} (met, world)."
+    },
+    "hand": {
+      "type": "string",
+      "required": false,
+      "default": "right_hand",
+      "description": "Tay dat vat (mac dinh right_hand)."
+    },
+    "duration_sec": {
+      "type": "number",
+      "required": false,
+      "default": 1.4,
+      "description": "Tong thoi gian dat vat (giay)."
+    }
+  },
+  "fragment": {
+    "time_of_day": "morning",
+    "lighting_preset": "indoor_neutral_daylight",
+    "continuity_type": "continuous",
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "over_shoulder",
+      "movement": "static",
+      "lens_mm": 35
+    },
+    "props": "{{props}}",
+    "pose_timeline": "{{pose_timeline}}",
+    "motion_timeline": "{{motion_timeline}}",
+    "physics_constraints": "{{physics_constraints}}"
+  }
+}

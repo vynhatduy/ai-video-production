@@ -1260,7 +1260,8 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       idx = 0;
       await refreshAll(false, false);
       await refreshSceneLibrary();
-      showToast("Đã tạo & mở " + data.scene_id + " (" + data.shot_count + " shots)!", "ok");
+      var modeLabel = data.parser_mode === "llm" ? "AI LLM" : "rule-based";
+      showToast("Đã tạo cảnh " + data.scene_id + " bằng " + modeLabel + " (" + data.shot_count + " shots)!", "ok");
     } catch (err) {
       showToast("Lỗi kết nối: " + err, "err");
     } finally {

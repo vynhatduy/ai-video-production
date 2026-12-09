@@ -1,0 +1,70 @@
+{
+  "template_name": "open_door",
+  "template_version": "1.0.0",
+  "provisional": false,
+  "description": "Mo cua (open door): tiep can -> cham tay nam -> xoay tay nam (-35 deg) -> mo cua (open_angle_deg).",
+  "constants": {
+    "duration_sec": 2.0,
+    "physics_level": "M3",
+    "max_torso_lean_deg": 18,
+    "max_linear_accel_mps2": 4.5,
+    "max_angular_accel_dps2": 360.0,
+    "damping_ratio": 0.35,
+    "hand_friction": 0.75,
+    "hand_max_slip_m": 0.005,
+    "handle_offset_x": 0.8,
+    "handle_offset_y": 1.02,
+    "handle_offset_z": -0.04,
+    "root_to_handle_offset": {
+      "x": 0.35,
+      "y": 0.0,
+      "z": 0.56
+    }
+  },
+  "parameters": {
+    "door_position": {
+      "type": "object",
+      "required": true,
+      "description": "Vi tri ban le cua {x, y, z} (met, world)."
+    },
+    "door_id": {
+      "type": "string",
+      "required": false,
+      "default": "PROP_DOOR_01",
+      "description": "ID canh cua."
+    },
+    "handle_id": {
+      "type": "string",
+      "required": false,
+      "default": "PROP_DOOR_HANDLE_01",
+      "description": "ID tay nam cua."
+    },
+    "open_angle_deg": {
+      "type": "number",
+      "required": false,
+      "default": 85.0,
+      "description": "Goc mo cua (do, 15..105)."
+    },
+    "duration_sec": {
+      "type": "number",
+      "required": false,
+      "default": 2.0,
+      "description": "Tong thoi gian mo cua (giay)."
+    }
+  },
+  "fragment": {
+    "time_of_day": "morning",
+    "lighting_preset": "indoor_neutral_daylight",
+    "continuity_type": "continuous",
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "over_shoulder",
+      "movement": "dolly_in",
+      "lens_mm": 35
+    },
+    "props": "{{props}}",
+    "pose_timeline": "{{pose_timeline}}",
+    "motion_timeline": "{{motion_timeline}}",
+    "physics_constraints": "{{physics_constraints}}"
+  }
+}

@@ -88,6 +88,93 @@ class TestNaturalParser(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.parser.parse_natural_prompt("   ")
 
+    def test_rule_based_five_new_templates_vi_and_en(self):
+        vi = self.parser.parse_natural_prompt(
+            'Quay lại nhìn cửa, đi tới mở cửa, nói "Chào buổi sáng!", đặt cốc xuống bàn rồi ngồi xuống ghế',
+            use_llm=False,
+        )
+        self.assertEqual(vi["parser_mode"], "rule_based")
+        vi_tmpls = [a["template"] for a in vi["actions"]]
+        self.assertIn("turn_and_look", vi_tmpls)
+        self.assertIn("open_door", vi_tmpls)
+        self.assertIn("dialogue_exchange", vi_tmpls)
+        self.assertIn("carry_and_place", vi_tmpls)
+        self.assertIn("stand_to_sit", vi_tmpls)
+        dlg = next(a for a in vi["actions"] if a["template"] == "dialogue_exchange")
+        self.assertEqual(dlg.get("dialogue_text"), "Chào buổi sáng!")
+
+        en = self.parser.parse_natural_prompt(
+            'Turn to look at the door, open the door, say "Welcome in", put down the cup and sit down',
+            use_llm=False,
+        )
+        self.assertEqual(en["parser_mode"], "rule_based")
+        en_tmpls = [a["template"] for a in en["actions"]]
+        for expected in ("turn_and_look", "open_door", "dialogue_exchange", "carry_and_place", "stand_to_sit"):
+            self.assertIn(expected, en_tmpls)
+
+    def test_llm_parser_mock_200_and_validation(self):
+        import json
+        import os
+        from unittest import mock
+
+        class _FakeResp:
+            status_code = 200
+            def json(self):
+                return {
+                    "choices": [{
+                        "message": {
+                            "content": json.dumps({
+                                "theme": "cinematic-atmospheric",
+                                "character_id": "CHAR_PROTAGONIST_01",
+                                "environment_id": "ENV_OFFICE_HALLWAY_01",
+                                "actions": [
+                                    {"template": "open_door", "params": {"open_angle_deg": 999}, "dialogue_text": None},
+                                    {"template": "nonexistent_tmpl", "params": {}, "dialogue_text": None},
+                                    {"template": "dialogue_exchange", "params": {"posture": "standing", "duration_sec": 3.0}, "dialogue_text": "Xin chào, mời bạn vào!"},
+                                ],
+                            })
+                        }
+                    }]
+                }
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test-123"}, clear=False):
+            with mock.patch.object(self.parser.requests, "post", return_value=_FakeResp()) as m_post:
+                res = self.parser.parse_natural_prompt("Mở cửa và nói Xin chào, mời bạn vào!", use_llm=True)
+                self.assertEqual(m_post.call_count, 1)
+                self.assertEqual(res["parser_mode"], "llm")
+                self.assertEqual(res["theme"], "cinematic-atmospheric")
+                # nonexistent_tmpl must be filtered out
+                self.assertEqual([a["template"] for a in res["actions"]], ["open_door", "dialogue_exchange"])
+                # open_angle_deg must be clamped to safe range (<= 105)
+                self.assertLessEqual(res["actions"][0]["open_angle_deg"], 105.0)
+                self.assertEqual(res["actions"][1]["dialogue_text"], "Xin chào, mời bạn vào!")
+
+    def test_llm_parser_fallback_on_http_500_or_bad_json(self):
+        import os
+        from unittest import mock
+
+        class _ErrResp:
+            status_code = 500
+            text = "Internal Server Error"
+            def json(self):
+                return {"error": "boom"}
+
+        class _BadJsonResp:
+            status_code = 200
+            def json(self):
+                return {"choices": [{"message": {"content": "not valid json {"}}]}
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test-123"}, clear=False):
+            with mock.patch.object(self.parser.requests, "post", return_value=_ErrResp()):
+                res = self.parser.parse_natural_prompt("Mở cửa phòng", use_llm=True)
+                self.assertEqual(res["parser_mode"], "rule_based")
+                self.assertEqual(res["actions"][0]["template"], "open_door")
+
+            with mock.patch.object(self.parser.requests, "post", return_value=_BadJsonResp()):
+                res2 = self.parser.parse_natural_prompt("Ngồi xuống ghế", use_llm=True)
+                self.assertEqual(res2["parser_mode"], "rule_based")
+                self.assertEqual(res2["actions"][0]["template"], "stand_to_sit")
+
 
 if __name__ == "__main__":
     unittest.main()

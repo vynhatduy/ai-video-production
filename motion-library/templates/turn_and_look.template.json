@@ -1,0 +1,66 @@
+{
+  "template_name": "turn_and_look",
+  "template_version": "1.0.0",
+  "provisional": false,
+  "description": "Xoay than va dau nhin ve goc muc tieu (turn and look): 3 pose START -> TURNING -> FACING, 2 motion.",
+  "constants": {
+    "duration_sec": 0.9,
+    "physics_level": "M2",
+    "max_torso_lean_deg": 18,
+    "max_linear_accel_mps2": 4.5,
+    "max_angular_accel_dps2": 360.0,
+    "damping_ratio": 0.35
+  },
+  "parameters": {
+    "target_yaw_deg": {
+      "type": "number",
+      "required": true,
+      "description": "Goc yaw muc tieu (do, -180..180)."
+    },
+    "gaze_target": {
+      "type": "string",
+      "required": false,
+      "default": "PROP_TARGET_01",
+      "description": "Doi tuong muc tieu de nhin."
+    },
+    "start_x": {
+      "type": "number",
+      "required": false,
+      "default": 0.0,
+      "description": "Toa do X goc (world, met)."
+    },
+    "start_z": {
+      "type": "number",
+      "required": false,
+      "default": 0.0,
+      "description": "Toa do Z goc (world, met)."
+    },
+    "start_yaw_deg": {
+      "type": "number",
+      "required": false,
+      "default": 0.0,
+      "description": "Goc yaw ban dau (do)."
+    },
+    "duration_sec": {
+      "type": "number",
+      "required": false,
+      "default": 0.9,
+      "description": "Tong thoi gian xoay (giay)."
+    }
+  },
+  "fragment": {
+    "time_of_day": "morning",
+    "lighting_preset": "indoor_neutral_daylight",
+    "continuity_type": "continuous",
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "eye_level",
+      "movement": "static",
+      "lens_mm": 35
+    },
+    "props": "{{props}}",
+    "pose_timeline": "{{pose_timeline}}",
+    "motion_timeline": "{{motion_timeline}}",
+    "physics_constraints": "{{physics_constraints}}"
+  }
+}

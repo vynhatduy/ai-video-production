@@ -1,0 +1,53 @@
+{
+  "template_name": "stand_to_sit",
+  "template_version": "1.0.0",
+  "provisional": false,
+  "description": "Ngoi xuong ghe (stand to sit): 4 pose STANDING -> APPROACH_CHAIR -> LOWERING -> SITTING, 3 motion (preparation + weight_transfer + recovery).",
+  "constants": {
+    "duration_sec": 1.2,
+    "physics_level": "M2",
+    "max_torso_lean_deg": 25,
+    "max_linear_accel_mps2": 4.5,
+    "max_angular_accel_dps2": 360.0,
+    "damping_ratio": 0.35,
+    "stand_forward_m": 0.35,
+    "sit_torso_pitch_deg": 10,
+    "lower_torso_pitch_deg": 18,
+    "weight_transfer_speed_mps": 0.3,
+    "weight_transfer_peak_mps": 0.5
+  },
+  "parameters": {
+    "chair_position": {
+      "type": "object",
+      "required": true,
+      "description": "Vi tri diem tiep xuc ghe {x, y, z} (met)."
+    },
+    "chair_id": {
+      "type": "string",
+      "required": false,
+      "default": "PROP_CHAIR_01",
+      "description": "ID ghe."
+    },
+    "duration_sec": {
+      "type": "number",
+      "required": false,
+      "default": 1.2,
+      "description": "Tong thoi gian (giay)."
+    }
+  },
+  "fragment": {
+    "time_of_day": "morning",
+    "lighting_preset": "indoor_neutral_daylight",
+    "continuity_type": "continuous",
+    "camera_context": {
+      "shot_size": "medium_shot",
+      "angle": "eye_level",
+      "movement": "static",
+      "lens_mm": 35
+    },
+    "props": "{{props}}",
+    "pose_timeline": "{{pose_timeline}}",
+    "motion_timeline": "{{motion_timeline}}",
+    "physics_constraints": "{{physics_constraints}}"
+  }
+}

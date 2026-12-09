@@ -225,6 +225,7 @@ def build_parser() -> argparse.ArgumentParser:
     gn.add_argument("--output-dir", default=None, help="mac dinh: composer/output/<scene_id>")
     gn.add_argument("--scene-id", default="SCENE_050", help="scene_id dich (mac dinh: SCENE_050)")
     gn.add_argument("--auto-run", action="store_true", help="tu dong chay compose -> audio -> preview -> comfyui export -> ffmpeg mux")
+    gn.add_argument("--no-llm", action="store_true", help="tat LLM parser, ep dung rule-based (offline/CI)")
 
     st = sub.add_parser("studio", help="khoi dong Local Web Studio tuong tac (single-scene hoac multi-scene project)")
     st.add_argument("state", help="input sequence-state.json hoac project.json")
@@ -742,13 +743,14 @@ def main(argv: list[str] | None = None, runner=None, which=None) -> int:
         script_path = out_dir / "scene-script.json"
         try:
             script = sg.generate_script_from_prompt(
-                args.prompt, script_path, scene_id=args.scene_id
+                args.prompt, script_path, scene_id=args.scene_id,
+                use_llm=not getattr(args, "no_llm", False),
             )
         except (ValueError, FileNotFoundError, OSError) as exc:
             print(f"GENERATE: ERROR -- {exc}", file=sys.stderr)
             return 2
         print(
-            f"GENERATE: PASS -- theme={script['theme']}, "
+            f"GENERATE: PASS -- theme={script['theme']}, mode={script.get('parser_mode', 'rule_based')}, "
             f"{len(script['shots'])} shots -> {script_path}"
         )
         if not args.auto_run:

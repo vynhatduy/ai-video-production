@@ -354,6 +354,8 @@ class StudioSession:
             "state_path": rel_path,
             "shot_count": len(new_state.get("tracks", {}).get("shots", [])),
             "duration_sec": float(new_state.get("total_duration_sec", 0.0)),
+            "parser_mode": script.get("parser_mode", "rule_based"),
+            "templates_used": [s.get("template") for s in script.get("shots", []) if s.get("template")],
         }
 
     def list_scenes(self) -> dict:

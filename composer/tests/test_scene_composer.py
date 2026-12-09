@@ -339,6 +339,44 @@ class AutoBRollTests(unittest.TestCase):
         self.assertEqual(len(v2_shots), 1)
 
 
+class ExpandedComposerChainTests(unittest.TestCase):
+    def test_chain_five_new_templates_strict_match(self):
+        script = {
+            "script_version": "1.0",
+            "scene_id": "SCENE_099",
+            "scene_name": "expanded_chain",
+            "environment_id": "ENV_OFFICE_HALLWAY_01",
+            "fps": 24,
+            "character_id": "CHAR_PROTAGONIST_01",
+            "asset_version": "v1.0.0",
+            "continuity_type": "continuous",
+            "camera": {"shot_size": "medium_shot", "angle": "eye_level", "movement": "static", "lens_mm": 35},
+            "props": [
+                {"object_id": "PROP_DOOR_01", "initial_state": "closed_latched", "position": {"x": -0.45, "y": 0.0, "z": 2.6}},
+                {"object_id": "PROP_CHAIR_01", "initial_state": "vacant", "position": {"x": 0.0, "y": 0.45, "z": 1.65}},
+            ],
+            "shots": [
+                {"shot_id": "SCENE_099_SHOT_001", "template": "turn_and_look",
+                 "params": {"target_yaw_deg": 0.0, "gaze_target": "PROP_DOOR_01"}},
+                {"shot_id": "SCENE_099_SHOT_002", "template": "walk_segment",
+                 "params": {"distance_m": 2.0, "target_label": "PROP_DOOR_01"}},
+                {"shot_id": "SCENE_099_SHOT_003", "template": "open_door",
+                 "params": {"door_position": {"x": -0.45, "y": 0.0, "z": 2.6}, "open_angle_deg": 85.0}},
+                {"shot_id": "SCENE_099_SHOT_004", "template": "dialogue_exchange",
+                 "params": {"posture": "standing", "gaze_target": "CHAR_LISTENER_01", "dialogue_text": "Hello!"}},
+                {"shot_id": "SCENE_099_SHOT_005", "template": "stand_to_sit",
+                 "params": {"chair_position": {"x": 0.0, "y": 0.45, "z": 1.65}, "chair_id": "PROP_CHAIR_01"}},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            import pathlib
+            sp = pathlib.Path(tmp) / "script.json"
+            out = pathlib.Path(tmp) / "out"
+            sp.write_text(json.dumps(script), encoding="utf-8")
+            manifest = composer.compose_scene(sp, out, "both")
+            self.assertEqual(manifest["overall_status"], "PASS", manifest)
+            self.assertEqual(len(manifest["shots"]), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
