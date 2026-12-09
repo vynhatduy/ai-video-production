@@ -85,7 +85,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 .pill-toggle input{margin:0;accent-color:var(--acc)}
 .pill-toggle:has(input:checked){color:var(--txt);border-color:rgba(79,158,255,.45);background:rgba(79,158,255,.1)}
 .controls-row-2{padding-top:5px;border-top:1px solid var(--line);font-size:12px}
-#max-budget-input{width:108px;font-size:12px}
+#max-budget-input{min-width:130px;width:135px;font-size:12px}
 .render-btn{background:linear-gradient(135deg,#238636,#1f6feb);border:1px solid #388bfd;color:#fff;font-weight:700}
 .render-btn:hover:not(:disabled){filter:brightness(1.12)}
 
@@ -168,14 +168,18 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
 .tl-block{position:absolute;top:4px;bottom:4px;border-radius:5px;padding:0 6px;font-size:11px;display:flex;align-items:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;user-select:none;border:1px solid rgba(255,255,255,.15)}
 .tl-shot{background:rgba(31,111,235,.28);border-color:rgba(79,158,255,.55);color:#dbeafe}
 .tl-shot.active{background:rgba(31,111,235,.55);border-color:#93c5fd;font-weight:700}
-.tl-broll{background:rgba(163,113,247,.28);border-color:rgba(163,113,247,.6);color:#ede9fe}
+.tl-broll,.tl-v2{background:rgba(163,113,247,.28);border-color:rgba(163,113,247,.6);color:#ede9fe}
 .tl-phase{background:rgba(46,160,67,.25);border-color:rgba(46,160,67,.55);color:#dcfce7;padding-right:10px}
 .tl-phase.active{background:rgba(46,160,67,.52);border-color:#86efac;font-weight:700}
 .tl-phase.resizing{outline:2px solid #facc15;z-index:8}
 .resize-handle{position:absolute;top:0;right:0;bottom:0;width:8px;cursor:ew-resize;background:rgba(255,255,255,.14);border-left:1px solid rgba(255,255,255,.3);opacity:.65;transition:opacity .15s}
 .tl-phase:hover .resize-handle,.resize-handle:hover{opacity:1;background:rgba(250,204,21,.55)}
 .tl-audio{background:rgba(210,153,34,.25);border-color:rgba(210,153,34,.55);color:#fef3c7}
-.tl-audio.active{background:rgba(210,153,34,.5);border-color:#fde047}
+.tl-audio.foley{background:#2d3a2f;border-color:#46954a;color:#c2f0c2}
+.tl-audio.sfx{background:#47341a;border-color:#d29922;color:#ffdf9e}
+.tl-audio.tts{background:#4b2b5f;border-color:#c084fc;color:#f3e8ff}
+.tl-audio.bgm{background:#26303d;border-color:#8b949e;color:#d0d7de}
+.tl-audio.active{background:rgba(210,153,34,.5);border-color:#fde047;outline:1px solid #fde047}
 
 /* Playhead spanning ruler + all tracks */
 .tl-playhead{position:absolute;top:0;bottom:0;left:140px;width:2px;background:var(--playhead);z-index:9;pointer-events:none;box-shadow:0 0 8px rgba(255,77,109,.75)}
@@ -235,7 +239,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     <span id="theme-badge" class="badge theme-chip" title="Click để đổi nhanh Theme">theme: -</span>
   </div>
   <div class="hdr-right">
-    <label class="mut" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px"><input id="chk-strict" type="checkbox" checked> Strict</label>
+    <label class="mut" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap"><input id="chk-strict" type="checkbox" checked> Strict Safety Loop</label>
     <button id="btn-undo" type="button" class="icon-btn" disabled title="Hoàn tác (Ctrl+Z)">↶ Undo</button>
     <button id="btn-redo" type="button" class="icon-btn" disabled title="Làm lại (Ctrl+Shift+Z)">↷ Redo</button>
     <button id="btn-settings" type="button" class="icon-btn" title="Cấu hình API Keys &amp; Hệ thống">⚙️ Cấu hình <span id="settings-keys-count" class="badge NA">0 keys</span></button>
@@ -291,11 +295,11 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       <div class="transport-bar">
         <div class="controls-row controls-row-1" aria-label="Playback and Audio Mixer">
           <div class="transport-left">
-            <button id="btn-prev" type="button" title="Lùi 1 frame (←)">&lt; 1F</button>
+            <button id="btn-prev" type="button" title="Lùi 1 frame (←)">&lt; 1</button>
             <button id="btn-play" type="button" class="primary play-btn-lg" title="Play/Pause (Space)">▶ Play</button>
-            <button id="btn-next" type="button" title="Tiến 1 frame (→)">1F &gt;</button>
+            <button id="btn-next" type="button" title="Tiến 1 frame (→)">1 &gt;</button>
             <span id="timecode-display" class="timecode">00:00.00 / 00:00.00 | F 0/0</span>
-            <select id="speed" title="Tốc độ phát"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select>
+            <select id="speed" title="Tốc độ phát"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>
           </div>
           <div class="audio-pills">
             <button id="btn-mute" type="button">Mute</button>
@@ -344,13 +348,13 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
         <div class="sb-pane active" id="ai-chat" data-sb-pane="chat">
           <div class="chat-suggestions">
             <span class="chip" data-prompt="Đổi sang theme quảng cáo">Theme quảng cáo</span>
-            <span class="chip" data-prompt="Rút ngắn hành động đứng dậy đi 0.2s">Đứng dậy -0.2s</span>
-            <span class="chip" data-prompt="Đổi góc quay cốc 45 độ">Cốc 45°</span>
-            <span class="chip" data-prompt="Quay nhân vật 90 độ">Nhân vật 90°</span>
+            <span class="chip" data-prompt="Rút ngắn hành động đứng dậy đi 0.2s">Rút ngắn đứng dậy -0.2s</span>
+            <span class="chip" data-prompt="Đổi góc quay cốc 45 độ">Góc quay cốc 45°</span>
+            <span class="chip" data-prompt="Quay nhân vật 90 độ">Quay nhân vật 90°</span>
           </div>
           <div class="chat-log" id="chat-log">
             <div class="msg agent">
-              Xin chào! Nhập yêu cầu chỉnh sửa tự nhiên (VD: <em>"Rút ngắn hành động đứng dậy đi 0.2s"</em>). Mình sẽ tạo JSON Patch và chạy Safety Loop tự động.
+              Xin chào! Nhập yêu cầu chỉnh sửa bằng ngôn ngữ tự nhiên (ví dụ: <em>"Rút ngắn hành động đứng dậy đi 0.2s"</em> hoặc <em>"Đổi sang theme quảng cáo"</em>). Hệ thống sẽ sinh JSON Patch và chạy Safety Loop (Handoff → Audio → Physics Audit).
             </div>
           </div>
           <form class="chat-input-bar" id="chat-form">
@@ -496,11 +500,11 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
         </div>
         <div class="tl-tracks-wrap" id="tracks-container">
           <div class="track-row">
-            <div class="tl-label-col">B-Roll (V2)</div>
+            <div class="tl-label-col">Video Track 2 (B-Roll)</div>
             <div class="track-lane" id="lane-v2"></div>
           </div>
           <div class="track-row">
-            <div class="tl-label-col">Shots (V1)</div>
+            <div class="tl-label-col">Shots</div>
             <div class="track-lane" id="lane-shots"></div>
           </div>
           <div class="track-row">
@@ -600,7 +604,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
   var $ = function (id) { return document.getElementById(id); };
   var S = null, D = null;
   var idx = 0, playing = false, last = 0, acc = 0;
-  var muted = false, audioCtx = null, masterGain = null, activeSources = [], audioCache = {};
+  var muted = false, audioCtx = null, masterGain = null, trackGains = {}, activeSources = [], audioCache = {};
   var zoomLevels = [1, 1.5, 2, 4], zoomIdx = 0;
   var fullStateHash = "";
   var selectedCreateTheme = "cinematic-atmospheric";
@@ -649,6 +653,12 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       masterGain = audioCtx.createGain();
       masterGain.gain.value = muted ? 0 : Number(volSlider.value || 0.85);
       masterGain.connect(audioCtx.destination);
+      ["foley", "sfx", "tts", "bgm"].forEach(function (t) {
+        var g = audioCtx.createGain();
+        g.gain.value = trackEnabled(t) ? 1 : 0;
+        g.connect(masterGain);
+        trackGains[t] = g;
+      });
     }
     if (audioCtx.state === "suspended") audioCtx.resume();
     return audioCtx;
@@ -666,43 +676,52 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     var cb = document.querySelector('.track-toggle[value="' + type + '"]');
     return !cb || cb.checked;
   }
+  function syncTrackGains() {
+    Object.keys(trackGains).forEach(function (t) {
+      if (trackGains[t]) trackGains[t].gain.value = trackEnabled(t) ? 1 : 0;
+    });
+  }
   function scheduleAudioFrom(curSec) {
     stopAudio();
-    if (!D || !D.audio_cues || muted) return;
+    if (!playing || !D || !D.audio_cues || !D.audio_cues.length || muted) return;
     var ac = ensureAudioCtx();
     if (!ac) return;
+    syncTrackGains();
     var spd = Number($("speed").value) || 1;
     D.audio_cues.forEach(function (c) {
       if (!trackEnabled(c.track_type)) return;
-      if (!c.wav_base64 && !c.audio_url) return;
-      if (c.end_time_sec <= curSec) return;
+      var sSec = c.start_sec != null ? c.start_sec : (c.start_time_sec || 0);
+      var eSec = c.end_sec != null ? c.end_sec : (c.end_time_sec || 0);
+      if (eSec <= curSec) return;
+      var cacheKey = c.audio_id + "_" + (D.audio_manifest_sha256 || "");
       var startCue = function (buf) {
         if (!playing || muted) return;
         var src = ac.createBufferSource();
         src.buffer = buf;
         src.playbackRate.value = spd;
-        src.connect(masterGain);
-        var delay = Math.max(0, (c.start_time_sec - curSec) / spd);
-        var offset = Math.max(0, curSec - c.start_time_sec);
+        src.connect(trackGains[c.track_type] || masterGain);
+        var delay = Math.max(0, (sSec - curSec) / spd);
+        var offset = Math.max(0, curSec - sSec);
         src.start(ac.currentTime + delay, offset);
         activeSources.push(src);
       };
-      if (audioCache[c.audio_id]) { startCue(audioCache[c.audio_id]); return; }
+      if (audioCache[cacheKey]) { startCue(audioCache[cacheKey]); return; }
       if (c.wav_base64) {
         ac.decodeAudioData(b64ToBuf(c.wav_base64), function (buf) {
-          audioCache[c.audio_id] = buf;
+          audioCache[cacheKey] = buf;
           startCue(buf);
         });
-      } else if (c.audio_url) {
-        fetch(c.audio_url).then(function (r) { return r.ok ? r.arrayBuffer() : null; }).then(function (ab) {
+      } else if (c.audio_url || c.audio_id) {
+        var url = c.audio_url || ("/api/audio?audio_id=" + encodeURIComponent(c.audio_id));
+        fetch(url).then(function (r) { return r.ok ? r.arrayBuffer() : null; }).then(function (ab) {
           if (!ab) return;
-          ac.decodeAudioData(ab, function (buf) { audioCache[c.audio_id] = buf; startCue(buf); });
+          ac.decodeAudioData(ab, function (buf) { audioCache[cacheKey] = buf; startCue(buf); });
         }).catch(function () {});
       }
     });
   }
 
-  // ---- 2D Blueprint Canvas (with CAD grid + FOV cone)
+  // ---- 2D Blueprint Canvas (Bounds + CAD grid + Contacts + Door/Handle + FOV cone)
   function computeContentBounds(f, shot) {
     var xs = [f.x], zs = [f.z];
     Object.keys(shot.props || {}).forEach(function (id) {
@@ -710,9 +729,9 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       if (typeof p.x === "number" && typeof p.z === "number") { xs.push(p.x); zs.push(p.z); }
     });
     (f.contacts || []).forEach(function (c) {
-      if (c.position && typeof c.position.x === "number" && typeof c.position.z === "number") {
-        xs.push(c.position.x); zs.push(c.position.z);
-      }
+      var cx = typeof c.x === "number" ? c.x : (c.position && c.position.x);
+      var cz = typeof c.z === "number" ? c.z : (c.position && c.position.z);
+      if (typeof cx === "number" && typeof cz === "number") { xs.push(cx); zs.push(cz); }
     });
     var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
     var minZ = Math.min.apply(null, zs), maxZ = Math.max.apply(null, zs);
@@ -721,7 +740,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     return { min_x: minX - pad, max_x: maxX + pad, min_z: minZ - pad, max_z: maxZ + pad };
   }
   function tf(f, shot) {
-    var B = computeContentBounds(f, shot);
+    var B = (f && shot) ? computeContentBounds(f, shot) : D.bounds;
     var w = canvas.width, h = canvas.height, pad = 44;
     var sx = (w - 2 * pad) / Math.max(0.5, B.max_x - B.min_x);
     var sz = (h - 2 * pad) / Math.max(0.5, B.max_z - B.min_z);
@@ -740,7 +759,7 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     return { dx: dx * c - dz * s, dz: dx * s + dz * c };
   }
   function draw(f) {
-    var shot = D.shots[f.shot], m = tf(f, shot), w = canvas.width, h = canvas.height;
+    var B = D.bounds, shot = D.shots[f.shot], m = tf(f, shot), w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
     // Subtle CAD grid (1m spacing)
@@ -757,32 +776,62 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       ctx.beginPath(); ctx.moveTo(0, pz); ctx.lineTo(w, pz); ctx.stroke();
     }
 
+    // Environment bounds
+    if (B) {
+      ctx.strokeStyle = "#3b4658"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.strokeRect(m.X(B.min_x + 0.3), m.Z(B.max_z - 0.3), (B.max_x - B.min_x - 0.6) * m.s, (B.max_z - B.min_z - 0.6) * m.s);
+      ctx.setLineDash([]);
+    }
+    if (D.environment_id) {
+      ctx.fillStyle = "#6e7681"; ctx.font = "12px sans-serif";
+      ctx.fillText(D.environment_id + " (" + ((S && S.active_theme) || "default") + ")", 12, h - 10);
+    }
+
     var labels = [];
     function queueLabel(text, x, y, color) { labels.push({ text: text, x: x, y: y, color: color || "#e6edf3" }); }
 
-    // Props
-    Object.keys(shot.props || {}).forEach(function (id) {
+    // Props (including Door + Handle)
+    var propIds = Object.keys(shot.props || {}), handleId = propIds.filter(isHandle)[0];
+    propIds.forEach(function (id) {
       var p = shot.props[id], ang = f.props[id] || 0;
       if (isDoor(id)) {
-        var r = rot(0.9, 0, ang), p1 = { x: m.X(p.x), y: m.Z(p.z) }, p2 = { x: m.X(p.x + r.dx), y: m.Z(p.z + r.dz) };
+        var len = 0.9, cx = 1, cz = 0;
+        if (handleId && shot.props[handleId]) {
+          var hProp = shot.props[handleId];
+          len = Math.hypot(hProp.x - p.x, hProp.z - p.z) || len;
+          cx = (hProp.x - p.x) / len; cz = (hProp.z - p.z) / len;
+        }
+        var r = rot(cx, cz, ang), p1 = { x: m.X(p.x), y: m.Z(p.z) }, p2 = { x: m.X(p.x + r.dx * len), y: m.Z(p.z + r.dz * len) };
         ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 5;
         ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-        queueLabel(id + " (" + ang.toFixed(0) + "°)", p2.x + 8, p2.y - 4, "#fbbf24");
+        ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(p1.x, p1.y, 4, 0, Math.PI * 2); ctx.fill();
+        queueLabel(id + " (" + ang.toFixed(1) + "°)", p2.x + 8, p2.y - 4, "#fbbf24");
+        if (handleId) {
+          var ha = f.props[handleId] || 0, tick = rot(0, 1, ha);
+          ctx.fillStyle = "#e0b34a"; ctx.beginPath(); ctx.arc(p2.x, p2.y, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#e0b34a"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(p2.x, p2.y); ctx.lineTo(p2.x + tick.dx * 18, p2.y - tick.dz * 18); ctx.stroke();
+        }
       } else if (!isHandle(id)) {
         var px2 = m.X(p.x), pz2 = m.Z(p.z);
         ctx.fillStyle = "#f59e0b";
         ctx.beginPath(); ctx.arc(px2, pz2, 7, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#fef3c7"; ctx.lineWidth = 1.5; ctx.stroke();
-        queueLabel(id, px2 + 10, pz2 + 4, "#fde68a");
+        queueLabel(id + " " + ang.toFixed(1) + "°", px2 + 10, pz2 + 4, "#fde68a");
       }
     });
 
-    // Contacts
+    // Contacts (left_foot, right_foot, torso, etc.)
     (f.contacts || []).forEach(function (c) {
-      if (!c.position) return;
-      var cx = m.X(c.position.x), cz = m.Z(c.position.z);
-      ctx.strokeStyle = "#2ea043"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(cx, cz, 11, 0, Math.PI * 2); ctx.stroke();
+      var cxRaw = typeof c.x === "number" ? c.x : (c.position && c.position.x);
+      var czRaw = typeof c.z === "number" ? c.z : (c.position && c.position.z);
+      if (typeof cxRaw !== "number" || typeof czRaw !== "number") return;
+      var cx = m.X(cxRaw), cz = m.Z(czRaw);
+      ctx.fillStyle = c.active ? "#2ea043" : "#4b5563";
+      ctx.beginPath(); ctx.arc(cx, cz, c.active ? 6 : 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = c.active ? "#7ee787" : "#8b949e"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cz, 10, 0, Math.PI * 2); ctx.stroke();
+      queueLabel((c.part || "contact") + (c.active ? " ●" : " ○"), cx + 10, cz + 4, c.active ? "#7ee787" : "#8b949e");
     });
 
     // Character + FOV Cone
@@ -807,19 +856,21 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
     ctx.strokeStyle = "#93c5fd"; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.moveTo(hx, hz); ctx.lineTo(hx + dirX * 26, hz + dirY * 26); ctx.stroke();
-    queueLabel(D.character_id + " (" + f.yaw.toFixed(0) + "°)", hx + 14, hz - 12, "#93c5fd");
+    var charLabel = D.character_id || (S && S.global_locks && S.global_locks.characters && S.global_locks.characters[0] && S.global_locks.characters[0].character_id) || "CHAR";
+    queueLabel(charLabel + " (" + f.yaw.toFixed(1) + "°)", hx + 14, hz - 12, "#93c5fd");
 
-    // Collision-avoided labels
+    // Collision-avoided (staggered) labels
     ctx.font = "11px system-ui,sans-serif";
     var placed = [];
     labels.sort(function (a, b) { return a.y - b.y; });
     labels.forEach(function (lb) {
       var tw = ctx.measureText(lb.text).width + 8, th = 16;
-      var lx = Math.max(6, Math.min(w - tw - 6, lb.x)), ly = Math.max(16, Math.min(h - 6, lb.y));
-      for (var tries = 0; tries < 6; tries++) {
+      var lx = Math.max(6, Math.min(w - tw - 6, lb.x)), ly = Math.max(34, Math.min(h - 24, lb.y));
+      for (var tries = 0; tries < 8; tries++) {
         var hit = placed.some(function (p) { return lx < p.x + p.w && lx + tw > p.x && ly - th < p.y && ly > p.y - p.h; });
         if (!hit) break;
-        ly += 17;
+        ly += (tries % 2 === 0 ? 1 : -1) * (Math.floor(tries / 2) + 1) * 16;
+        ly = Math.max(34, Math.min(h - 24, ly));
       }
       placed.push({ x: lx, y: ly, w: tw, h: th });
       ctx.fillStyle = "rgba(11,14,20,0.82)";
@@ -827,6 +878,9 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       ctx.fillStyle = lb.color;
       ctx.fillText(lb.text, lx + 1, ly);
     });
+
+    ctx.fillStyle = "#e6edf3"; ctx.font = "12.5px sans-serif";
+    ctx.fillText(shot.shot_id + "  ·  frame " + f.g + "  ·  t " + f.t.toFixed(3) + " s", 12, h - 28);
   }
 
   // ---- Timeline Pro (Zoom + Playhead + Direct Drag-to-Resize)
@@ -870,30 +924,56 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
   function renderTracks() {
     if (!D) return;
     var dur = Math.max(0.01, D.total_duration_sec);
+    if (canvas) canvas.style.filter = D.color_grade_css || "none";
+    if (videoOverlay) videoOverlay.style.filter = D.color_grade_css || "none";
     var v2 = $("lane-v2"), ls = $("lane-shots"), lp = $("lane-phases"), la = $("lane-audio");
     [v2, ls, lp, la].forEach(clear);
 
     (D.b_roll_shots || []).forEach(function (br) {
-      var b = el("div", "tl-block tl-broll", "B-Roll: " + br.shot_id);
-      b.style.left = ((br.start_sec / dur) * 100) + "%";
-      b.style.width = Math.max(2, ((br.end_sec - br.start_sec) / dur) * 100) + "%";
+      var bs = br.start_sec != null ? br.start_sec : (br.start_time_sec || 0);
+      var be = br.end_sec != null ? br.end_sec : (br.end_time_sec || bs);
+      var b = el("div", "tl-block tl-broll tl-v2", br.shot_id + " (B-Roll)");
+      b.title = br.shot_id + " (B-Roll)";
+      b.style.left = Math.max(0, (bs / dur) * 100).toFixed(2) + "%";
+      b.style.width = Math.max(2, ((be - bs) / dur) * 100).toFixed(2) + "%";
+      b.dataset.startSec = String(bs);
+      b.dataset.endSec = String(be);
       v2.appendChild(b);
     });
 
+    var curSec = 0;
     (D.shots || []).forEach(function (sh, si) {
-      var b = el("div", "tl-block tl-shot", sh.shot_id + " (" + sh.duration_sec.toFixed(2) + "s)");
-      b.style.left = ((sh.start_sec / dur) * 100) + "%";
-      b.style.width = Math.max(2, (sh.duration_sec / dur) * 100) + "%";
+      var shStart = sh.start_time_sec != null ? sh.start_time_sec : (sh.start_sec != null ? sh.start_sec : curSec);
+      var label = sh.shot_id + " (" + sh.duration_sec.toFixed(2) + "s)";
+      if (sh.transition && sh.transition.type === "cross_dissolve" && sh.transition.duration_sec > 0) {
+        label += " · Dissolve " + sh.transition.duration_sec + "s";
+      }
+      var leftPct = (shStart / dur) * 100;
+      var b = el("div", "tl-block tl-shot", label);
+      b.title = label;
+      b.style.left = leftPct.toFixed(2) + "%";
+      b.style.width = Math.max(2, (sh.duration_sec / dur) * 100).toFixed(2) + "%";
       b.dataset.shotIdx = String(si);
+
+      var trChain = (D.transitions || []).find(function (t) {
+        return t.target_shot_id === sh.shot_id && t.continuity_type === "continuous";
+      });
+      if (trChain) {
+        b.style.paddingLeft = "108px";
+        var linkBadge = el("span", "badge", "🔗 Visual I2V Chain");
+        linkBadge.title = "Visual I2V Chain: " + trChain.source_shot_id + " → " + trChain.target_shot_id;
+        linkBadge.style.cssText = "position:absolute;top:1px;left:" + leftPct.toFixed(2) + "%;transform:translateX(-50%);z-index:5;background:#122b39;border:1px solid #39c5cf;color:#a5f3fc;font-size:9px;padding:1px 5px;pointer-events:none;white-space:nowrap;";
+        ls.appendChild(linkBadge);
+      }
       ls.appendChild(b);
 
       (sh.phases || []).forEach(function (ph) {
         var pb = el("div", "tl-block tl-phase", ph.motion_id + " · " + ph.action_phase);
         var phDur = Math.max(0.05, ph.end_time_sec - ph.start_time_sec);
-        pb.style.left = (((sh.start_sec + ph.start_time_sec) / dur) * 100) + "%";
-        pb.style.width = Math.max(2, (phDur / dur) * 100) + "%";
-        pb.dataset.startSec = String(sh.start_sec + ph.start_time_sec);
-        pb.dataset.endSec = String(sh.start_sec + ph.end_time_sec);
+        pb.style.left = (((shStart + ph.start_time_sec) / dur) * 100).toFixed(2) + "%";
+        pb.style.width = Math.max(2, (phDur / dur) * 100).toFixed(2) + "%";
+        pb.dataset.startSec = String(shStart + ph.start_time_sec);
+        pb.dataset.endSec = String(shStart + ph.end_time_sec);
         pb.dataset.motionId = ph.motion_id;
 
         var handle = el("div", "resize-handle", "");
@@ -906,14 +986,21 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
         pb.appendChild(handle);
         lp.appendChild(pb);
       });
+      curSec = shStart + sh.duration_sec;
     });
 
     (D.audio_cues || []).forEach(function (c) {
-      var ab = el("div", "tl-block tl-audio", c.track_type + ": " + c.audio_id);
-      ab.style.left = ((c.start_time_sec / dur) * 100) + "%";
-      ab.style.width = Math.max(1.5, ((c.end_time_sec - c.start_time_sec) / dur) * 100) + "%";
-      ab.dataset.startSec = String(c.start_time_sec);
-      ab.dataset.endSec = String(c.end_time_sec);
+      var sSec = c.start_sec != null ? c.start_sec : (c.start_time_sec || 0);
+      var eSec = c.end_sec != null ? c.end_sec : (c.end_time_sec || sSec);
+      var aLabel = c.audio_id + " (" + c.track_type + ")";
+      if (c.j_cut_lead_sec > 0) aLabel = "[J-Cut] " + aLabel;
+      if (c.l_cut_trail_sec > 0) aLabel += " [L-Cut]";
+      var ab = el("div", "tl-block tl-audio " + (c.track_type || ""), aLabel);
+      ab.title = aLabel + " (" + sSec.toFixed(2) + "s–" + eSec.toFixed(2) + "s)";
+      ab.style.left = Math.max(0, (sSec / dur) * 100).toFixed(2) + "%";
+      ab.style.width = Math.max(1.5, ((eSec - sSec) / dur) * 100).toFixed(2) + "%";
+      ab.dataset.startSec = String(sSec);
+      ab.dataset.endSec = String(eSec);
       la.appendChild(ab);
     });
 
@@ -1001,7 +1088,8 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
   function update() {
     if (!D || !D.frames || !D.frames.length) return;
     var f = D.frames[idx], shot = D.shots[f.shot];
-    var ph = shot.phases.find(function (p) { return f.t >= p.start_time_sec + shot.start_sec && f.t <= p.end_time_sec + shot.start_sec; }) || shot.phases[0];
+    var shStart = shot.start_time_sec != null ? shot.start_time_sec : (shot.start_sec || 0);
+    var ph = (shot.phases && shot.phases[f.phase]) || shot.phases.find(function (p) { return f.t >= p.start_time_sec + shStart && f.t <= p.end_time_sec + shStart; }) || shot.phases[0];
     slider.value = String(idx);
     setText("readout", "t = " + f.t.toFixed(3) + " s (frame " + idx + "/" + (D.total_frames - 1) + ")");
     setText("timecode-display", fmtTimecode(f.t) + " / " + fmtTimecode(D.total_duration_sec) + " | F " + idx + "/" + Math.max(0, D.total_frames - 1));
@@ -1224,17 +1312,17 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     if (!text.trim()) return;
     addChatMsg("user", text);
     try {
+      var strict = $("chk-strict").checked;
       var cRes = await fetch("/api/chat", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({message: text})
+        body: JSON.stringify({message: text, strict: strict})
       });
       var cData = await cRes.json();
       if (!cData.matched || !cData.ops.length) {
         addChatMsg("agent", cData.explanation || "Không nhận diện được lệnh.");
         return;
       }
-      var strict = $("chk-strict").checked;
       var pRes = await fetch("/api/patch", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -1301,7 +1389,10 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
     if (masterGain && !muted) masterGain.gain.value = Number(volSlider.value);
   });
   document.querySelectorAll(".track-toggle").forEach(function (cb) {
-    cb.addEventListener("change", function () { if (playing && D) scheduleAudioFrom(D.frames[idx].t); });
+    cb.addEventListener("change", function () {
+      syncTrackGains();
+      if (playing && D) scheduleAudioFrom(D.frames[idx].t);
+    });
   });
 
   // ---- Create Scene Modal
@@ -1410,36 +1501,62 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
   if (renderEngineSelect) renderEngineSelect.addEventListener("change", refreshCostEstimate);
   if (enableLipSyncCheckbox) enableLipSyncCheckbox.addEventListener("change", refreshCostEstimate);
 
+  function renderShotQABadges(shotsProgress) {
+    var qaDiv = $("shot-qa-badges");
+    if (!qaDiv) return;
+    clear(qaDiv);
+    if (!Array.isArray(shotsProgress) || shotsProgress.length === 0) return;
+    shotsProgress.forEach(function (sp) {
+      var sid = sp.shot_id || "shot";
+      var label = sid + ": " + (sp.status || "queued");
+      var cls = "NA";
+      if (sp.status === "qa_retrying") {
+        var r = sp.qa_retries || 1;
+        var m = sp.max_retries || 2;
+        label = "🔴 " + sid + " · Vision: FAIL (Auto-retrying " + r + "/" + m + "...)";
+        cls = "FAIL";
+      } else if (sp.qa_status === "PASS") {
+        label = "🟢 " + sid + " · Vision: PASS";
+        cls = "PASS";
+      } else if (sp.qa_status === "FAIL") {
+        label = "🔴 " + sid + " · Vision: FAIL";
+        cls = "FAIL";
+      } else if (sp.qa_status === "SKIPPED") {
+        label = "⚪ " + sid + " · Vision: SKIPPED";
+      }
+      if (sp.fallback_triggered) {
+        label += " · ⚠️ Fallback: " + (sp.engine_used || "");
+      }
+      qaDiv.appendChild(el("span", "badge " + cls, label));
+    });
+  }
+
   async function pollRenderStatus(jobId) {
     try {
       var res = await fetch("/api/render-status?job_id=" + encodeURIComponent(jobId));
       if (!res.ok) return;
       var st = await res.json();
-      var pct = Math.max(0, Math.min(100, Number(st.progress_pct || 0)));
+      var pct = Math.max(0, Math.min(100, Number(st.progress != null ? st.progress : (st.progress_pct || 0))));
       renderFill.style.width = pct + "%";
       renderStatusText.textContent = pct + "% — " + (st.message || st.status || "");
-      if (st.status === "completed") {
+      renderShotQABadges(st.shots_progress);
+      if (st.status === "done" || st.status === "completed") {
         clearInterval(renderTimer); renderTimer = null;
         $("btn-render").disabled = false;
-        videoOverlay.src = "/api/render-video?job_id=" + encodeURIComponent(jobId) + "&t=" + Date.now();
+        videoOverlay.src = (st.video_url || ("/api/render-video?job_id=" + encodeURIComponent(jobId))) + "&t=" + Date.now();
         toggleOverlayBtn.style.display = "inline-block";
         setViewMode("video");
         showToast("Render hoàn tất!", "ok");
-        try {
-          var rRep = await fetch("/api/render-report?job_id=" + encodeURIComponent(jobId));
-          if (rRep.ok) {
-            var rep = await rRep.json();
-            var qaDiv = $("shot-qa-badges");
-            clear(qaDiv);
-            (rep.shots || []).forEach(function (sh) {
-              qaDiv.appendChild(el("span", "badge " + (sh.qa_passed ? "PASS" : "FAIL"), sh.shot_id + ": " + (sh.qa_passed ? "QA PASS" : "QA FAIL")));
-            });
-          }
-        } catch (e) { /* ignore */ }
-      } else if (st.status === "failed") {
+        addChatMsg("agent", "Render hoàn tất: " + (st.message || "Video đã sẵn sàng."));
+        refreshCheckpointStatus();
+      } else if (st.status === "error" || st.status === "failed") {
         clearInterval(renderTimer); renderTimer = null;
         $("btn-render").disabled = false;
-        showToast("Render thất bại: " + (st.error || st.message), "err");
+        var errMsg = st.error || st.message || "Render thất bại";
+        var isBudget = String(errMsg).indexOf("BUDGET_EXCEEDED") !== -1;
+        showToast((isBudget ? "⚠️ BUDGET_EXCEEDED: " : "Render thất bại: ") + errMsg, "err");
+        addChatMsg("err", (isBudget ? "⚠️ BUDGET_EXCEEDED — Vượt trần ngân sách: " : "Render thất bại: ") + errMsg);
+        refreshCheckpointStatus();
       }
     } catch (e) { /* ignore */ }
   }
@@ -1495,7 +1612,8 @@ canvas#plan{width:100%;height:100%;display:block;object-fit:contain}
       if (p.mode !== "project") { bar.classList.remove("active"); return; }
       bar.classList.add("active");
       setText("project-name-label", p.project_name || p.project_id || "-");
-      setText("project-budget-badge", "Budget: $" + Number(p.total_spent_usd || 0).toFixed(2) + " / " + (p.budget_usd ? "$" + p.budget_usd : "-"));
+      var budgetVal = p.project_budget_usd != null ? p.project_budget_usd : p.budget_usd;
+      setText("project-budget-badge", "Budget: $" + Number(p.total_spent_usd || 0).toFixed(2) + " / " + (budgetVal != null ? "$" + Number(budgetVal).toFixed(2) : "-"));
       clear(switcher);
       (p.scenes || []).forEach(function (sc) {
         var opt = document.createElement("option");

@@ -1254,6 +1254,104 @@ class TestStudioServerAssetStudio(unittest.TestCase):
         ]:
             self.assertIn(marker, html_text, f"Missing Asset Studio UI marker: {marker}")
 
+    def test_ui_full_feature_parity_v2_to_v4_5(self):
+        import re
+
+        html_text = (REPO / "studio" / "static" / "index.html").read_text(encoding="utf-8")
+
+        # 1. All core controls & features from v2.0 to v4.5.1
+        required_markers = [
+            # Nhóm 1: Header & Project Mode
+            "chk-strict",
+            "Strict Safety Loop",
+            "project-bar",
+            "project-name-label",
+            "scene-switcher",
+            "project-budget-badge",
+            "btn-package-delivery",
+            "project_budget_usd",
+            # Nhóm 2: Canvas & Video/Subtitle/Color Grade
+            "D.environment_id",
+            "D.bounds",
+            "D.color_grade_css",
+            "ai-video-overlay",
+            "subtitle-overlay",
+            "btn-view-2d",
+            "btn-view-video",
+            "btn-view-split",
+            # Nhóm 3: Playback & Audio Mixer
+            "btn-play",
+            "btn-prev",
+            "btn-next",
+            'value="1.5"',
+            "btn-mute",
+            "volume-slider",
+            'class="track-toggle" value="foley"',
+            'class="track-toggle" value="sfx"',
+            'class="track-toggle" value="tts"',
+            'class="track-toggle" value="bgm"',
+            "/api/audio?audio_id=",
+            # Nhóm 4: Render Controls & Status
+            "render-engine",
+            "fallback-engine",
+            "enable-lip-sync",
+            "resume-checkpoint-checkbox",
+            "cost-estimate-badge",
+            "max-budget-input",
+            "min-width:130px",
+            "btn-render",
+            "/api/render-status",
+            "shots_progress",
+            "Vision: PASS",
+            "Fallback:",
+            "BUDGET_EXCEEDED",
+            # Nhóm 5: Sidebar & Modals
+            "✨ AI Đạo diễn",
+            "Theme quảng cáo",
+            "Rút ngắn đứng dậy -0.2s",
+            "Góc quay cốc 45°",
+            "Quay nhân vật 90°",
+            "🎬 Chi tiết Shot",
+            "btn-copy-hash",
+            "👤 Tài sản",
+            "create-scene-modal",
+            "settings-modal",
+            "tab-keys",
+            "tab-endpoints",
+            "tab-defaults",
+            "unified-openai-card",
+            "advanced-keys-details",
+            # Nhóm 6: Multi-Track Timeline
+            "lane-v2",
+            "lane-shots",
+            "lane-phases",
+            "lane-audio",
+            "Dissolve",
+            "[J-Cut]",
+            "[L-Cut]",
+            "🔗 Visual I2V Chain",
+            "tl-playhead",
+            "tl-zoom-in",
+            "tl-zoom-out",
+            "resize-handle",
+            "start_time_sec",
+        ]
+        for marker in required_markers:
+            self.assertIn(marker, html_text, f"Missing UI parity marker: {marker}")
+
+        # 2. Zero orphan DOM IDs in JS: every document.getElementById("...") or $("...") must exist in HTML
+        # (excluding dynamic cfg-* inputs created via inp.id = "cfg-" + f.key)
+        html_part, js_part = html_text.split("<script>", 1)
+        html_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', html_part))
+        dynamic_cfg = 'inp.id = "cfg-" + f.key' in js_part
+        js_ids = set(re.findall(r'document\.getElementById\(["\']([^"\']+)["\']\)', js_part))
+        js_ids |= set(re.findall(r'\$\(["\']([^"\']+)["\']\)', js_part))
+        orphan_ids = sorted(
+            i for i in (js_ids - html_ids)
+            if not (dynamic_cfg and i.startswith("cfg-"))
+        )
+        self.assertEqual(orphan_ids, [], f"Orphan DOM IDs referenced in JS: {orphan_ids}")
+
 
 if __name__ == "__main__":
     unittest.main()
